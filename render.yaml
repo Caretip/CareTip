@@ -6,6 +6,8 @@
 #
 # Do not put CRON_SECRET (or any secret value) in this file.
 # Do not use generateValue for CRON_SECRET — reuse the existing web-service secret in the Dashboard.
+# ORIGIN_PROTECTION_SECRET: same value as the web service (the runner sends it as x-caretip-origin-secret
+# and refuses to run without it). Set it in the Dashboard; never generateValue, never a literal here.
 # Do not add DATA_LIFECYCLE_* or RETENTION_T_* here. Keep them unset on the web service.
 # Do not add KYC, tombstone, anonymization, or financial-delete cron services.
 
@@ -21,6 +23,8 @@ services:
     schedule: "0 7 * * *"
     envVars:
       - key: CRON_SECRET
+        sync: false
+      - key: ORIGIN_PROTECTION_SECRET
         sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de
@@ -39,6 +43,8 @@ services:
     envVars:
       - key: CRON_SECRET
         sync: false
+      - key: ORIGIN_PROTECTION_SECRET
+        sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de
       - key: CARE_TIP_INTERNAL_JOB_PATH
@@ -55,6 +61,8 @@ services:
     schedule: "*/15 * * * *"
     envVars:
       - key: CRON_SECRET
+        sync: false
+      - key: ORIGIN_PROTECTION_SECRET
         sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de
@@ -75,6 +83,8 @@ services:
     envVars:
       - key: CRON_SECRET
         sync: false
+      - key: ORIGIN_PROTECTION_SECRET
+        sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de
       - key: CARE_TIP_INTERNAL_JOB_PATH
@@ -93,6 +103,8 @@ services:
     envVars:
       - key: CRON_SECRET
         sync: false
+      - key: ORIGIN_PROTECTION_SECRET
+        sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de
       - key: CARE_TIP_INTERNAL_JOB_PATH
@@ -109,6 +121,8 @@ services:
     schedule: "15 6 * * *"
     envVars:
       - key: CRON_SECRET
+        sync: false
+      - key: ORIGIN_PROTECTION_SECRET
         sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de
@@ -127,6 +141,8 @@ services:
     envVars:
       - key: CRON_SECRET
         sync: false
+      - key: ORIGIN_PROTECTION_SECRET
+        sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de
       - key: CARE_TIP_INTERNAL_JOB_PATH
@@ -144,6 +160,8 @@ services:
     schedule: "*/5 * * * *"
     envVars:
       - key: CRON_SECRET
+        sync: false
+      - key: ORIGIN_PROTECTION_SECRET
         sync: false
       - key: CARE_TIP_API_ORIGIN
         value: https://api.caretip.de

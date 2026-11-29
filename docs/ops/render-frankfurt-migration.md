@@ -70,5 +70,5 @@ Move `api.caretip.de` back to the Oregon service (step 7 in reverse). Nothing in
 
 ## Afterwards
 
-- `scripts/render-category-retention-http.mjs` still falls back to `https://caretip.onrender.com` when `CARE_TIP_API_ORIGIN` is unset. Change that default to `https://api.caretip.de` once the old service is gone.
-- Several live-check scripts in `backend/scripts/` hard-code `https://caretip.onrender.com`. They only affect manual verification runs; update them when convenient.
+- Done 2026-11-27: `backend/scripts/render-category-retention-http.mjs` (and `.sh`) default to `https://api.caretip.de` when `CARE_TIP_API_ORIGIN` is unset.
+- Several one-off live-check scripts in `backend/scripts/` (`employee-stripe-phase-*`, `stripe-payout-*`, `e2e-euro90-*`, `marie-testerin-remediation-e2e.ts`, `stripe-full-e2e-production-readiness.ts`) still hard-code `https://caretip.onrender.com`. They are deprecated: not used by any deployed service, and they fail with 403 once `ORIGIN_PROTECTION_MODE=enforce`. Change the host before reusing one (`docs/ops/api-hostname-migration.md`, section 2).

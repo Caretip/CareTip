@@ -75,14 +75,33 @@ function facebookCallbackOnOrigin(origin: string): string {
 }
 
 /**
+ * Hosts that serve this API directly. A production override on one of them is ignored: the public
+ * API host, and Render's generated host (`RENDER_EXTERNAL_URL`, any `*.onrender.com`), which stays
+ * an API host after `PUBLIC_API_BASE_URL` moves to `api.caretip.de` and is rejected by origin
+ * protection in `enforce` mode.
+ */
+function isApiHostForFacebookOverride(host: string): boolean {
+  if (host.endsWith(".onrender.com")) return true;
+  for (const base of [resolvePublicApiBaseUrl(), process.env.RENDER_EXTERNAL_URL?.trim() ?? ""]) {
+    try {
+      if (base && new URL(base).host.toLowerCase() === host) return true;
+    } catch {
+      /* not a URL */
+    }
+  }
+  return false;
+}
+
+/**
  * Browser-facing Facebook redirect URI.
  *
  * The host-only refresh cookie is stored for whichever host the browser sees on this response.
  * Development uses the Vite origin. Production uses the public frontend origin (Netlify proxies
  * `/api/*` to Render). The Render hostname is not a browser-facing callback.
  *
- * `FACEBOOK_OAUTH_REDIRECT_URI` still overrides, except a production value pinned to the API host
- * is ignored so a stale Render URL cannot put the cookie back on the API host.
+ * `FACEBOOK_OAUTH_REDIRECT_URI` still overrides, except a production value pinned to an API host
+ * (see `isApiHostForFacebookOverride`) is ignored so a stale Render URL cannot put the cookie back
+ * on the API host.
  */
 export function resolveFacebookOAuthRedirectUri(): string {
   const override = process.env.FACEBOOK_OAUTH_REDIRECT_URI?.trim().replace(/\/$/, "") ?? "";
@@ -99,9 +118,8 @@ export function resolveFacebookOAuthRedirectUri(): string {
 
   if (override && isProd) {
     try {
-      const overrideHost = new URL(override).host;
-      const apiHost = new URL(resolvePublicApiBaseUrl()).host;
-      if (overrideHost !== apiHost) return override;
+      const overrideHost = new URL(override).host.toLowerCase();
+      if (!isApiHostForFacebookOverride(overrideHost)) return override;
     } catch {
       return override;
     }

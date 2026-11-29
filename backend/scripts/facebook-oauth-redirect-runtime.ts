@@ -142,6 +142,70 @@ withEnv(
   },
 );
 
+// API hostname migration: once PUBLIC_API_BASE_URL is the canonical host, a stale production override
+// on Render's generated host must still be ignored (it would leave the browser on the retired host,
+// which origin protection rejects in enforce mode).
+for (const stale of [
+  "https://caretip.onrender.com/api/auth/facebook/callback",
+  "https://CareTip.OnRender.com/api/auth/facebook/callback",
+  "https://other-service.onrender.com/api/auth/facebook/callback",
+]) {
+  withEnv(
+    {
+      NODE_ENV: "production",
+      FACEBOOK_OAUTH_REDIRECT_URI: stale,
+      FRONTEND_URL: "https://caretip.de",
+      PUBLIC_API_BASE_URL: "https://api.caretip.de",
+      RENDER_EXTERNAL_URL: "https://caretip.onrender.com",
+    },
+    () => {
+      assert.equal(resolveFacebookOAuthRedirectUri(), "https://caretip.de/api/auth/facebook/callback", stale);
+    },
+  );
+}
+
+// Same before PUBLIC_API_BASE_URL is set (the API host is then the Render host itself).
+withEnv(
+  {
+    NODE_ENV: "production",
+    FACEBOOK_OAUTH_REDIRECT_URI: "https://caretip.onrender.com/api/auth/facebook/callback",
+    FRONTEND_URL: "https://caretip.de",
+    PUBLIC_API_BASE_URL: undefined,
+    API_PUBLIC_URL: undefined,
+    BACKEND_PUBLIC_URL: undefined,
+    RENDER_EXTERNAL_URL: "https://caretip.onrender.com",
+  },
+  () => {
+    assert.equal(resolveFacebookOAuthRedirectUri(), "https://caretip.de/api/auth/facebook/callback");
+  },
+);
+
+// The canonical API host is ignored too; a non-API override is still honoured.
+withEnv(
+  {
+    NODE_ENV: "production",
+    FACEBOOK_OAUTH_REDIRECT_URI: "https://api.caretip.de/api/auth/facebook/callback",
+    FRONTEND_URL: "https://caretip.de",
+    PUBLIC_API_BASE_URL: "https://api.caretip.de",
+    RENDER_EXTERNAL_URL: "https://caretip.onrender.com",
+  },
+  () => {
+    assert.equal(resolveFacebookOAuthRedirectUri(), "https://caretip.de/api/auth/facebook/callback");
+  },
+);
+withEnv(
+  {
+    NODE_ENV: "production",
+    FACEBOOK_OAUTH_REDIRECT_URI: "https://www.caretip.de/api/auth/facebook/callback",
+    FRONTEND_URL: "https://caretip.de",
+    PUBLIC_API_BASE_URL: "https://api.caretip.de",
+    RENDER_EXTERNAL_URL: "https://caretip.onrender.com",
+  },
+  () => {
+    assert.equal(resolveFacebookOAuthRedirectUri(), "https://www.caretip.de/api/auth/facebook/callback");
+  },
+);
+
 function captureRefreshCookie(nodeEnv: "production" | "development") {
   let captured: { name: string; opts: Record<string, unknown> } | null = null;
   const prev = process.env.NODE_ENV;

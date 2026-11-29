@@ -32,7 +32,10 @@ Apple sign-in (popup, return URL = page origin).
 | Netlify `VITE_LEGACY_API_URL` + `src/app/lib/legacySessionMigration.ts` | 2 Legacy compatibility | Keep; remove at retirement step R1 |
 | CSP exact `https://`/`wss://caretip.onrender.com` (`scripts/spa-csp-policy.mjs` → `public/_headers`, `vercel.json`; `scripts/csp-verify.mjs`) | 2 Legacy compatibility | **Removed from the repository 2026-11-27** (R1); `csp-verify` now forbids the host. Live once Netlify deploys it |
 | Backend `resolvePublicApiBaseUrl` fallback to `RENDER_EXTERNAL_URL` | 2 (latent) | Set `PUBLIC_API_BASE_URL` on Render (section 5); startup now warns while unset |
+| Backend `FACEBOOK_OAUTH_REDIRECT_URI` override (Render env, if set) | 2 (latent) | **Fixed 2026-11-28:** a production override on `*.onrender.com` or `RENDER_EXTERNAL_URL` is now always ignored. Before, it was ignored only while `PUBLIC_API_BASE_URL` was unset, so setting that variable would have sent web Facebook sign-in to the Render host. Owner: delete the variable on Render if it names an API host |
 | Cron runner default (`backend/scripts/render-category-retention-http.{mjs,sh}`) | 2 | **Changed** to `api.caretip.de` (used only when `CARE_TIP_API_ORIGIN` is unset) |
+| `render.yaml` cron jobs: `ORIGIN_PROTECTION_SECRET` | Config | **Declared 2026-11-28** (`sync: false`, value only in the Dashboard) on every Blueprint job; `test:api-hostname-migration` keeps it so |
+| Cloudflare DNS `api.caretip.de` CNAME → `caretip.onrender.com` (proxied) | Required | Keep: it is how Cloudflare reaches Render; disabling the Render subdomain (R3) does not affect it |
 | Old mobile builds already installed | 2 | Keep the old host until adoption (section 4) |
 | `refreshToken.service.ts` (SameSite=None on non-first-party hosts) | 2 | Keep; harmless after retirement |
 | `backend/scripts/first-party-api-domain-runtime.ts`, `scripts/first-party-api-domain-frontend-runtime.ts`, `scripts/authed-file-url-runtime.ts`, `src/app/lib/pageOriginAuthRefresh.runtime.ts`, `mobile/scripts/share-service-runtime.ts` | 3 Test | Keep (they test legacy handling) |
@@ -101,6 +104,7 @@ Plan:
 | **Google Cloud** (APIs & Services → Credentials → web OAuth client) | Origins `https://caretip.de`, `https://www.caretip.de`; redirect `https://caretip.de/api/auth/google/redirect` (and `www`) | No change expected; any `onrender.com` entry is legacy | Web Google sign-in (mobile-web redirect mode) | Signed in | — |
 | **Meta** (App → Facebook Login → Settings) | Valid OAuth Redirect URIs `https://caretip.de/api/auth/facebook/callback` (and `www`); App Domains `caretip.de` | No change expected; `onrender.com` entries are legacy | Web Facebook sign-in | Signed in | — |
 | **Render web service** env | `PUBLIC_API_BASE_URL` | `https://api.caretip.de` | Deploy log: no `PUBLIC_API_BASE_URL is not set` warning | Warning absent | Remove the variable |
+| **Render web service** env | `FACEBOOK_OAUTH_REDIRECT_URI` (should normally be unset) | Delete it if it names `caretip.onrender.com` or `api.caretip.de` | Web Facebook sign-in | Redirect to `https://caretip.de/api/auth/facebook/callback` | Re-add |
 | **Render Cron Jobs** (every live job, incl. manually created ones such as `dispute-reconciliation-tick`) | Each job's `CARE_TIP_API_ORIGIN` | `https://api.caretip.de` | Next run log | `ok:true`, HTTP 200 | Old value |
 | Render custom domain | Settings → Custom Domains: `api.caretip.de` verified, certificate issued | — | `curl -I https://api.caretip.de/health` | 200, valid cert | — |
 | **Netlify** | `VITE_API_URL=https://api.caretip.de` (verified live), `VITE_LEGACY_API_URL` (verified live) | Unchanged until R1 | — | — | — |

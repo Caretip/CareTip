@@ -70,6 +70,18 @@ check("cron: every render.yaml job calls the canonical host", () => {
   assert.deepEqual([...new Set(origins)], [CANONICAL]);
 });
 
+check("cron: every render.yaml job declares ORIGIN_PROTECTION_SECRET (dashboard value, never a literal)", () => {
+  const yaml = read("render.yaml");
+  const jobs = yaml.split(/\n\s*- type: cron\b/).slice(1);
+  assert.ok(jobs.length > 0, "render.yaml defines cron jobs");
+  for (const job of jobs) {
+    const name = /name: (\S+)/.exec(job)?.[1] ?? "?";
+    assert.match(job, /key: CRON_SECRET\s+sync: false/, `${name}: CRON_SECRET from the dashboard`);
+    assert.match(job, /key: ORIGIN_PROTECTION_SECRET\s+sync: false/, `${name}: ORIGIN_PROTECTION_SECRET from the dashboard`);
+  }
+  assert.ok(!/key: ORIGIN_PROTECTION_SECRET\s+(value|generateValue):/.test(yaml), "no literal or generated origin secret");
+});
+
 check("cron: the job runner's fallback origin is the canonical host", () => {
   assert.ok(read("backend/scripts/render-category-retention-http.mjs").includes(`|| "${CANONICAL}"`));
   assert.ok(read("backend/scripts/render-category-retention-http.sh").includes(`:-${CANONICAL}}`));
