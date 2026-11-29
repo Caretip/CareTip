@@ -1,0 +1,35 @@
+{
+  "_note": "Copy OUTSIDE the repository and fill in. Values below are deliberately incomplete, so EXECUTE refuses this file.",
+  "approvedBy": "",
+  "approvedAt": "",
+  "target": {
+    "environment": "production",
+    "host": "",
+    "port": "5432",
+    "database": "",
+    "user": "",
+    "loginUser": "",
+    "contentFingerprint": ""
+  },
+  "operator": { "appStopped": false, "cronPaused": false, "stripeWebhooksDisabled": false },
+  "decisions": {
+    "allFinancialRecordsAreTest": null,
+    "tipsWithoutPaymentIntent": null,
+    "printOrders": null,
+    "qrAnalytics": null,
+    "activityEvents": null,
+    "financialNotifications": null,
+    "subscriptionTrialHistory": null,
+    "employeeInactivityBaseline": null,
+    "auditLogs": null,
+    "lifecycleJobs": null
+  },
+  "accounts": {
+    "preserveSuperAdminIds": [],
+    "businesses": {},
+    "users": {},
+    "sponsoredGrants": {},
+    "keepNonStripePlanBusinessIds": []
+  },
+  "protected": { "stripeIds": [] }
+}
