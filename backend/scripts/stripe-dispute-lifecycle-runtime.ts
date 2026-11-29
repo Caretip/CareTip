@@ -833,20 +833,32 @@ await test("explicit admin recovery of a platform-hold loss: one reversal, cappe
   assert.equal(again.status, "nothing_to_recover");
   assert.equal(tr.reversals.length, 1);
 });
-await test("refund reversal still automatic and kept apart from chargeback recovery", async () => {
+await test("refund share is reversed only after admin approval and kept apart from chargeback recovery", async () => {
+  // Partial-refund policy (2026-11-29), decision 3b: a refund on a released platform-hold tip never
+  // reverses the transfer automatically; an administrator approves the employee's share (450 of a
+  // 500-cent refund on a 2000/1800 tip). Chargeback recovery stays its own approved workflow.
   const t = await tip("platform_hold");
   const { upsertStripeRefundEvent } = await import("../src/services/finance/tipRefunds.service.js");
   await upsertStripeRefundEvent({ stripeRefundId: `re_${uid()}`, stripePaymentIntentId: t.pi, stripeChargeId: t.ch, amountCents: 500, status: "succeeded", occurredAt: new Date() });
   const tr = transfers.get(t.holdTransfer!)!;
-  assert.equal(tr.amount_reversed, 500, "refund reversed automatically as before");
-  assert.ok(tr.reversals[0]!.metadata.caretip_payable_id, "refund reversal is tagged with the payable, not a dispute");
+  assert.equal(tr.amount_reversed, 0, "no automatic reversal on refund");
+  let payable = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: t.tx.id } });
+  assert.deepEqual([payable.refundedCents, payable.feeRefundedCents], [450, 50], "proportional split");
+  const request = await prisma.paymentDiscrepancy.findFirstOrThrow({ where: { subjectKey: `payable:${payable.id}`, kind: "platform_hold_refund_reversal_required" } });
+  assert.equal((request.details as Record<string, unknown>).requiredCents, 450);
   const d = openDispute(t.ch, t.pi, 1500, { status: "lost" });
   await deliver("charge.dispute.closed", d.id);
-  assert.equal(tr.reversals.length, 1, "the loss adds no automatic reversal");
+  assert.equal(tr.reversals.length, 0, "the loss adds no automatic reversal either");
+  const { executeRecoveryAction } = await import("../src/services/payments/paymentRecovery.service.js");
+  const approved = await executeRecoveryAction({ discrepancyId: request.id, action: "approve_reversal", approvedAmountCents: (request.details as Record<string, number>).requiredCents, actorUserId: admin.id, confirm: true, note: "guest refund: reverse the employee share" });
+  assert.equal(approved.outcome, "succeeded");
+  assert.equal(tr.amount_reversed, 450);
+  assert.equal(tr.reversals[0]!.metadata.caretip_reason, "refund_employee_share", "refund reversal is tagged with the payable, not a dispute");
+  assert.ok(tr.reversals[0]!.metadata.caretip_payable_id);
   await recover({ disputeRowId: (await row(d.id)).id, adminUserId: admin.id });
-  assert.equal(tr.amount_reversed, 1800, "refund 5 € + approved recovery of the remaining 13 €; never above the transfer");
+  assert.equal(tr.amount_reversed, 1800, "refund share 4.50 € + approved recovery of the remaining 13.50 €; never above the transfer");
   assert.equal(tr.reversals[1]!.metadata.caretip_stripe_dispute_id, d.id);
-  const payable = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: t.tx.id } });
+  payable = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: t.tx.id } });
   assert.equal(payable.reversedCents, 1800);
 });
 await test("D1: after a definite refusal the retry uses a new key (Stripe replays the cached error for the old one)", async () => {

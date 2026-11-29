@@ -14,7 +14,19 @@ import { remainingPayableCents, type EmployeePayableMoneyRow } from "./employeeT
 import { businessDistributionObservabilityForBusiness } from "./businessDistributionIntegrity.service.js";
 import { runSerializedByKey } from "../utils/serializedByKey.js";
 import { isPrismaUniqueViolation } from "../utils/prismaErrors.js";
+import {
+  succeededRefundTotalsForTips,
+  unverifiedRefundHoldCents,
+  UNVERIFIED_REFUND_ALLOCATION,
+  UNVERIFIED_REFUND_HOLD_SQL,
+} from "./finance/distributionRefundHold.js";
 
+/**
+ * One employee's business-distribution position. Money figures are on ONE basis — after refunds
+ * (review L4): grossCents = guest tips minus guest refunds, platformFeeCents = CareTip fee minus its
+ * share of refunds, netEntitlementCents = payable minus its share of refunds, so
+ * grossCents = platformFeeCents + netEntitlementCents for every row.
+ */
 export type TipDistributionEmployeeRow = {
   employeeId: string | null;
   employeeName: string | null;
@@ -25,11 +37,18 @@ export type TipDistributionEmployeeRow = {
   remainingCents: number;
   tipCount: number;
   overDistributedCents: number;
+  /** Withheld from remainingCents until Stripe verifies a refund split (review M3). */
+  heldUnverifiedCents: number;
+  /** Tips with an unverified refund split. */
+  unverifiedTipCount: number;
 };
 
 export type TipDistributionSummary = {
   routingMode: EmployeeTipPayoutMode;
   totalToDistributeCents: number;
+  /** Excluded from totalToDistributeCents pending Stripe reconciliation of refund splits (review M3). */
+  heldUnverifiedCents: number;
+  unverifiedTipCount: number;
   employeesAwaitingCount: number;
   lastDistributionAt: string | null;
   lastDistributionActorName: string | null;
@@ -102,13 +121,43 @@ type PayableAllocationRow = EmployeePayableMoneyRow & {
   createdAt: Date;
   allocatedCents: number;
   grossCents: number;
+  /** Original CareTip fee (not net of refunds). */
   platformFeeCents: number;
+  feeRefundedCents: number;
+  refundAllocationStatus: string | null;
+  /** Worst-case refund share not yet in refundedCents while the split is unverified (review M3). */
+  unverifiedRefundHoldCents: number;
 };
 
 function remainingDistributableCents(row: PayableAllocationRow): number {
   const obligation = remainingPayableCents(row);
-  const distributable = obligation - row.allocatedCents;
+  const distributable = obligation - row.unverifiedRefundHoldCents - row.allocatedCents;
   return distributable > 0 ? distributable : 0;
+}
+
+/** Hold actually withheld from this row's distributable amount (never more than what was left). */
+function withheldCents(row: PayableAllocationRow): number {
+  const available = Math.max(0, remainingPayableCents(row) - row.allocatedCents);
+  return Math.min(available, row.unverifiedRefundHoldCents);
+}
+
+/** Display figures, all after refunds (review L4). */
+function rowFiguresAfterRefunds(row: PayableAllocationRow): { gross: number; fee: number; net: number } {
+  const fee = Math.max(0, row.platformFeeCents - row.feeRefundedCents);
+  const net = Math.max(0, row.payableCents - row.refundedCents);
+  return { gross: fee + net, fee, net };
+}
+
+async function withUnverifiedRefundHolds<T extends { transactionId: string; refundAllocationStatus: string | null; payableCents: number; disputedLostCents: number; refundedCents: number }>(
+  db: Parameters<typeof succeededRefundTotalsForTips>[0],
+  rows: T[],
+): Promise<Array<T & { unverifiedRefundHoldCents: number }>> {
+  const unverified = rows.filter((r) => r.refundAllocationStatus === UNVERIFIED_REFUND_ALLOCATION).map((r) => r.transactionId);
+  const totals = await succeededRefundTotalsForTips(db, unverified);
+  return rows.map((r) => ({
+    ...r,
+    unverifiedRefundHoldCents: unverifiedRefundHoldCents({ ...r, succeededRefundTotalCents: totals.get(r.transactionId) ?? 0 }),
+  }));
 }
 
 function overDistributedCents(row: PayableAllocationRow): number {
@@ -161,13 +210,17 @@ async function loadEligiblePayables(
       disputedLostCents: true,
       grossCents: true,
       platformFeeCents: true,
+      feeRefundedCents: true,
+      refundAllocationStatus: true,
+      transactionId: true,
     },
   });
   const allocationTotals = await loadAllocationTotalsByPayable(
     businessId,
     payables.map((p) => p.id),
   );
-  return payables.map((p) => ({
+  const held = await withUnverifiedRefundHolds(prisma, payables);
+  return held.map(({ transactionId: _tx, ...p }) => ({
     ...p,
     allocatedCents: allocationTotals.get(p.id) ?? 0,
   }));
@@ -190,21 +243,27 @@ function aggregateEmployees(rows: PayableAllocationRow[]): TipDistributionEmploy
       remainingCents: 0,
       tipCount: 0,
       overDistributedCents: 0,
+      heldUnverifiedCents: 0,
+      unverifiedTipCount: 0,
     };
-    existing.grossCents += row.grossCents;
-    existing.platformFeeCents += row.platformFeeCents;
-    existing.netEntitlementCents += row.payableCents;
+    const fig = rowFiguresAfterRefunds(row);
+    existing.grossCents += fig.gross;
+    existing.platformFeeCents += fig.fee;
+    existing.netEntitlementCents += fig.net;
     existing.distributedCents += row.allocatedCents;
     existing.remainingCents += remaining;
     existing.overDistributedCents += over;
-    if (remaining > 0 || row.allocatedCents > 0) {
+    const withheld = withheldCents(row);
+    existing.heldUnverifiedCents += withheld;
+    if (row.refundAllocationStatus === UNVERIFIED_REFUND_ALLOCATION) existing.unverifiedTipCount += 1;
+    if (remaining > 0 || row.allocatedCents > 0 || withheld > 0) {
       existing.tipCount += 1;
     }
     byEmployee.set(key, existing);
   }
 
   return [...byEmployee.values()]
-    .filter((row) => row.distributedCents > 0 || row.remainingCents > 0 || row.overDistributedCents > 0)
+    .filter((row) => row.distributedCents > 0 || row.remainingCents > 0 || row.overDistributedCents > 0 || row.heldUnverifiedCents > 0)
     .sort((a, b) => (b.remainingCents - a.remainingCents) || (a.employeeName ?? "").localeCompare(b.employeeName ?? ""));
 }
 
@@ -255,6 +314,8 @@ export async function loadTipDistributionSummaryForBusiness(
   const routingMode = business?.employeeTipPayoutMode ?? EmployeeTipPayoutMode.business_distribution;
   const employees = aggregateEmployees(payables);
   const totalToDistributeCents = employees.reduce((sum, row) => sum + row.remainingCents, 0);
+  const heldUnverifiedCents = employees.reduce((sum, row) => sum + row.heldUnverifiedCents, 0);
+  const unverifiedTipCount = employees.reduce((sum, row) => sum + row.unverifiedTipCount, 0);
   const employeesAwaitingCount = employees.filter((row) => row.remainingCents > 0 && row.employeeId).length;
 
   let sinceLastDistribution: TipDistributionSummary["sinceLastDistribution"] = null;
@@ -269,9 +330,11 @@ export async function loadTipDistributionSummaryForBusiness(
       const remaining = remainingDistributableCents(row);
       if (remaining <= 0) continue;
       tipCount += 1;
-      grossCents += row.grossCents;
-      platformFeeCents += row.platformFeeCents;
-      netCents += remaining;
+      // One basis, after refunds (review L4): gross = fees + net.
+      const fig = rowFiguresAfterRefunds(row);
+      grossCents += fig.gross;
+      platformFeeCents += fig.fee;
+      netCents += fig.net;
     }
     sinceLastDistribution = { tipCount, grossCents, platformFeeCents, netCents };
   }
@@ -279,6 +342,8 @@ export async function loadTipDistributionSummaryForBusiness(
   return {
     routingMode,
     totalToDistributeCents,
+    heldUnverifiedCents,
+    unverifiedTipCount,
     employeesAwaitingCount,
     lastDistributionAt: lastBatch?.completedAt.toISOString() ?? null,
     lastDistributionActorName: lastBatch?.actor.email ?? null,
@@ -485,6 +550,9 @@ export async function createTipDistributionBatch(
             disputed_lost_cents: number;
             gross_cents: number;
             platform_fee_cents: number;
+            fee_refunded_cents: number;
+            refund_allocation_status: string | null;
+            transaction_id: string;
           }>
         >(Prisma.sql`
           SELECT
@@ -498,7 +566,10 @@ export async function createTipDistributionBatch(
             p.disputed_open_cents,
             p.disputed_lost_cents,
             p.gross_cents,
-            p.platform_fee_cents
+            p.platform_fee_cents,
+            p.fee_refunded_cents,
+            p.refund_allocation_status,
+            p.transaction_id
           FROM employee_tip_payables p
           WHERE p.business_id = ${businessId}
             AND p.employee_id = ${employeeId}
@@ -521,6 +592,12 @@ export async function createTipDistributionBatch(
           allocationTotals.map((row) => [row.employeeTipPayableId, row._sum.amountCents ?? 0]),
         );
 
+        // Review M3: the locked rows carry the same unverified-refund hold as the summary, so a batch
+        // can never draw on money that may belong to an unverified refund.
+        const lockedRefundTotals = await succeededRefundTotalsForTips(
+          tx,
+          lockedPayables.filter((r) => r.refund_allocation_status === UNVERIFIED_REFUND_ALLOCATION).map((r) => r.transaction_id),
+        );
         payablesByEmployee.set(
           employeeId,
           lockedPayables.map((row) => ({
@@ -535,6 +612,15 @@ export async function createTipDistributionBatch(
             disputedLostCents: row.disputed_lost_cents,
             grossCents: row.gross_cents,
             platformFeeCents: row.platform_fee_cents,
+            feeRefundedCents: row.fee_refunded_cents,
+            refundAllocationStatus: row.refund_allocation_status,
+            unverifiedRefundHoldCents: unverifiedRefundHoldCents({
+              refundAllocationStatus: row.refund_allocation_status,
+              payableCents: row.payable_cents,
+              disputedLostCents: row.disputed_lost_cents,
+              refundedCents: row.refunded_cents,
+              succeededRefundTotalCents: lockedRefundTotals.get(row.transaction_id) ?? 0,
+            }),
             allocatedCents: allocatedByPayable.get(row.id) ?? 0,
           })),
         );
@@ -625,6 +711,8 @@ export async function createTipDistributionBatch(
 export type BusinessDistributionObligationSnapshot = {
   remainingDistributableCents: number;
   payableRowCount: number;
+  /** Withheld pending Stripe verification of refund splits (review M3). */
+  heldUnverifiedCents: number;
 };
 
 /** Authoritative remaining business-distribution obligation minus recorded off-platform distributions. */
@@ -633,14 +721,15 @@ export async function businessDistributionRemainingObligationForBusiness(
 ): Promise<BusinessDistributionObligationSnapshot> {
   // Same arithmetic as remainingDistributableCents, summed in Postgres: the dashboard hero calls this
   // on every load, and loading each payable plus its allocations scaled with lifetime tip volume.
-  const rows = await prisma.$queryRaw<Array<{ remaining_cents: number; row_count: number }>>(Prisma.sql`
-    WITH remaining AS (
+  const rows = await prisma.$queryRaw<Array<{ remaining_cents: number; row_count: number; held_cents: number }>>(Prisma.sql`
+    WITH base AS (
       SELECT
         GREATEST(
           p.payable_cents - p.transferred_cents - p.reversed_cents - p.refunded_cents
             - p.disputed_open_cents - p.disputed_lost_cents,
           0
-        ) - COALESCE(a.allocated_cents, 0) AS cents
+        ) - COALESCE(a.allocated_cents, 0) AS available,
+        ${UNVERIFIED_REFUND_HOLD_SQL} AS hold
       FROM employee_tip_payables p
       LEFT JOIN (
         SELECT employee_tip_payable_id, SUM(amount_cents) AS allocated_cents
@@ -652,14 +741,20 @@ export async function businessDistributionRemainingObligationForBusiness(
         AND p.routing_mode = 'business_distribution'
         AND p.charge_model = 'destination_business'
         AND p.status = 'held_business'
+    ),
+    remaining AS (
+      SELECT available - hold AS cents, LEAST(GREATEST(available, 0), hold) AS withheld FROM base
     )
-    SELECT COALESCE(SUM(cents), 0)::float AS remaining_cents, COUNT(*)::int AS row_count
+    SELECT
+      COALESCE(SUM(cents) FILTER (WHERE cents > 0), 0)::float AS remaining_cents,
+      COUNT(*) FILTER (WHERE cents > 0)::int AS row_count,
+      COALESCE(SUM(withheld), 0)::float AS held_cents
     FROM remaining
-    WHERE cents > 0
   `);
   return {
     remainingDistributableCents: Number(rows[0]?.remaining_cents ?? 0),
     payableRowCount: Number(rows[0]?.row_count ?? 0),
+    heldUnverifiedCents: Number(rows[0]?.held_cents ?? 0),
   };
 }
 

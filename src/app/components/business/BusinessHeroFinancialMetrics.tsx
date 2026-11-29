@@ -8,6 +8,7 @@ import {
 import { CountUpMetric } from "../dashboard/CountUpMetric";
 import { DashboardHeroMetricSkeleton } from "../dashboard/DashboardAnalyticsLoader";
 import { formatEur } from "../../lib/formatEur";
+import { businessTipTotals } from "../../lib/businessTipTotals";
 import type { BusinessFinancialSummaryBundle } from "../../lib/api";
 
 type BusinessHeroFinancialMetricsProps = {
@@ -45,6 +46,7 @@ export const BusinessHeroFinancialMetrics = memo(function BusinessHeroFinancialM
   const ledgerPending = (ledgerLoading ?? loading) && !ledgerFailed;
   const connectPending = (connectLoading ?? loading) && !connectFailed;
   const metrics = summary?.lifetime;
+  const tipTotals = businessTipTotals(metrics);
   const distributionEur = metrics?.employeeDistributionObligationEur;
   const isBusinessDistribution = summary?.routing?.mode === "business_distribution";
   const distributionZero = distributionEur != null && distributionEur < 0.005;
@@ -107,7 +109,13 @@ export const BusinessHeroFinancialMetrics = memo(function BusinessHeroFinancialM
         : summary && !connectFailed
           ? money(summary.payouts.completedAmountCents / 100)
           : metricUnavailable,
-      hint: t("business.hero.financial.paidOutHint"),
+      // Completed excludes payouts the bank returned (calculated by the backend); say so when any exist.
+      hint:
+        summary && !connectFailed && (summary.payouts.returnedAmountCents ?? 0) > 0
+          ? t("business.hero.financial.paidOutReturnedHint", {
+              amount: formatEur((summary.payouts.returnedAmountCents ?? 0) / 100),
+            })
+          : t("business.hero.financial.paidOutHint"),
     },
     {
       id: "distribution",
@@ -127,8 +135,14 @@ export const BusinessHeroFinancialMetrics = memo(function BusinessHeroFinancialM
         primary={{
           label: t("business.hero.financial.totalTips"),
           meta: t("business.hero.financial.totalTipsPeriod"),
-          value: ledgerCurrencyValue(metrics?.totalCustomerTipsEur),
-          hint: t("business.hero.financial.totalTipsHint"),
+          // Net of Stripe-confirmed refunds and lost disputes (backend figures).
+          value: ledgerCurrencyValue(tipTotals.headlineEur),
+          hint: tipTotals.hasReturns
+            ? t("business.hero.financial.totalTipsNetHint", {
+                gross: formatEur(tipTotals.grossEur ?? 0),
+                returned: formatEur(tipTotals.returnedEur),
+              })
+            : t("business.hero.financial.totalTipsHint"),
         }}
         payoutMetrics={payoutMetrics}
       />

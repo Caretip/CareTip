@@ -48,12 +48,22 @@ export async function installMultiInstanceStripeMocks(
   release.__setEmployeeTipTransferRetrieveFnForTests(async (transferId) => ({
     amount_reversed: mockAmountReversed(stateDir, transferId),
   }));
+  // Stripe's list of reversals on a transfer (with metadata), for crash-recovery adoption.
+  release.__setEmployeeTipTransferListReversalsFnForTests(async (transferId) =>
+    readJsonl(reversalsPath(stateDir))
+      .filter((r) => r.transferId === transferId)
+      .map((r) => ({
+        id: `trr_mock_${createHash("sha256").update(String(r.key)).digest("hex").slice(0, 16)}`,
+        amount: Number(r.amount),
+        metadata: (r.metadata ?? {}) as Record<string, string>,
+      })),
+  );
   release.__setEmployeeTipTransferReversalFnForTests(async (transferId, params, options) => {
     const key = String(options.idempotencyKey ?? "");
     appendJsonl(reversalCallsPath(stateDir), { transferId, key, amount: params.amount, pid: process.pid });
     await sleep(60 + Math.floor(Math.random() * 60));
     const replay = readJsonl(reversalsPath(stateDir)).find((r) => r.key === key);
-    if (!replay) appendJsonl(reversalsPath(stateDir), { transferId, key, amount: params.amount });
+    if (!replay) appendJsonl(reversalsPath(stateDir), { transferId, key, amount: params.amount, metadata: params.metadata ?? {} });
     if (opts.crashAfterReversal) {
       // Stripe accepted the reversal; the process dies before the DB transaction commits.
       process.exit(137);

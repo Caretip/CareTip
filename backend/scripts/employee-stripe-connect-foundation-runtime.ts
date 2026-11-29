@@ -609,6 +609,10 @@ async function runDbTests(): Promise<void> {
     __setEmployeeCreateV2AccountFnForTests(null);
     __setEmployeeCreateLoginLinkFnForTests(null);
     __setCreateV2AccountLinkFnForTests(null);
+    // Payout history is Restrict on employee (audit P3-6), so test-owned payout rows go first.
+    await prisma.employeeStripePayout.deleteMany({
+      where: { employeeId: { in: [empA.id, empB.id, empDeleted.id] } },
+    });
     await prisma.employeeStripeAccount.deleteMany({
       where: { employeeId: { in: [empA.id, empB.id, empDeleted.id] } },
     });

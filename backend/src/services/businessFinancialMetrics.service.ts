@@ -15,6 +15,14 @@ import { businessUtcRangeForTimeframe, sanitizeIanaTimezone } from "../utils/bus
 export type BusinessFinancialMetrics = {
   /** Gross successful customer tip volume (CareTip tips ledger). */
   totalCustomerTipsEur: number;
+  /**
+   * Stripe-confirmed money that went back to guests for those tips (succeeded refunds, lost
+   * disputes), attributed to the tip's period and capped per tip at its gross. Audit P3-1.
+   */
+  refundedEur: number;
+  disputesLostEur: number;
+  /** totalCustomerTipsEur − refunds − lost disputes (never below zero per tip). */
+  netCustomerTipsEur: number;
   tipCount: number;
   /** Employee shares the business must distribute off-platform (business_distribution). */
   employeeDistributionObligationEur: number;
@@ -54,7 +62,11 @@ export async function loadBusinessFinancialMetrics(
 
   // Summed in Postgres: this runs on every dashboard load, and a business accumulates one payable
   // per tip forever, so reading the rows into Node blocked the event loop for every other request.
-  const [tipRows, payableGroups, obligation] = await Promise.all([
+  const periodFilter =
+    period !== "all" && periodStart && periodEnd
+      ? Prisma.sql`AND t.created_at >= ${sqlUtcTimestamp(periodStart)} AND t.created_at <= ${sqlUtcTimestamp(periodEnd)}`
+      : Prisma.empty;
+  const [tipRows, payableGroups, obligation, adjustmentRows] = await Promise.all([
     prisma.$queryRaw<Array<{ gross: number; tip_count: number }>>(Prisma.sql`
       SELECT
         COALESCE(SUM(amount), 0)::float AS gross,
@@ -70,7 +82,8 @@ export async function loadBusinessFinancialMetrics(
       SELECT
         p.routing_mode::text AS routing_mode,
         COALESCE(SUM(p.gross_cents), 0)::float AS gross_cents,
-        COALESCE(SUM(p.platform_fee_cents), 0)::float AS fee_cents,
+        -- CareTip fee net of its share of refunds (partial-refund policy).
+        COALESCE(SUM(p.platform_fee_cents - p.fee_refunded_cents), 0)::float AS fee_cents,
         COUNT(*)::int AS row_count
       FROM employee_tip_payables p
       ${period !== "all" && periodStart && periodEnd ? Prisma.sql`JOIN tips t ON t.id = p.transaction_id` : Prisma.empty}
@@ -79,6 +92,27 @@ export async function loadBusinessFinancialMetrics(
       GROUP BY p.routing_mode
     `),
     obligationPromise,
+    // Same matching as employee metrics: by tip id, or by PaymentIntent for a refund row written
+    // before its tip existed. stripe_refund_id / stripe_dispute_id are unique, so no double count.
+    prisma.$queryRaw<Array<{ refunded_cents: number; lost_cents: number; net_cents: number }>>(Prisma.sql`
+      WITH per_tip AS (
+        SELECT
+          ROUND(t.amount * 100)::bigint AS gross_cents,
+          COALESCE(SUM(CASE WHEN r.kind = 'refund' AND r.status = 'succeeded' THEN ROUND(r.amount_eur * 100) ELSE 0 END), 0)::bigint AS refunded_cents,
+          COALESCE(SUM(CASE WHEN r.kind = 'dispute' AND r.status = 'lost' THEN ROUND(r.amount_eur * 100) ELSE 0 END), 0)::bigint AS lost_cents
+        FROM tips t
+        LEFT JOIN tip_refunds r
+          ON (r.tip_id = t.id OR (r.tip_id IS NULL AND r.stripe_payment_intent_id = t.stripe_payment_intent_id))
+         AND ((r.kind = 'refund' AND r.status = 'succeeded') OR (r.kind = 'dispute' AND r.status = 'lost'))
+        WHERE t.business_id = ${businessId} AND t.status = 'success' ${periodFilter}
+        GROUP BY t.id, t.amount
+      )
+      SELECT
+        COALESCE(SUM(LEAST(refunded_cents, gross_cents)), 0)::float AS refunded_cents,
+        COALESCE(SUM(LEAST(lost_cents, GREATEST(gross_cents - refunded_cents, 0))), 0)::float AS lost_cents,
+        COALESCE(SUM(GREATEST(gross_cents - refunded_cents - lost_cents, 0)), 0)::float AS net_cents
+      FROM per_tip
+    `),
   ]);
 
   let directGrossCents = 0;
@@ -103,8 +137,12 @@ export async function loadBusinessFinancialMetrics(
    */
   const feesExact = tipCount > 0 && feeRows === tipCount;
 
+  const adj = adjustmentRows[0];
   return {
     totalCustomerTipsEur: Number(tipRows[0]?.gross ?? 0),
+    refundedEur: centsToEur(Number(adj?.refunded_cents ?? 0)),
+    disputesLostEur: centsToEur(Number(adj?.lost_cents ?? 0)),
+    netCustomerTipsEur: centsToEur(Number(adj?.net_cents ?? 0)),
     tipCount,
     employeeDistributionObligationEur: centsToEur(obligation.remainingDistributableCents),
     employeeDistributionObligationRowCount: obligation.payableRowCount,

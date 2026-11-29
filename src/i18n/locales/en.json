@@ -4248,7 +4248,8 @@
         "notYetDistributed": "Not recorded yet",
         "distributedOn": "Recorded {{date}}",
         "stillToDistribute": "{{amount}} still to distribute",
-        "distributionDisclaimer": "Your venue pays this share directly. CareTip records it but does not move this money."
+        "distributionDisclaimer": "Your venue pays this share directly. CareTip records it but does not move this money.",
+        "refunded": "Refunded to the guest"
       },
       "distribution": {
         "full": "{{business}} recorded {{amount}} as paid to you",
@@ -4797,14 +4798,15 @@
         "refreshing": "Checking…"
       },
       "payoutStatus": {
-        "transferred": "Transferred",
+        "transferred": "Transferred to your Stripe account",
         "release_failed": "Release to Stripe failed",
         "pending_release": "Pending release",
-        "paid_to_business": "Completed",
-        "destination_settled": "Completed",
+        "paid_to_business": "Paid to your employer",
+        "destination_settled": "Sent to your Stripe account",
         "transferring": "Transfer in progress",
         "held_platform": "Pending release",
         "transfer_failed": "Transfer failed",
+        "refunded": "Refunded to the guest",
         "legacy_no_payable": "Legacy tip",
         "unknown": "Unknown"
       }
@@ -4927,11 +4929,13 @@
         "totalTips": "Total tips",
         "totalTipsPeriod": "All time",
         "totalTipsHint": "Customer tips received since you joined CareTip.",
+        "totalTipsNetHint": "After refunds and lost disputes · {{gross}} received, {{returned}} returned to guests",
         "availableInStripe": "Available in Stripe",
         "receivedInStripe": "Received in Stripe",
         "pendingStripe": "Pending in Stripe",
         "paidOut": "Paid out",
         "paidOutHint": "Completed bank payouts from Stripe · All time",
+        "paidOutReturnedHint": "Completed bank payouts from Stripe · All time · {{amount}} returned by the bank is not included",
         "toDistribute": "To distribute",
         "employeeDistribution": "Employee tips to distribute",
         "distributionHint": "Received by your business and awaiting distribution.",
@@ -5653,6 +5657,7 @@
       "rangeBounds": "{{from}} – {{to}}",
       "export": "Export",
       "exporting": "Exporting…",
+      "exportFailed": "The export could not be completed. No file was saved. Please try again.",
       "loadFailed": "Failed to load tips.",
       "csvDate": "Date",
       "csvAmount": "Amount",
@@ -7219,7 +7224,9 @@
         "lastDistribution": "Last distribution",
         "noneRecorded": "None recorded",
         "heldByCareTip": "Held by CareTip",
-        "heldByCareTipHint": "Released once employees connect Stripe. Not in your balance."
+        "heldByCareTipHint": "Released once employees connect Stripe. Not in your balance.",
+        "unverifiedHold": "Withheld pending Stripe check",
+        "unverifiedHoldHint": "A guest refund on {{count}} tip(s) could not yet be split with Stripe. This amount is not distributable until Stripe confirms it; other tips are unaffected."
       },
       "sinceLast": {
         "title": "Since last distribution",
@@ -7238,9 +7245,9 @@
       },
       "table": {
         "employee": "Employee",
-        "gross": "Gross tips",
-        "fees": "CareTip fees",
-        "netOwed": "Net owed",
+        "gross": "Gross tips (after refunds)",
+        "fees": "CareTip fees (after refunds)",
+        "netOwed": "Net owed (after refunds)",
         "distributed": "Distributed",
         "remaining": "Remaining",
         "actions": "Action"
@@ -8357,7 +8364,8 @@
         "refunds": "Refunds",
         "connectPayouts": "Connect payouts",
         "scheduledPayoutOps": "Scheduled payout operations",
-        "disputes": "Disputes"
+        "disputes": "Disputes",
+        "paymentDiscrepancies": "Payment discrepancies"
       },
       "users": {
         "management": "User Management",
@@ -8758,6 +8766,137 @@
         "manualInterventionRequired": "Manual intervention",
         "countHint": "Ledger row count (not EUR paid)."
       }
+    },
+    "paymentDiscrepancies": {
+      "title": "Payment discrepancies",
+      "subtitle": "Differences between Stripe and the CareTip ledger, found by webhooks and reconciliation. Oldest open problems first.",
+      "noAutomaticAction": "CareTip never reverses transfers, refunds or creates payouts on its own here. Every corrective action needs an administrator.",
+      "summaryOpen": "Open",
+      "summaryOlder24h": "Open > 24 h",
+      "summaryOlder7d": "Open > 7 days",
+      "oldestOpen": "Oldest open",
+      "filterStatus": "Status",
+      "status": {
+        "open": "Open",
+        "resolved": "Resolved",
+        "auto_repaired": "Auto-repaired",
+        "all": "All"
+      },
+      "filterWorkflow": "Area",
+      "workflow": {
+        "all": "All",
+        "tip": "Tips",
+        "refund": "Refunds",
+        "qr_order": "QR orders",
+        "subscription": "Subscriptions"
+      },
+      "searchLabel": "Search discrepancies",
+      "searchPlaceholder": "Payment intent, tip, order or business id",
+      "colKind": "Problem",
+      "colBusiness": "Business",
+      "colSubject": "Subject",
+      "colStatus": "Status",
+      "colFirstSeen": "First seen",
+      "colAge": "Age",
+      "colOccurrences": "Seen",
+      "ageHours": "{{count}} h",
+      "ageDays": "{{count}} d",
+      "empty": "No discrepancies match these filters.",
+      "loadError": "Discrepancies could not be loaded.",
+      "detailTitle": "Discrepancy details",
+      "detailEvidence": "Evidence",
+      "detailLastSeen": "Last seen",
+      "detailResolvedAt": "Resolved",
+      "previous": "Previous",
+      "next": "Next",
+      "kinds": {
+        "refund_without_transfer_reversal": "Refund without transfer reversal",
+        "refund_reversal_unverified": "Refund reversal not yet verified",
+        "refund_operation_failed": "CareTip refund failed permanently",
+        "refund_failed_after_transfer_reversal": "Refund failed after transfer reversal",
+        "tip_missing": "Paid checkout without a tip record",
+        "tip_amount_mismatch": "Tip amount differs from Stripe",
+        "tip_currency_mismatch": "Tip currency differs from Stripe",
+        "tip_refund_mismatch": "Refund totals differ from Stripe",
+        "tip_pending_but_paid": "Tip pending but paid in Stripe",
+        "failed_tip_not_refunded": "Failed tip not refunded",
+        "tip_recorded_for_unpaid_session": "Tip recorded for an unpaid checkout",
+        "local_tip_without_stripe_payment": "Tip without a Stripe payment",
+        "paid_session_without_order": "Paid QR checkout without an order",
+        "paid_session_pending_order": "QR order pending but paid",
+        "order_amount_mismatch": "QR order amount differs from Stripe",
+        "order_currency_mismatch": "QR order currency differs from Stripe",
+        "order_refund_mismatch": "QR order refunds differ from Stripe",
+        "order_dispute_not_recorded": "QR order dispute not recorded",
+        "duplicate_payment_unrefunded": "Duplicate QR payment not refunded",
+        "order_paid_without_payment": "QR order paid without a payment",
+        "multiple_paid_sessions": "Several paid checkouts for one QR order",
+        "application_fee_not_refunded": "Refund without CareTip fee refund",
+        "refund_allocation_unverified": "Refund split not yet verified with Stripe",
+        "platform_hold_refund_reversal_required": "Released tip refunded: reversal needs approval",
+        "application_fee_partially_refunded": "CareTip fee only partly refunded"
+      },
+      "actionsTitle": "Recovery actions",
+      "reasonLabel": "Reason (required for a repair or resolution, at least 10 characters)",
+      "reasonPlaceholder": "What you checked and why you are taking this action",
+      "recheck": "Re-check with Stripe (read-only)",
+      "resolutionLabel": "Resolution",
+      "recordResolution": "Record resolution",
+      "confirmRepair": "I have reviewed this case and approve running the verified recovery for this one item.",
+      "approveRepair": "Approve and run repair",
+      "actionFailed": "The action could not be completed.",
+      "historyTitle": "Action history",
+      "historyEmpty": "No actions recorded yet.",
+      "adminResolution": "Administrator resolution",
+      "actionName": {
+        "recheck": "Re-check",
+        "repair": "Approved repair",
+        "record_resolution": "Resolution",
+        "approve_reversal": "Approved reversal",
+        "reject_reversal": "Rejected reversal"
+      },
+      "actionOutcome": {
+        "started": "Started",
+        "succeeded": "Resolved",
+        "no_change": "Still present",
+        "failed": "Failed",
+        "rejected": "Rejected",
+        "partial": "Partially reversed"
+      },
+      "resolution": {
+        "corrected_in_stripe": "Corrected in Stripe (CareTip verifies)",
+        "loss_accepted": "Loss accepted",
+        "not_an_issue": "Not an issue",
+        "handled_outside_caretip": "Handled outside CareTip",
+        "reversal_rejected": "Reversal rejected"
+      },
+      "jobHealth": {
+        "title": "Scheduled job health",
+        "subtitle": "Last successful run of each monitored job, from the audit trail (last {{days}} days). A job that never appears has not run, or its cron secret is wrong.",
+        "loadError": "Job health could not be loaded.",
+        "colJob": "Job",
+        "colManagedBy": "Managed by",
+        "colStatus": "Status",
+        "colLastOk": "Last success",
+        "colRuns": "Runs",
+        "managedBy": {
+          "blueprint": "render.yaml",
+          "dashboard": "Render Dashboard",
+          "manual": "Manual"
+        },
+        "status": {
+          "ok": "OK",
+          "stale": "Overdue",
+          "failing": "Failing",
+          "never_seen": "Not running",
+          "unmonitored": "Not monitored"
+        }
+      },
+      "reversalExplain": "A refund reduced this employee's share of an already released tip. Approving reverses {{amount}} from their Stripe account (CareTip re-checks the amount and the transfer with Stripe first). Rejecting lets the employee keep it; nothing moves.",
+      "confirmReversal": "I approve reversing the employee's refund share from this transfer.",
+      "approveReversal": "Approve reversal",
+      "rejectReversal": "Reject (employee keeps it)",
+      "approvalStale": "The amount to reverse changed while this page was open (for example, another refund arrived). Nothing was reversed. Review the new amount below and approve again."
     },
     "payoutSchedulePanel": {
       "title": "Payout schedules (read-only)",

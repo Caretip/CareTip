@@ -72,6 +72,10 @@ export const platformAdminNavEntries: readonly PlatformAdminNavEntry[] = [
       { labelKey: "admin.sidebar.revenue.refunds", href: `${PLATFORM_REVENUE_BASE}/refunds` },
       { labelKey: "admin.sidebar.revenue.disputes", href: `${PLATFORM_REVENUE_BASE}/disputes` },
       {
+        labelKey: "admin.sidebar.revenue.paymentDiscrepancies",
+        href: `${PLATFORM_REVENUE_BASE}/payment-discrepancies`,
+      },
+      {
         labelKey: "admin.sidebar.revenue.scheduledPayoutOps",
         href: `${PLATFORM_REVENUE_BASE}/scheduled-payout-operations`,
       },

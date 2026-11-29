@@ -40,12 +40,23 @@ async function seedTenant(label: string) {
       role: "MANAGER",
       emailVerified: true,
       hasCompletedOnboarding: true,
+      // Current gates: onboarding needs a completion time, entitlements come from the subscription
+      // mirror. Without these every dashboard read is 403 and the isolation checks were only SKIPs.
+      onboardingCompletedAt: new Date(),
       business: {
         create: {
           name: `${label} Venue`,
           slug: `${tag}-venue`,
           verificationStatus: "verified",
           subscriptionTier: "premium",
+          subscription: {
+            create: {
+              planKey: "premium",
+              status: "active",
+              currentPeriodStart: new Date(Date.now() - 86_400_000),
+              currentPeriodEnd: new Date(Date.now() + 20 * 86_400_000),
+            },
+          },
         },
       },
     },

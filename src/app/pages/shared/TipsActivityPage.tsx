@@ -18,7 +18,13 @@ import {
 import { useRequireAuth } from "@/app/hooks/useRequireAuth";
 import { logClientError } from "@/app/lib/clientLog";
 import { formatEur } from "@/app/lib/formatEur";
-import { listBusinessTips, listEmployeeTips, type TipActivityRow, type TipStatus } from "@/app/lib/api";
+import {
+  downloadBusinessTransactionsExport,
+  listBusinessTips,
+  listEmployeeTips,
+  type TipActivityRow,
+  type TipStatus,
+} from "@/app/lib/api";
 import { useSubscriptionEntitlements } from "@/app/hooks/useSubscriptionEntitlements";
 import { LockedFeatureCard } from "@/app/components/subscription/LockedFeatureCard";
 import { BusinessResponsiveData } from "@/app/components/business/BusinessResponsiveData";
@@ -39,8 +45,7 @@ import { mergeLiveTipIntoActivity } from "@/app/lib/realtime/mergeLiveTipIntoAct
 import type { LiveNewTipPayload } from "@/app/lib/realtime/realtimeContracts";
 import { isProtectedApiReady } from "@/app/lib/authRestore";
 import { useBusinessPageBoot } from "@/app/lib/useBusinessPageBoot";
-import { withIdleSuppressSync } from "@/app/lib/idleSuppress";
-import { formatVenueDateTime, resolveBusinessTimezone, setCachedBusinessVenueTimezone, venueLocalTodayKey } from "@/app/lib/businessVenueTime";
+import { formatVenueDateTime, resolveBusinessTimezone, setCachedBusinessVenueTimezone } from "@/app/lib/businessVenueTime";
 import { toDisplayErrorMessage } from "@/app/lib/errorMessages";
 
 type TipsActivityCache = {
@@ -66,21 +71,6 @@ function localDateToYmd(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function csvEscape(v: string): string {
-  return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
-
-function downloadCsv(filename: string, csv: string) {
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
 
 type TipsActivityPageProps = {
   /** Finance-oriented employee ledger (Tip History). Default is business Tips & Activity. */
@@ -117,6 +107,7 @@ export function TipsActivityPage({ variant = "default", embedded = false }: Tips
   const [dataTimezone, setDataTimezone] = useState<string | null>(() => boot?.timezone ?? null);
   const [loading, setLoading] = useState(() => !boot);
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const take = 50;
@@ -368,38 +359,20 @@ export function TipsActivityPage({ variant = "default", embedded = false }: Tips
               onClick={() => {
                 if (items.length === 0) return;
                 setExporting(true);
-                try {
-                  const header = [
-                    t("business.tipsActivity.csvDate"),
-                    t("business.tipsActivity.csvAmount"),
-                    t("business.tipsActivity.csvStaff"),
-                    t("business.tipsActivity.csvLocationTable"),
-                    t("business.tipsActivity.csvStatus"),
-                  ];
-                  const rows = items.map((tip) => [
-                    formatTipRowAt(tip.createdAt, localeTag, dataTimezone),
-                    formatEur(tip.amount),
-                    tip.staffName ?? "",
-                    tip.tableName
-                      ? `${t("business.tipsActivity.csvTablePrefix")} ${tip.tableName}`
-                      : tip.locationName
-                        ? `${t("business.tipsActivity.csvLocationPrefix")} ${tip.locationName}`
-                        : "",
-                    statusLabel(tip.status),
-                  ]);
-                  const tzRow = dataTimezone ? [`${t("business.tipsActivity.csvTimezone")} ${dataTimezone}`] : [];
-                  const csv = [tzRow, header, ...rows]
-                    .filter((r) => r.length > 0)
-                    .map((r) => r.map((c) => csvEscape(String(c))).join(","))
-                    .join("\n");
-                  const dateStr = venueLocalTodayKey(resolveBusinessTimezone(dataTimezone));
-                  const tzSlug = (dataTimezone ?? "local").replace(/\//g, "_");
-                  withIdleSuppressSync("tips-csv-export", () => {
-                    downloadCsv(`tips_activity_${dateStr}_${tzSlug}.csv`, csv);
-                  });
-                } finally {
-                  setExporting(false);
-                }
+                setExportError(null);
+                // Complete server-side export with the same filters as this list (every page, not
+                // just the rows on screen). The server enforces the plan feature and tenant scope.
+                void downloadBusinessTransactionsExport({
+                  status: status === "all" ? undefined : status,
+                  range,
+                  ...(range === "custom" ? { fromDate: customFrom || undefined, toDate: customTo || undefined } : {}),
+                  q: debouncedQ || undefined,
+                })
+                  .catch((err: unknown) => {
+                    logClientError("tipsActivity.export", err);
+                    setExportError(t("business.tipsActivity.exportFailed"));
+                  })
+                  .finally(() => setExporting(false));
               }}
             >
               <Download className="h-4 w-4" />
@@ -409,6 +382,11 @@ export function TipsActivityPage({ variant = "default", embedded = false }: Tips
             </Button>
             ) : null}
           </div>
+          {exportError ? (
+            <p className="mt-2 text-sm text-destructive" role="alert">
+              {exportError}
+            </p>
+          ) : null}
           {user?.role === "business" && entitlementsReady && !hasFeature("csvExport") ? (
             <LockedFeatureCard featureKey="csvExport" tier={tier} compact className="mt-4" />
           ) : null}

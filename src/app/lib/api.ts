@@ -28,6 +28,7 @@ import {
   PLAN_LIMIT_EXCEEDED_CODE,
 } from "./apiError";
 import { hasClientStoredSession } from "./authUserStore";
+import { countCsvRecords, exportRowCountHeader } from "./csvExportIntegrity";
 import { hasClientSessionHint } from "./authSessionHint";
 import { resolveApiBaseUrl, resolveLegacyApiBaseUrl } from "./apiOrigin";
 import { classifyFileUrl } from "./authedFileUrl";
@@ -2080,11 +2081,36 @@ export async function getBusinessStats(
  * Downloads all tips for the authenticated business as CSV (server resolves business from JWT only).
  * Filename: CareTip_Transactions_YYYY-MM-DD.csv
  */
+export { countCsvRecords, exportRowCountHeader };
+
+export type BusinessTipsExportFilters = {
+  range?: "today" | "week" | "month" | "year" | "custom";
+  fromDate?: string;
+  toDate?: string;
+  status?: "success" | "pending" | "failed";
+  employeeId?: string;
+  locationId?: string;
+  tableId?: string;
+  q?: string;
+};
+
+/**
+ * Complete server-side CSV (every matching row, streamed; same filters as the Tips Activity list).
+ * The server enforces the csvExport plan feature and the manager's own business; this client only
+ * forwards filters. A response shorter than X-CareTip-Export-Row-Count is rejected, never saved.
+ */
 export async function downloadBusinessTransactionsExport(
-  range?: "week" | "month" | "year",
+  rangeOrFilters?: "week" | "month" | "year" | BusinessTipsExportFilters,
 ): Promise<void> {
+  const filters: BusinessTipsExportFilters =
+    typeof rangeOrFilters === "string" ? { range: rangeOrFilters } : (rangeOrFilters ?? {});
+  const range = filters.range;
   const token = getToken();
-  const qs = range ? `?range=${encodeURIComponent(range)}` : "";
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) {
+    if (typeof v === "string" && v.trim()) sp.set(k, v.trim());
+  }
+  const qs = sp.toString() ? `?${sp.toString()}` : "";
   const res = await fetch(apiPath(`/api/transactions/export${qs}`), {
     method: "GET",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -2107,7 +2133,20 @@ export async function downloadBusinessTransactionsExport(
     throw new Error("Export failed. Please try again.");
   }
 
+  const expectedRows = exportRowCountHeader(res);
   const blob = await res.blob();
+  if (Number.isFinite(expectedRows) && expectedRows >= 0) {
+    // Header record + one record per tip. Count CSV records, not lines (quoted fields may hold newlines).
+    const text = await blob.text();
+    const records = countCsvRecords(text) - 1;
+    if (records !== expectedRows) {
+      logClientError("api.downloadBusinessTransactionsExport", new Error("incomplete export"), {
+        expectedRows,
+        records,
+      });
+      throw new Error("Export failed. Please try again.");
+    }
+  }
   const { venueLocalTodayKey, resolveBusinessTimezone } = await import("./businessVenueTime");
   const dateStr = venueLocalTodayKey(resolveBusinessTimezone());
   const rangeSuffix = range ? `_${range}` : "";
@@ -3704,10 +3743,16 @@ export interface EmployeePayableActivityItem {
   chargeModel?: "destination_employee" | "destination_business" | "platform_hold";
   presentationKind?: EmployeePayablePresentationKind;
   grossCents?: number;
+  /** CareTip fee after its share of refunds (same figure as employee analytics). */
   platformFeeCents?: number;
+  /** CareTip fee share of refunds. */
+  feeRefundedCents?: number;
+  /** stripe_verified | proportional | unverified | null (legacy). */
+  refundAllocationStatus?: string | null;
   payableCents: number;
   transferredCents: number;
   reversedCents: number;
+  /** Payable share of refunds. */
   refundedCents: number;
   remainingPayableCents: number;
   disputedOpenCents: number;
@@ -4216,7 +4261,13 @@ export type BusinessFinancialSummaryBundle = {
   period: BusinessFinancialPeriod;
   periodBasis: string;
   lifetime: {
+    /** Gross successful tips. */
     totalCustomerTipsEur: number;
+    /** Stripe-confirmed refunds / lost disputes for those tips (server-calculated). */
+    refundedEur?: number;
+    disputesLostEur?: number;
+    /** Gross minus refunds and lost disputes (server-calculated). */
+    netCustomerTipsEur?: number;
     tipCount: number;
     employeeDistributionObligationEur: number;
     employeeDistributionObligationRowCount: number;
@@ -4241,7 +4292,10 @@ export type BusinessFinancialSummaryBundle = {
     currency: string | null;
   };
   payouts: {
+    /** Paid and not returned by the bank (server-calculated). */
     completedAmountCents: number;
+    /** Paid payouts the bank returned; already excluded from completedAmountCents. */
+    returnedAmountCents?: number;
     pendingAmountCents: number;
     currency: string;
     mixedCurrency: boolean;
@@ -4330,6 +4384,8 @@ export type BusinessConnectPayoutSummary = {
   failedAmountCents: number;
   canceledCount: number;
   totalAmountSentCents: number;
+  returnedCount?: number;
+  returnedAmountCents?: number;
 };
 
 export async function getMyConnectPayoutSummary(): Promise<BusinessConnectPayoutSummary> {
@@ -4401,11 +4457,17 @@ export type TipDistributionEmployeeRow = {
   remainingCents: number;
   tipCount: number;
   overDistributedCents: number;
+  /** Withheld from remainingCents until Stripe verifies a refund split (review M3). */
+  heldUnverifiedCents?: number;
+  unverifiedTipCount?: number;
 };
 
 export type TipDistributionSummary = {
   routingMode: EmployeeTipPayoutMode;
   totalToDistributeCents: number;
+  /** Excluded from totalToDistributeCents pending Stripe reconciliation of refund splits (review M3). */
+  heldUnverifiedCents?: number;
+  unverifiedTipCount?: number;
   employeesAwaitingCount: number;
   lastDistributionAt: string | null;
   lastDistributionActorName: string | null;
@@ -6634,6 +6696,137 @@ export async function fetchPlatformRefunds(params: {
   );
 }
 
+export type PlatformPaymentDiscrepancy = {
+  id: string;
+  workflow: string;
+  kind: string;
+  subjectKey: string;
+  status: "open" | "resolved" | "auto_repaired";
+  businessId: string | null;
+  businessName: string | null;
+  transactionId: string | null;
+  physicalQrOrderId: string | null;
+  stripePaymentIntentId: string | null;
+  occurrences: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+  ageHours: number;
+  details: unknown;
+};
+
+export type PlatformPaymentDiscrepancySummary = {
+  open: number;
+  openOlderThan24h: number;
+  openOlderThan7d: number;
+  oldestOpenAt: string | null;
+  byKind: Array<{ workflow: string; kind: string; open: number }>;
+};
+
+/** Platform admin: payment discrepancies (server-side filters and paging; read-only). */
+export async function fetchPlatformPaymentDiscrepancies(params: {
+  status?: string;
+  workflow?: string;
+  kind?: string;
+  q?: string;
+  take?: number;
+  skip?: number;
+}): Promise<{ items: PlatformPaymentDiscrepancy[]; total: number }> {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v != null && v !== "") sp.set(k, String(v));
+  }
+  const qs = sp.toString();
+  return apiRequest(apiPath(`/api/platform/payment-discrepancies${qs ? `?${qs}` : ""}`), {
+    headers: getHeaders(),
+    credentials: "include",
+  });
+}
+
+export type PlatformDiscrepancyRecoveryAction =
+  | "recheck"
+  | "repair"
+  | "record_resolution"
+  | "approve_reversal"
+  | "reject_reversal";
+
+export type PlatformPaymentDiscrepancyDetail = PlatformPaymentDiscrepancy & {
+  adminResolution: string | null;
+  adminResolutionNote: string | null;
+  adminResolvedAt: string | null;
+  availableActions: PlatformDiscrepancyRecoveryAction[];
+  /** What an approved repair would do (shown before confirming). */
+  repairEffect: string | null;
+  resolutions: string[];
+  actions: Array<{
+    id: string;
+    action: string;
+    outcome: string;
+    actorUserId: string | null;
+    resolution: string | null;
+    note: string | null;
+    createdAt: string;
+    completedAt: string | null;
+  }>;
+};
+
+export async function fetchPlatformPaymentDiscrepancy(id: string): Promise<PlatformPaymentDiscrepancyDetail> {
+  return apiRequest(apiPath(`/api/platform/payment-discrepancies/${encodeURIComponent(id)}`), {
+    headers: getHeaders(),
+    credentials: "include",
+  });
+}
+
+/** Admin recovery action. The server records who did it, validates it and decides what is allowed. */
+export async function postPlatformPaymentDiscrepancyAction(
+  id: string,
+  body: {
+    action: PlatformDiscrepancyRecoveryAction;
+    note?: string;
+    resolution?: string;
+    confirm?: boolean;
+    /** approve_reversal: the amount the administrator reviewed; the server refuses it if it changed. */
+    approvedAmountCents?: number;
+  },
+): Promise<{ actionId: string; outcome: "succeeded" | "no_change" | "failed"; discrepancyStatus: string }> {
+  return apiRequest(apiPath(`/api/platform/payment-discrepancies/${encodeURIComponent(id)}/actions`), {
+    method: "POST",
+    headers: getHeaders(),
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+}
+
+export type PlatformInternalJobHealth = {
+  generatedAt: string;
+  lookbackDays: number;
+  jobs: Array<{
+    path: string;
+    managedBy: "blueprint" | "dashboard" | "manual";
+    financial: boolean;
+    expectedIntervalMinutes: number | null;
+    lastOkAt: string | null;
+    lastErrorAt: string | null;
+    lastErrorStatus: number | null;
+    runs: number;
+    status: "ok" | "stale" | "failing" | "never_seen" | "unmonitored";
+  }>;
+};
+
+export async function fetchPlatformInternalJobHealth(): Promise<PlatformInternalJobHealth> {
+  return apiRequest(apiPath("/api/platform/internal-jobs/health"), {
+    headers: getHeaders(),
+    credentials: "include",
+  });
+}
+
+export async function fetchPlatformPaymentDiscrepancySummary(): Promise<PlatformPaymentDiscrepancySummary> {
+  return apiRequest(apiPath("/api/platform/payment-discrepancies/summary"), {
+    headers: getHeaders(),
+    credentials: "include",
+  });
+}
+
 export function buildPlatformRefundsExportUrl(params: {
   q?: string;
   kind?: string;
@@ -6661,7 +6854,12 @@ export async function downloadPlatformRefundsCsv(params: {
   if (!res.ok) {
     throw new Error("No refund data available");
   }
+  const expectedRows = exportRowCountHeader(res);
   const blob = await res.blob();
+  // The server streams every row; never save a file shorter than the count it announced.
+  if (Number.isFinite(expectedRows) && expectedRows >= 0 && countCsvRecords(await blob.text()) - 1 !== expectedRows) {
+    throw new Error("The refund export was incomplete. Please try again.");
+  }
   const { downloadBlobAsFile } = await import("./downloadBlobAsFile");
   downloadBlobAsFile(blob, "caretip-refunds-ledger.csv");
 }

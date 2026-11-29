@@ -19,7 +19,7 @@ process.env.STRIPE_WEBHOOK_SECRET = PLATFORM_SECRET;
 process.env.STRIPE_CONNECT_WEBHOOK_SECRET = CONNECT_SECRET;
 
 const { prisma } = await import("../src/prisma.js");
-const { __setPaymentIntentsRetrieveFnForTests } = await import("../src/services/stripe.service.js");
+const { __setPaymentIntentsRetrieveFnForTests, __setApplicationFeeEvidenceFnForTests } = await import("../src/services/stripe.service.js");
 const router = (await import("../src/webhooks/stripe.webhook.js")).default;
 
 let passed = 0;
@@ -181,10 +181,17 @@ await check("E11 refund.failed for a tip corrects the payable ledger", async () 
     data: { transactionId: tip.id, businessId: business.id, employeeId: emp.id, routingMode: "business_distribution", chargeModel: "destination_business", status: "held_business", grossCents: 2000, platformFeeCents: 249, payableCents: 1751, stripePaymentIntentId: pi },
   });
   const refund = { id: `re_e11_${sfx}`, object: "refund", amount: 500, currency: "eur", created: 1, payment_intent: pi, charge: "ch_e11" };
+  // Partial-refund policy: Stripe's ApplicationFee.amount_refunded is authoritative (249 × 500/2000 → 62).
+  let feeRefunded = 62;
+  __setApplicationFeeEvidenceFnForTests(async () => ({ kind: "stripe", applicationFeeId: "fee_e11", feeAmountCents: 249, feeRefundedCents: feeRefunded, currency: "eur" }));
   await post("stripe", evt("refund.created", { ...refund, status: "succeeded" }), PLATFORM_SECRET);
-  assert.equal((await prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: tip.id } })).refundedCents, 500);
+  let p = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: tip.id } });
+  assert.deepEqual([p.refundedCents, p.feeRefundedCents], [438, 62], "payable share 500 − 62");
+  feeRefunded = 0;
   await post("stripe", evt("refund.failed", { ...refund, status: "failed" }), PLATFORM_SECRET);
-  assert.equal((await prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: tip.id } })).refundedCents, 0);
+  p = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: tip.id } });
+  assert.deepEqual([p.refundedCents, p.feeRefundedCents], [0, 0]);
+  __setApplicationFeeEvidenceFnForTests(null);
 });
 
 await check("E12 Connect endpoint is closed when its secret is not configured", async () => {

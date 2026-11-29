@@ -4249,7 +4249,8 @@
         "notYetDistributed": "Noch nicht erfasst",
         "distributedOn": "Erfasst am {{date}}",
         "stillToDistribute": "{{amount}} noch zu verteilen",
-        "distributionDisclaimer": "Ihr Betrieb zahlt diesen Anteil direkt. CareTip erfasst ihn, bewegt dieses Geld aber nicht."
+        "distributionDisclaimer": "Ihr Betrieb zahlt diesen Anteil direkt. CareTip erfasst ihn, bewegt dieses Geld aber nicht.",
+        "refunded": "An den Gast erstattet"
       },
       "distribution": {
         "full": "{{business}} hat {{amount}} als an Sie bezahlt erfasst",
@@ -4798,14 +4799,15 @@
         "refreshing": "Prüfe…"
       },
       "payoutStatus": {
-        "transferred": "Überwiesen",
+        "transferred": "Auf Ihr Stripe-Konto überwiesen",
         "release_failed": "Freigabe an Stripe fehlgeschlagen",
         "pending_release": "Ausstehende Freigabe",
-        "paid_to_business": "Abgeschlossen",
-        "destination_settled": "Abgeschlossen",
+        "paid_to_business": "An Ihren Arbeitgeber gezahlt",
+        "destination_settled": "An Ihr Stripe-Konto gesendet",
         "transferring": "Übertragung läuft",
         "held_platform": "Auszahlung ausstehend",
         "transfer_failed": "Übertragung fehlgeschlagen",
+        "refunded": "An den Gast erstattet",
         "legacy_no_payable": "Legacy-Trinkgeld",
         "unknown": "Unbekannt"
       }
@@ -4928,11 +4930,13 @@
         "totalTips": "Trinkgeld gesamt",
         "totalTipsPeriod": "Gesamt",
         "totalTipsHint": "Erhaltene Kundentrinkgelder seit CareTip-Start.",
+        "totalTipsNetHint": "Nach Erstattungen und verlorenen Anfechtungen · {{gross}} erhalten, {{returned}} an Gäste zurückgegeben",
         "availableInStripe": "Verfügbar in Stripe",
         "receivedInStripe": "In Stripe erhalten",
         "pendingStripe": "Ausstehend in Stripe",
         "paidOut": "Ausgezahlt",
         "paidOutHint": "Abgeschlossene Bankauszahlungen über Stripe · Gesamtzeitraum",
+        "paidOutReturnedHint": "Abgeschlossene Bankauszahlungen über Stripe · Gesamtzeitraum · {{amount}} von der Bank zurückgebucht, nicht enthalten",
         "toDistribute": "Zu verteilen",
         "employeeDistribution": "Mitarbeiter-Trinkgeld zu verteilen",
         "distributionHint": "Von Ihrem Betrieb erhalten und zur Verteilung ausstehend.",
@@ -5654,6 +5658,7 @@
       "rangeBounds": "{{from}} – {{to}}",
       "export": "Export",
       "exporting": "Export…",
+      "exportFailed": "Der Export konnte nicht abgeschlossen werden. Es wurde keine Datei gespeichert. Bitte versuchen Sie es erneut.",
       "loadFailed": "Trinkgeld konnten nicht geladen werden.",
       "csvDate": "Datum",
       "csvAmount": "Betrag",
@@ -7217,7 +7222,9 @@
         "lastDistribution": "Letzte Verteilung",
         "noneRecorded": "Keine erfasst",
         "heldByCareTip": "Von CareTip gehalten",
-        "heldByCareTipHint": "Wird freigegeben, sobald Mitarbeitende Stripe verbinden. Nicht in Ihrem Guthaben."
+        "heldByCareTipHint": "Wird freigegeben, sobald Mitarbeitende Stripe verbinden. Nicht in Ihrem Guthaben.",
+        "unverifiedHold": "Bis zur Stripe-Prüfung zurückgehalten",
+        "unverifiedHoldHint": "Eine Gast-Erstattung bei {{count}} Trinkgeld(ern) konnte noch nicht mit Stripe aufgeteilt werden. Dieser Betrag ist erst nach Bestätigung durch Stripe verteilbar; andere Trinkgelder sind nicht betroffen."
       },
       "sinceLast": {
         "title": "Seit letzter Verteilung",
@@ -7236,9 +7243,9 @@
       },
       "table": {
         "employee": "Mitarbeiter",
-        "gross": "Brutto-Trinkgelder",
-        "fees": "CareTip-Gebühren",
-        "netOwed": "Netto geschuldet",
+        "gross": "Bruttotrinkgelder (nach Erstattungen)",
+        "fees": "CareTip-Gebühren (nach Erstattungen)",
+        "netOwed": "Netto geschuldet (nach Erstattungen)",
         "distributed": "Verteilt",
         "remaining": "Verbleibend",
         "actions": "Aktion"
@@ -8355,7 +8362,8 @@
         "refunds": "Erstattungen",
         "connectPayouts": "Connect-Auszahlungen",
         "scheduledPayoutOps": "Geplante Auszahlungen (Ops)",
-        "disputes": "Anfechtungen"
+        "disputes": "Anfechtungen",
+        "paymentDiscrepancies": "Zahlungsabweichungen"
       },
       "users": {
         "management": "Benutzerverwaltung",
@@ -8756,6 +8764,137 @@
         "manualInterventionRequired": "Manuelle Prüfung",
         "countHint": "Anzahl Ledger-Zeilen (kein ausgezahltes EUR-Volumen)."
       }
+    },
+    "paymentDiscrepancies": {
+      "title": "Zahlungsabweichungen",
+      "subtitle": "Abweichungen zwischen Stripe und dem CareTip-Ledger, erkannt durch Webhooks und Abgleich. Älteste offene Fälle zuerst.",
+      "noAutomaticAction": "CareTip bucht hier nie selbstständig Transfers zurück, erstattet oder erstellt Auszahlungen. Jede Korrektur erfordert einen Administrator.",
+      "summaryOpen": "Offen",
+      "summaryOlder24h": "Offen > 24 Std.",
+      "summaryOlder7d": "Offen > 7 Tage",
+      "oldestOpen": "Älteste offene",
+      "filterStatus": "Status",
+      "status": {
+        "open": "Offen",
+        "resolved": "Gelöst",
+        "auto_repaired": "Automatisch behoben",
+        "all": "Alle"
+      },
+      "filterWorkflow": "Bereich",
+      "workflow": {
+        "all": "Alle",
+        "tip": "Trinkgelder",
+        "refund": "Erstattungen",
+        "qr_order": "QR-Bestellungen",
+        "subscription": "Abonnements"
+      },
+      "searchLabel": "Abweichungen durchsuchen",
+      "searchPlaceholder": "Payment-Intent-, Trinkgeld-, Bestell- oder Betriebs-ID",
+      "colKind": "Problem",
+      "colBusiness": "Betrieb",
+      "colSubject": "Objekt",
+      "colStatus": "Status",
+      "colFirstSeen": "Zuerst gesehen",
+      "colAge": "Alter",
+      "colOccurrences": "Gesehen",
+      "ageHours": "{{count}} Std.",
+      "ageDays": "{{count}} T.",
+      "empty": "Keine Abweichungen für diese Filter.",
+      "loadError": "Abweichungen konnten nicht geladen werden.",
+      "detailTitle": "Details der Abweichung",
+      "detailEvidence": "Nachweise",
+      "detailLastSeen": "Zuletzt gesehen",
+      "detailResolvedAt": "Gelöst",
+      "previous": "Zurück",
+      "next": "Weiter",
+      "kinds": {
+        "refund_without_transfer_reversal": "Erstattung ohne Transfer-Rückbuchung",
+        "refund_reversal_unverified": "Transfer-Rückbuchung noch nicht geprüft",
+        "refund_operation_failed": "CareTip-Erstattung endgültig fehlgeschlagen",
+        "refund_failed_after_transfer_reversal": "Erstattung nach Transfer-Rückbuchung fehlgeschlagen",
+        "tip_missing": "Bezahlter Checkout ohne Trinkgeld-Eintrag",
+        "tip_amount_mismatch": "Trinkgeldbetrag weicht von Stripe ab",
+        "tip_currency_mismatch": "Trinkgeldwährung weicht von Stripe ab",
+        "tip_refund_mismatch": "Erstattungssummen weichen von Stripe ab",
+        "tip_pending_but_paid": "Trinkgeld ausstehend, in Stripe bezahlt",
+        "failed_tip_not_refunded": "Fehlgeschlagenes Trinkgeld nicht erstattet",
+        "tip_recorded_for_unpaid_session": "Trinkgeld für unbezahlten Checkout erfasst",
+        "local_tip_without_stripe_payment": "Trinkgeld ohne Stripe-Zahlung",
+        "paid_session_without_order": "Bezahlter QR-Checkout ohne Bestellung",
+        "paid_session_pending_order": "QR-Bestellung ausstehend, aber bezahlt",
+        "order_amount_mismatch": "QR-Bestellbetrag weicht von Stripe ab",
+        "order_currency_mismatch": "QR-Bestellwährung weicht von Stripe ab",
+        "order_refund_mismatch": "QR-Bestellerstattungen weichen von Stripe ab",
+        "order_dispute_not_recorded": "QR-Anfechtung nicht erfasst",
+        "duplicate_payment_unrefunded": "Doppelte QR-Zahlung nicht erstattet",
+        "order_paid_without_payment": "QR-Bestellung ohne Zahlung als bezahlt",
+        "multiple_paid_sessions": "Mehrere bezahlte Checkouts für eine QR-Bestellung",
+        "application_fee_not_refunded": "Erstattung ohne Rückerstattung der CareTip-Gebühr",
+        "refund_allocation_unverified": "Aufteilung der Erstattung noch nicht bei Stripe geprüft",
+        "platform_hold_refund_reversal_required": "Ausgezahltes Trinkgeld erstattet: Rückbuchung braucht Genehmigung",
+        "application_fee_partially_refunded": "CareTip-Gebühr nur teilweise erstattet"
+      },
+      "actionsTitle": "Korrekturmaßnahmen",
+      "reasonLabel": "Begründung (für Reparatur oder Abschluss erforderlich, mindestens 10 Zeichen)",
+      "reasonPlaceholder": "Was Sie geprüft haben und warum Sie diese Maßnahme ergreifen",
+      "recheck": "Mit Stripe erneut prüfen (nur lesen)",
+      "resolutionLabel": "Abschluss",
+      "recordResolution": "Abschluss erfassen",
+      "confirmRepair": "Ich habe den Fall geprüft und genehmige die geprüfte Korrektur für genau diesen Eintrag.",
+      "approveRepair": "Reparatur genehmigen und ausführen",
+      "actionFailed": "Die Maßnahme konnte nicht abgeschlossen werden.",
+      "historyTitle": "Verlauf der Maßnahmen",
+      "historyEmpty": "Noch keine Maßnahmen erfasst.",
+      "adminResolution": "Abschluss durch Administrator",
+      "actionName": {
+        "recheck": "Erneute Prüfung",
+        "repair": "Genehmigte Reparatur",
+        "record_resolution": "Abschluss",
+        "approve_reversal": "Genehmigte Rückbuchung",
+        "reject_reversal": "Abgelehnte Rückbuchung"
+      },
+      "actionOutcome": {
+        "started": "Gestartet",
+        "succeeded": "Gelöst",
+        "no_change": "Weiterhin vorhanden",
+        "failed": "Fehlgeschlagen",
+        "rejected": "Abgelehnt",
+        "partial": "Teilweise storniert"
+      },
+      "resolution": {
+        "corrected_in_stripe": "In Stripe korrigiert (CareTip prüft nach)",
+        "loss_accepted": "Verlust akzeptiert",
+        "not_an_issue": "Kein Problem",
+        "handled_outside_caretip": "Außerhalb von CareTip geklärt",
+        "reversal_rejected": "Rückbuchung abgelehnt"
+      },
+      "jobHealth": {
+        "title": "Status der geplanten Jobs",
+        "subtitle": "Letzter erfolgreicher Lauf je überwachtem Job laut Audit-Protokoll (letzte {{days}} Tage). Ein Job, der nie erscheint, ist nicht gelaufen oder sein Cron-Secret ist falsch.",
+        "loadError": "Der Job-Status konnte nicht geladen werden.",
+        "colJob": "Job",
+        "colManagedBy": "Verwaltet über",
+        "colStatus": "Status",
+        "colLastOk": "Letzter Erfolg",
+        "colRuns": "Läufe",
+        "managedBy": {
+          "blueprint": "render.yaml",
+          "dashboard": "Render-Dashboard",
+          "manual": "Manuell"
+        },
+        "status": {
+          "ok": "OK",
+          "stale": "Überfällig",
+          "failing": "Fehlerhaft",
+          "never_seen": "Läuft nicht",
+          "unmonitored": "Nicht überwacht"
+        }
+      },
+      "reversalExplain": "Eine Erstattung hat den Anteil dieses Mitarbeiters an einem bereits ausgezahlten Trinkgeld verringert. Bei Genehmigung werden {{amount}} von seinem Stripe-Konto zurückgebucht (CareTip prüft Betrag und Transfer vorher bei Stripe). Bei Ablehnung behält der Mitarbeiter den Betrag; es wird nichts bewegt.",
+      "confirmReversal": "Ich genehmige die Rückbuchung des Erstattungsanteils des Mitarbeiters aus diesem Transfer.",
+      "approveReversal": "Rückbuchung genehmigen",
+      "rejectReversal": "Ablehnen (Mitarbeiter behält den Betrag)",
+      "approvalStale": "Der zu stornierende Betrag hat sich geändert, während diese Seite geöffnet war (z. B. durch eine weitere Erstattung). Es wurde nichts storniert. Bitte prüfen Sie den neuen Betrag unten und genehmigen Sie erneut."
     },
     "payoutSchedulePanel": {
       "title": "Auszahlungspläne (nur Lesen)",

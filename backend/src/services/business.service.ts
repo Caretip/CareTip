@@ -153,7 +153,9 @@ export type BusinessHardDeleteBlocker =
   | "connect_payouts"
   | "physical_qr_orders"
   | "active_stripe_subscription"
-  | "stripe_disputes";
+  | "stripe_disputes"
+  /** Employee or business payout records / payout idempotency ledgers (audit P3-6). */
+  | "payout_history";
 
 /** Preflight refused an empty-venue wipe because protected Restrict history exists. */
 export class BusinessHardDeleteBlockedError extends Error {
@@ -183,6 +185,8 @@ const HARD_DELETE_BLOCKED_MESSAGE: Record<BusinessHardDeleteBlocker, string> = {
     "Cannot hard-delete business while an active Stripe platform subscription exists. Cancel billing first or use soft-close instead.",
   stripe_disputes:
     "Cannot hard-delete business with Stripe disputes on record; use soft-close/deactivation instead.",
+  payout_history:
+    "Cannot hard-delete business with payout records (employee payouts or payout requests); use soft-close/deactivation instead.",
 };
 
 function prismaFkConstraintName(err: unknown): string {
@@ -278,6 +282,18 @@ export async function deleteBusinessCascadeUsers(
       }
       if (disputeCount > 0) {
         throw new BusinessHardDeleteBlockedError("stripe_disputes", HARD_DELETE_BLOCKED_MESSAGE.stripe_disputes);
+      }
+      // Payout evidence: employee payouts and payout idempotency ledgers would otherwise be removed
+      // (or hit a Restrict FK) through the employee cascade.
+      const payoutHistory = (await Promise.all([
+        tx.employeeStripePayout.count({ where: { businessId } }),
+        tx.employeeInstantPayoutRequest.count({ where: { employee: { businessId } } }),
+        tx.employeeStripeScheduledPayoutRequest.count({ where: { employeeStripeAccount: { employee: { businessId } } } }),
+        tx.stripeConnectInstantPayoutRequest.count({ where: { businessId } }),
+        tx.stripeConnectScheduledPayoutRequest.count({ where: { businessId } }),
+      ])).reduce((a, b) => a + b, 0);
+      if (payoutHistory > 0) {
+        throw new BusinessHardDeleteBlockedError("payout_history", HARD_DELETE_BLOCKED_MESSAGE.payout_history);
       }
 
       const employees = await tx.employee.findMany({

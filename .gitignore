@@ -60,6 +60,8 @@ Desktop.ini
 !/README.md
 # Maintainer runbooks referenced from code comments and .env.example (no secrets, no audit findings)
 !/docs/ops/*.md
+# Owner-approved financial policy record (referenced from docs/ops and code comments; no secrets)
+!/docs/finance/partial-refund-policy-proposal.md
 !/scripts/storage-backup/README.md
 /CARETIP*.md
 /CARETIP-*.md
@@ -124,6 +126,8 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 .firebase/
+.env.cloud
+.env.cloud.*
 
 # --- Supabase CLI (local linked project state) ---
 .supabase/

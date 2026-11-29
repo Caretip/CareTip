@@ -210,11 +210,9 @@ export function isInsufficientFundsError(err: { code?: string; message?: string 
   return /insufficient (available )?(funds|balance)/i.test(String(err.message ?? ""));
 }
 
-/** A Stripe answer that proves nothing was executed (other than a 409 conflict). */
-export function isDefiniteStripeRefusal(err: unknown): boolean {
-  const status = (err as { statusCode?: unknown })?.statusCode;
-  return typeof status === "number" && status >= 400 && status < 500 && status !== 409;
-}
+/** A Stripe answer that proves nothing was executed (other than a 409 conflict). Shared definition. */
+export { isDefiniteStripeRefusal } from "../../lib/stripeRefusal.js";
+import { isDefiniteStripeRefusal } from "../../lib/stripeRefusal.js";
 
 /**
  * Stripe-side truth for one dispute: matches attempts to Stripe reversals, stores the recovered sum

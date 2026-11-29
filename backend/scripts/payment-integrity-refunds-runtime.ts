@@ -12,6 +12,7 @@ import {
   __setPaymentIntentsRetrieveFnForTests,
   __setRefundsCreateFnForTests,
   __setRefundsListFnForTests,
+  __setApplicationFeeEvidenceFnForTests,
   handleSuccessfulTipPayment,
 } from "../src/services/stripe.service.js";
 import { upsertStripeRefundEvent, isAllowedRefundTransition } from "../src/services/finance/tipRefunds.service.js";
@@ -62,6 +63,12 @@ async function tipWithPayable(grossCents = 2000) {
 const payable = (tipId: string) => prisma.employeeTipPayable.findUniqueOrThrow({ where: { transactionId: tipId } });
 const refundEvt = (pi: string, id: string, cents: number, status: string) =>
   upsertStripeRefundEvent({ stripeRefundId: id, stripePaymentIntentId: pi, amountCents: cents, currency: "eur", status, occurredAt: new Date() });
+
+// Partial-refund policy (2026-11-29): destination-charge allocations need Stripe application-fee
+// evidence. These ledger-mechanics checks model Dashboard refunds WITHOUT a fee refund (decision 4),
+// where the payable bears the whole refund, so their amounts stay in gross cents. The proportional
+// split itself is covered by test:partial-refund-allocation.
+__setApplicationFeeEvidenceFnForTests(async () => ({ kind: "stripe", applicationFeeId: "fee_mock", feeAmountCents: 249, feeRefundedCents: 0, currency: "eur" }));
 
 // ── M1: refund state machine and ledger totals ──
 await check("T0 transition table", async () => {

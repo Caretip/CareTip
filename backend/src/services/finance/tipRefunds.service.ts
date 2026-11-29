@@ -52,6 +52,8 @@ export async function upsertStripeRefundEvent(input: {
   /** When known from eligibility path */
   businessId?: string | null;
   tipId?: string | null;
+  /** Audit trail for the transfer-reversal check (P1-2). */
+  reversalCheckSource?: "webhook" | "reconciliation" | "backfill";
 }): Promise<void> {
   const linked =
     (await resolveBusinessFromPaymentIntent(input.stripePaymentIntentId)) ??
@@ -125,14 +127,115 @@ export async function upsertStripeRefundEvent(input: {
   // instance) can never apply the same refund twice.
   const tipId = linked.tipId ?? input.tipId ?? null;
   const { syncEmployeePayableRefundTotal } = await import("../employeeTipPayable.service.js");
+  // Partial-refund policy: for destination charges, CareTip's fee share is what Stripe actually
+  // refunded of the application fee. Read before the payable lock (no network call inside it).
+  const feeEvidence = tipId ? await applicationFeeEvidenceForTip(tipId) : undefined;
   const handled = tipId
     ? await syncEmployeePayableRefundTotal({
         transactionId: tipId,
         recordRefund: async (tx) => (await recordRefund(tx)) !== null,
         succeededRefundTotalCents: (tx) => succeededRefundTotalCentsForTip(tx, tipId),
+        succeededRefundCount: (tx) => succeededRefundCountForTip(tx, tipId),
+        feeEvidence,
       })
     : false;
   if (!handled) await recordRefund(prisma);
+
+  // P1-2: a succeeded refund on a destination charge must have reversed the connected account's
+  // transfer. Detection only; runs after the refund row commits and never blocks the ledger write.
+  if (status === TipRefundStatus.succeeded && tipId) {
+    const { checkRefundTransferReversal } = await import("./refundTransferReversal.service.js");
+    await checkRefundTransferReversal({
+      stripeRefundId: input.stripeRefundId,
+      source: input.reversalCheckSource ?? "webhook",
+    });
+  }
+}
+
+/**
+ * Recomputes one tip's refund allocation from the current ledger and a fresh Stripe read, without
+ * recording a new refund (reconciliation / admin re-check). Idempotent.
+ */
+export async function resyncTipRefundAllocation(tipId: string): Promise<boolean> {
+  return (await resyncTipRefundAllocationWithEvidence(tipId)).handled;
+}
+
+/** Same as resyncTipRefundAllocation, also returning the Stripe evidence that was used. */
+async function resyncTipRefundAllocationWithEvidence(
+  tipId: string,
+): Promise<{ handled: boolean; feeEvidence: import("../stripe.service.js").ApplicationFeeEvidence | undefined }> {
+  const { syncEmployeePayableRefundTotal } = await import("../employeeTipPayable.service.js");
+  const feeEvidence = await applicationFeeEvidenceForTip(tipId);
+  const handled = await syncEmployeePayableRefundTotal({
+    transactionId: tipId,
+    recordRefund: async () => true,
+    succeededRefundTotalCents: (tx) => succeededRefundTotalCentsForTip(tx, tipId),
+    succeededRefundCount: (tx) => succeededRefundCountForTip(tx, tipId),
+    feeEvidence,
+  });
+  return { handled, feeEvidence };
+}
+
+/**
+ * Reconciliation pass (bounded, oldest first): destination payables whose allocation is unverified,
+ * or whose last Stripe-verified allocation predates a refund change. Legacy allocations (status NULL)
+ * are NOT touched here — decision 5: historical rows are assessed read-only first.
+ */
+export async function recheckRefundAllocations(opts?: { limit?: number }): Promise<{ scanned: number; verified: number; unverified: number }> {
+  const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 500);
+  const rows = await prisma.$queryRaw<Array<{ transaction_id: string }>>`
+    SELECT p.transaction_id
+    FROM employee_tip_payables p
+    WHERE p.charge_model IN ('destination_employee', 'destination_business')
+      AND (
+        p.refund_allocation_status = 'unverified'
+        OR (p.refund_allocation_status = 'stripe_verified' AND EXISTS (
+          SELECT 1 FROM tip_refunds r
+          WHERE r.tip_id = p.transaction_id AND r.kind = 'refund'
+            AND r.updated_at > COALESCE(p.refund_allocation_checked_at, to_timestamp(0))
+        ))
+      )
+    ORDER BY p.refund_allocation_checked_at ASC NULLS FIRST
+    LIMIT ${limit}
+  `;
+  let verified = 0;
+  let unverified = 0;
+  let consecutiveUnverified = 0;
+  let scanned = 0;
+  for (const r of rows) {
+    // Stripe looks unavailable (three TRANSIENT failures in a row): stop; the rest stays queued for the
+    // next run. Permanent failures (e.g. no charge on the PaymentIntent) say nothing about Stripe's
+    // availability and do not count, so a few permanently unverifiable rows at the front of the queue
+    // cannot stop later rows — whose distribution holds wait for verification — from being reached.
+    if (consecutiveUnverified >= 3) break;
+    scanned += 1;
+    const { feeEvidence } = await resyncTipRefundAllocationWithEvidence(r.transaction_id);
+    const after = await prisma.employeeTipPayable.findUnique({ where: { transactionId: r.transaction_id }, select: { refundAllocationStatus: true } });
+    if (after?.refundAllocationStatus === "unverified") {
+      unverified += 1;
+      if (feeEvidence?.kind === "unavailable" && feeEvidence.transient) consecutiveUnverified += 1;
+    } else {
+      verified += 1;
+      consecutiveUnverified = 0;
+    }
+  }
+  return { scanned, verified, unverified };
+}
+
+/**
+ * Stripe application-fee evidence for a tip's payable, only for destination charges (platform-hold
+ * tips have no Stripe fee object; their split is computed). Undefined when not applicable.
+ */
+export async function applicationFeeEvidenceForTip(
+  tipId: string,
+): Promise<import("../stripe.service.js").ApplicationFeeEvidence | undefined> {
+  const payable = await prisma.employeeTipPayable.findUnique({
+    where: { transactionId: tipId },
+    select: { chargeModel: true, stripeChargeId: true, stripePaymentIntentId: true },
+  });
+  if (!payable || payable.chargeModel === "platform_hold") return undefined;
+  const { retrieveApplicationFeeEvidence } = await import("../stripe.service.js");
+  return retrieveApplicationFeeEvidence({ chargeId: payable.stripeChargeId, paymentIntentId: payable.stripePaymentIntentId });
 }
 
 /** Stripe refund status → ledger status (unknown values stay pending, never succeeded). */
@@ -162,6 +265,10 @@ export function isAllowedRefundTransition(from: TipRefundStatus, to: TipRefundSt
   return false;
 }
 
+async function succeededRefundCountForTip(db: Prisma.TransactionClient, tipId: string): Promise<number> {
+  return db.tipRefund.count({ where: { tipId, kind: TipRefundKind.refund, status: TipRefundStatus.succeeded } });
+}
+
 async function succeededRefundTotalCentsForTip(db: Prisma.TransactionClient, tipId: string): Promise<number> {
   const sum = await db.tipRefund.aggregate({
     where: { tipId, kind: TipRefundKind.refund, status: TipRefundStatus.succeeded },
@@ -186,6 +293,7 @@ export async function applyExistingStripeRefundsAfterSuccessfulTip(input: {
       status: refund.status ?? "pending",
       reason: refund.reason,
       occurredAt: new Date(refund.created * 1000),
+      reversalCheckSource: "backfill",
     });
   }
   return refunds.length;
@@ -467,62 +575,114 @@ function mapTipRefundRow(r: {
   };
 }
 
-/** CSV export for admin refund ledger — never includes tip GMV. */
-export async function exportTipRefundsCsv(params: {
+export const TIP_REFUNDS_CSV_HEADER = [
+  "id",
+  "kind",
+  "status",
+  "amount_eur",
+  "original_amount_eur",
+  "currency",
+  "business",
+  "tip_id",
+  "stripe_refund_id",
+  "stripe_dispute_id",
+  "stripe_payment_intent_id",
+  "reason",
+  "occurred_at",
+  // Appended 2026-11-28 (audit P1-2): what Stripe did to the connected account's transfer.
+  "transfer_reversal_check",
+  "transfer_reversed_eur",
+  "expected_transfer_reversal_eur",
+] as const;
+
+/**
+ * Admin refund-ledger CSV — never includes tip GMV. Complete (no row cap): keyset pages ordered by
+ * (occurred_at, id) and pinned to the moment the export started, written through `write` as they are
+ * read. Every user-controlled cell is formula-injection safe (utils/csvSafe.ts).
+ * Returns the number of rows written; the caller compares it with `countTipRefundsForExport`.
+ */
+export async function streamTipRefundsCsv(
+  params: { q?: string; kind?: string; status?: string; snapshotAt: Date },
+  write: (chunk: string) => Promise<void>,
+  opts?: { pageSize?: number },
+): Promise<number> {
+  const { csvEur, csvRow } = await import("../../utils/csvSafe.js");
+  const pageSize = Math.min(Math.max(opts?.pageSize ?? 1000, 1), 5000);
+  const base: Prisma.TipRefundWhereInput = {
+    AND: [buildTipRefundWhere(params), { createdAt: { lte: params.snapshotAt } }],
+  };
+  await write(TIP_REFUNDS_CSV_HEADER.join(",") + "\n");
+  let written = 0;
+  let cursor: { occurredAt: Date; id: string } | null = null;
+  type ExportRefundRow = Prisma.TipRefundGetPayload<{ include: { business: { select: { name: true } } } }>;
+  for (;;) {
+    const rows: ExportRefundRow[] = await prisma.tipRefund.findMany({
+      where: cursor
+        ? {
+            AND: [
+              base,
+              {
+                OR: [
+                  { occurredAt: { lt: cursor.occurredAt } },
+                  { occurredAt: cursor.occurredAt, id: { lt: cursor.id } },
+                ],
+              },
+            ],
+          }
+        : base,
+      orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+      take: pageSize,
+      include: { business: { select: { name: true } } },
+    });
+    if (rows.length === 0) break;
+    let chunk = "";
+    for (const r of rows) {
+      const item = mapTipRefundRow(r);
+      chunk +=
+        csvRow([
+          item.id,
+          item.kind,
+          item.status,
+          csvEur(item.amountEur),
+          item.originalAmountEur != null ? csvEur(item.originalAmountEur) : "",
+          item.currency,
+          item.businessName,
+          item.tipId ?? "",
+          item.stripeRefundId ?? "",
+          item.stripeDisputeId ?? "",
+          item.stripePaymentIntentId ?? "",
+          item.reason ?? "",
+          item.occurredAt,
+          r.transferReversalCheckStatus ?? "",
+          r.transferReversedCents != null ? csvEur(r.transferReversedCents / 100) : "",
+          r.expectedTransferReversalCents != null ? csvEur(r.expectedTransferReversalCents / 100) : "",
+        ]) + "\n";
+    }
+    await write(chunk);
+    written += rows.length;
+    const last: ExportRefundRow = rows[rows.length - 1]!;
+    cursor = { occurredAt: last.occurredAt, id: last.id };
+    if (rows.length < pageSize) break;
+  }
+  return written;
+}
+
+export async function countTipRefundsForExport(params: {
   q?: string;
   kind?: string;
   status?: string;
-}): Promise<string> {
-  const where = buildTipRefundWhere(params);
-  const rows = await prisma.tipRefund.findMany({
-    where,
-    orderBy: { occurredAt: "desc" },
-    take: 5_000,
-    include: { business: { select: { name: true } } },
+  snapshotAt: Date;
+}): Promise<number> {
+  return prisma.tipRefund.count({
+    where: { AND: [buildTipRefundWhere(params), { createdAt: { lte: params.snapshotAt } }] },
   });
+}
 
-  const header = [
-    "id",
-    "kind",
-    "status",
-    "amount_eur",
-    "original_amount_eur",
-    "currency",
-    "business",
-    "tip_id",
-    "stripe_refund_id",
-    "stripe_dispute_id",
-    "stripe_payment_intent_id",
-    "reason",
-    "occurred_at",
-  ];
-  const escape = (v: string | number | null | undefined) => {
-    const s = v == null ? "" : String(v);
-    if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-    return s;
-  };
-  const lines = [header.join(",")];
-  for (const r of rows) {
-    const item = mapTipRefundRow(r);
-    lines.push(
-      [
-        item.id,
-        item.kind,
-        item.status,
-        item.amountEur.toFixed(2),
-        item.originalAmountEur != null ? item.originalAmountEur.toFixed(2) : "",
-        item.currency,
-        item.businessName,
-        item.tipId ?? "",
-        item.stripeRefundId ?? "",
-        item.stripeDisputeId ?? "",
-        item.stripePaymentIntentId ?? "",
-        item.reason ?? "",
-        item.occurredAt,
-      ]
-        .map(escape)
-        .join(","),
-    );
-  }
-  return lines.join("\n");
+/** Whole ledger as one string (small exports and tests). Same rows and cells as the stream. */
+export async function exportTipRefundsCsv(params: { q?: string; kind?: string; status?: string }): Promise<string> {
+  let out = "";
+  await streamTipRefundsCsv({ ...params, snapshotAt: new Date() }, async (chunk) => {
+    out += chunk;
+  });
+  return out.replace(/\n$/, "");
 }

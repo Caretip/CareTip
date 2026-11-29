@@ -2,6 +2,7 @@
  * Release platform-held employee payables after the recipient account is ready.
  * Idempotent: unique transactionId, unique stripeTransferId, Stripe idempotency key.
  */
+import { isDefiniteStripeRefusal } from "../lib/stripeRefusal.js";
 import Stripe from "stripe";
 import {
   EmployeeTipChargeModel,
@@ -108,7 +109,9 @@ type CreateReversalFn = (
   params: Stripe.TransferReversalCreateParams,
   options: Stripe.RequestOptions,
 ) => Promise<Pick<Stripe.TransferReversal, "id" | "amount">>;
-type RetrieveTransferFn = (transferId: string) => Promise<Pick<Stripe.Transfer, "amount_reversed">>;
+type RetrieveTransferFn = (
+  transferId: string,
+) => Promise<Pick<Stripe.Transfer, "amount_reversed"> & Partial<Pick<Stripe.Transfer, "id" | "amount" | "destination" | "currency">>>;
 
 type PersistTransferFn = (params: {
   payableId: string;
@@ -179,34 +182,107 @@ async function createTransfer(
   return getStripeClient().transfers.create(params, options);
 }
 
-export async function reverseReleasedEmployeeTransfer(params: {
+/**
+ * The ONLY code path that reverses a released platform-hold employee transfer because of a refund,
+ * and it runs only after an administrator approved it (partial-refund policy, decision 3b; caller:
+ * services/finance/platformHoldRefundReversal.service.ts). Refund webhooks never reach it.
+ *
+ * Re-reads the Transfer from Stripe immediately before acting: it must be the payable's transfer to
+ * the expected destination, and only what Stripe has not reversed yet can be reversed. The caller
+ * supplies the Stripe idempotency key: derived from the payable and the target cumulative refund-
+ * reversal amount (so a repeated or concurrent approval of the same amount cannot create a second
+ * reversal), with a ":rN" suffix only after N recorded DEFINITE refusals for that target (Stripe replays
+ * a stored refusal for 24 h). Stripe failures are rethrown as RefundReversalStripeError, classified
+ * definite (4xx except 409: nothing executed) or uncertain (may have executed: retry with the same key).
+ * Returns null when nothing is reversible.
+ */
+export async function createApprovedRefundTransferReversal(params: {
   payableId: string;
   stripeTransferId: string;
+  expectedDestinationAccountId: string | null;
+  ledgerTransferredCents: number;
+  /** payable.reversedCents (all reasons) as CareTip records it. */
+  ledgerReversedCents: number;
   amountCents: number;
-  cumulativeReversedCents: number;
-}): Promise<void> {
-  if (!Number.isInteger(params.amountCents) || params.amountCents <= 0) return;
-  // An earlier attempt may have reversed in Stripe and then lost its ledger write; webhook retries
-  // outlive Stripe's 24h idempotency window, so only reverse what Stripe has not reversed yet.
+  targetRefundReversedCents: number;
+  approvedByUserId: string;
+  approvalRef: string;
+  idempotencyKey: string;
+}): Promise<{ id: string; amount: number; transferAmountReversedBefore: number; adopted: boolean } | null> {
+  if (!Number.isInteger(params.amountCents) || params.amountCents <= 0) return null;
   const transfer = retrieveTransferFnForTests
     ? await retrieveTransferFnForTests(params.stripeTransferId)
-    : createReversalFnForTests
-      ? null
-      : await getStripeClient().transfers.retrieve(params.stripeTransferId);
-  const amount = Math.min(params.amountCents, params.cumulativeReversedCents - (transfer?.amount_reversed ?? 0));
-  if (amount <= 0) return;
+    : await getStripeClient().transfers.retrieve(params.stripeTransferId);
+  if (transfer.id && transfer.id !== params.stripeTransferId) {
+    throw new Error("transfer_id_mismatch");
+  }
+  const destination = typeof transfer.destination === "string" ? transfer.destination : transfer.destination?.id ?? null;
+  if (destination && params.expectedDestinationAccountId && destination !== params.expectedDestinationAccountId) {
+    throw new Error("transfer_destination_mismatch");
+  }
+  if (transfer.currency && transfer.currency.toLowerCase() !== "eur") throw new Error("transfer_currency_mismatch");
+  // Stripe shows reversals CareTip has not recorded. If it is CareTip's own approved reversal for
+  // this exact target (a crash after Stripe succeeded, before the ledger write), adopt it instead of
+  // reversing again. Anything else (e.g. a Dashboard reversal) is refused until reconciled: reversing
+  // again could double-reverse once Stripe's 24 h idempotency window has passed.
+  if ((transfer.amount_reversed ?? 0) > params.ledgerReversedCents) {
+    const reversals = listReversalsFnForTests
+      ? await listReversalsFnForTests(params.stripeTransferId)
+      : (await getStripeClient().transfers.listReversals(params.stripeTransferId, { limit: 100 })).data;
+    const own = reversals.find(
+      (r) =>
+        r.metadata?.caretip_payable_id === params.payableId &&
+        r.metadata?.caretip_reason === "refund_employee_share" &&
+        r.metadata?.caretip_target_refund_reversed === String(params.targetRefundReversedCents),
+    );
+    if (own) return { id: own.id, amount: own.amount, transferAmountReversedBefore: (transfer.amount_reversed ?? 0) - own.amount, adopted: true };
+    throw new Error("stripe_reversals_not_in_ledger");
+  }
+  const transferAmount = Number.isInteger(transfer.amount) ? (transfer.amount as number) : params.ledgerTransferredCents;
+  const reversible = Math.max(0, transferAmount - (transfer.amount_reversed ?? 0));
+  const amount = Math.min(params.amountCents, reversible);
+  if (amount <= 0) return null;
   const reversalParams: Stripe.TransferReversalCreateParams = {
     amount,
-    metadata: { caretip_payable_id: params.payableId },
+    metadata: {
+      caretip_payable_id: params.payableId,
+      caretip_reason: "refund_employee_share",
+      caretip_approved_by: params.approvedByUserId,
+      caretip_approval_ref: params.approvalRef,
+      caretip_target_refund_reversed: String(params.targetRefundReversedCents),
+    },
   };
-  const options: Stripe.RequestOptions = {
-    idempotencyKey: `emp_tip_reversal:${params.payableId}:${params.cumulativeReversedCents}`,
-  };
-  if (createReversalFnForTests) {
-    await createReversalFnForTests(params.stripeTransferId, reversalParams, options);
-    return;
+  const options: Stripe.RequestOptions = { idempotencyKey: params.idempotencyKey };
+  let reversal: Pick<Stripe.TransferReversal, "id" | "amount">;
+  try {
+    reversal = createReversalFnForTests
+      ? await createReversalFnForTests(params.stripeTransferId, reversalParams, options)
+      : await getStripeClient().transfers.createReversal(params.stripeTransferId, reversalParams, options);
+  } catch (err) {
+    throw new RefundReversalStripeError(err, params.idempotencyKey);
   }
-  await getStripeClient().transfers.createReversal(params.stripeTransferId, reversalParams, options);
+  return { id: reversal.id, amount: reversal.amount ?? amount, transferAmountReversedBefore: transfer.amount_reversed ?? 0, adopted: false };
+}
+
+/** A failed Stripe reversal request, classified for idempotency (see lib/stripeRefusal.ts). */
+export class RefundReversalStripeError extends Error {
+  readonly definite: boolean;
+  readonly statusCode: number | null;
+  readonly stripeCode: string | null;
+  constructor(cause: unknown, readonly idempotencyKey: string) {
+    const e = cause as { message?: unknown; statusCode?: unknown; code?: unknown };
+    super(String(e?.message ?? "stripe_reversal_failed").slice(0, 300));
+    this.definite = isDefiniteStripeRefusal(cause);
+    this.statusCode = typeof e?.statusCode === "number" ? e.statusCode : null;
+    this.stripeCode = typeof e?.code === "string" ? e.code : null;
+  }
+}
+
+type ListReversalsFn = (transferId: string) => Promise<Array<Pick<Stripe.TransferReversal, "id" | "amount" | "metadata">>>;
+let listReversalsFnForTests: ListReversalsFn | null = null;
+/** Test seam — mocked transfers.listReversals for crash-recovery adoption. */
+export function __setEmployeeTipTransferListReversalsFnForTests(fn: ListReversalsFn | null): void {
+  listReversalsFnForTests = fn;
 }
 
 type PayableReleaseRow = {

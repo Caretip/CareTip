@@ -1074,7 +1074,11 @@ export type BusinessPayoutSummaryDto = {
   failedCount: number;
   failedAmountCents: number;
   canceledCount: number;
+  /** Everything Stripe sent to the bank, including payouts the bank later returned. */
   totalAmountSentCents: number;
+  /** Paid payouts the bank returned (excluded from completed). */
+  returnedCount: number;
+  returnedAmountCents: number;
 };
 
 /**
@@ -1111,9 +1115,11 @@ export async function summarizePayoutsForBusiness(businessId: string): Promise<B
     failedAmountCents: 0,
     canceledCount: 0,
     totalAmountSentCents: 0,
+    returnedCount: 0,
+    returnedAmountCents: 0,
   };
 
-  return inCurrency.reduce((acc, g) => {
+  const summary = inCurrency.reduce((acc, g) => {
     const count = g._count._all;
     const amount = g._sum.amountCents ?? 0;
     acc.totalCount += count;
@@ -1136,6 +1142,18 @@ export async function summarizePayoutsForBusiness(businessId: string): Promise<B
     }
     return acc;
   }, empty);
+
+  // A payout the bank returned keeps status `paid` for history but is not money the business has
+  // received. Same rule as platform payout analytics: completed = paid and not returned.
+  const { returnedPaidBusinessPayoutTotals } = await import("./payoutReturns.service.js");
+  const returned = (await returnedPaidBusinessPayoutTotals(businessId)).get(currency);
+  if (returned) {
+    summary.returnedCount = returned.count;
+    summary.returnedAmountCents = returned.amountCents;
+    summary.completedCount = Math.max(0, summary.completedCount - returned.count);
+    summary.completedAmountCents = Math.max(0, summary.completedAmountCents - returned.amountCents);
+  }
+  return summary;
 }
 
 export async function listPayoutsForBusiness(

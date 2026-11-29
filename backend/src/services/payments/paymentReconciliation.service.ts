@@ -64,6 +64,21 @@ export type PaymentReconciliationSummary = {
   discrepanciesOpen: number;
   repaired: number;
   errors: number;
+  /** Open discrepancies older than the window that were re-verified this run. */
+  agedDiscrepanciesRechecked?: number;
+  /** Partial-refund allocation re-checks (destination charges). */
+  refundAllocationChecks?: { scanned: number; verified: number; unverified: number };
+  /** Released platform-hold tips evaluated for administrator reversal requests. */
+  platformHoldReversalChecks?: { scanned: number; required: number };
+  /** Destination-refund transfer-reversal re-checks (P1-2). */
+  refundReversalChecks?: {
+    scanned: number;
+    ok: number;
+    flagged: number;
+    unverified: number;
+    notApplicable: number;
+    stoppedEarly?: "stripe_unreachable" | "time_budget";
+  };
 };
 
 type SessionsListFn = (createdGte: number, max: number) => Promise<{ sessions: Stripe.Checkout.Session[]; truncated: boolean }>;
@@ -90,6 +105,98 @@ async function listCheckoutSessions(createdGte: number, max: number) {
     sessions.push(s);
   }
   return { sessions, truncated };
+}
+
+type SessionRetrieveFn = (sessionId: string) => Promise<Stripe.Checkout.Session>;
+let sessionRetrieveFnForTests: SessionRetrieveFn | null = null;
+/** Test seam — mocked checkout.sessions.retrieve for single-session reconciliation. */
+export function __setReconciliationSessionRetrieveFnForTests(fn: SessionRetrieveFn | null): void {
+  sessionRetrieveFnForTests = fn;
+}
+
+async function retrieveCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session> {
+  if (sessionRetrieveFnForTests) return sessionRetrieveFnForTests(sessionId);
+  return getStripeClient().checkout.sessions.retrieve(sessionId, {
+    expand: ["payment_intent", "payment_intent.latest_charge"],
+  });
+}
+
+/**
+ * Re-reconciles ONE Checkout Session (any age) through the same checks as the hourly run.
+ * - repair=false: read-only re-verification; resolves discrepancies that are no longer present.
+ * - repair=true:  administrator-approved recovery for that subject only, via the verified webhook
+ *                 handlers (never a direct ledger write). Callers record who approved it.
+ */
+export async function reconcileSingleCheckoutSession(
+  sessionId: string,
+  opts: { repair: boolean },
+): Promise<{ workflow: "tip" | "qr_order" | null; summary: PaymentReconciliationSummary }> {
+  const summary: PaymentReconciliationSummary = {
+    windowHours: 0,
+    repair: opts.repair,
+    sessionsScanned: 1,
+    truncated: false,
+    tipsChecked: 0,
+    qrSessionsChecked: 0,
+    discrepanciesOpen: 0,
+    repaired: 0,
+    errors: 0,
+  };
+  const session = await retrieveCheckoutSession(sessionId);
+  const ctx: Ctx = { repair: opts.repair, summary };
+  const source = session.metadata?.source;
+  if (source === "checkout_session") {
+    await reconcileTipSession(session, ctx);
+    return { workflow: "tip", summary };
+  }
+  if (source === PHYSICAL_QR_CHECKOUT_METADATA_SOURCE) {
+    await reconcileQrSession(session, ctx, new Map());
+    return { workflow: "qr_order", summary };
+  }
+  return { workflow: null, summary };
+}
+
+/**
+ * Open tip/QR discrepancies older than the listing window would otherwise never be looked at again.
+ * Re-verify them (read-only, bounded, least recently seen first) so fixed ones resolve and real ones
+ * stay visible with a fresh lastSeenAt.
+ */
+async function recheckAgedOpenDiscrepancies(windowStart: Date, limit: number): Promise<{ rechecked: number; errors: number }> {
+  const aged = await prisma.paymentDiscrepancy.findMany({
+    where: {
+      status: "open",
+      workflow: { in: ["tip", "qr_order"] },
+      stripeCheckoutSessionId: { not: null },
+      firstSeenAt: { lt: windowStart },
+    },
+    orderBy: { lastSeenAt: "asc" },
+    distinct: ["stripeCheckoutSessionId"],
+    take: limit,
+    select: { stripeCheckoutSessionId: true },
+  });
+  let rechecked = 0;
+  let errors = 0;
+  let consecutiveTransient = 0;
+  const deadline = Date.now() + 60_000;
+  const { classifyStripeRefundError } = await import("./refundOperations.service.js");
+  for (const d of aged) {
+    // Bounded: a 60 s budget, and stop when Stripe itself looks unavailable (the rest waits an hour).
+    if (Date.now() > deadline || consecutiveTransient >= 3) break;
+    try {
+      await reconcileSingleCheckoutSession(d.stripeCheckoutSessionId!, { repair: false });
+      rechecked += 1;
+      consecutiveTransient = 0;
+    } catch (err) {
+      errors += 1;
+      const kind = classifyStripeRefundError(err).kind;
+      consecutiveTransient = kind === "transient" || kind === "ambiguous" ? consecutiveTransient + 1 : 0;
+      console.error("[payment.reconciliation] aged discrepancy re-check failed", {
+        sessionSuffix: d.stripeCheckoutSessionId!.slice(-8),
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return { rechecked, errors };
 }
 
 function windowHoursFromEnv(): number {
@@ -387,10 +494,13 @@ async function reverseCheckTips(windowStart: Date, seenPaymentIntents: Set<strin
     take: 5000,
   });
   let lookups = 0;
+  let consecutiveFailures = 0;
   for (const tip of tips) {
     const piId = tip.stripePaymentIntentId!;
     if (seenPaymentIntents.has(piId)) continue;
     if (lookups >= MAX_REVERSE_LOOKUPS) break;
+    // Stripe unavailable: stop rather than spend every lookup on retries (the next run continues).
+    if (consecutiveFailures >= 3) break;
     lookups += 1;
     const subjectKey = `tip:${piId}`;
     let ok = false;
@@ -399,12 +509,15 @@ async function reverseCheckTips(windowStart: Date, seenPaymentIntents: Set<strin
       const pi = await retrievePaymentIntentAuthoritative(piId);
       ok = pi.status === "succeeded" && (pi.amount_received ?? 0) === Math.round(Number(tip.amount) * 100);
       details = { paymentIntentStatus: pi.status, amountReceived: pi.amount_received ?? null };
+      consecutiveFailures = 0;
     } catch (err) {
       const code = (err as { code?: string })?.code;
       if (code !== "resource_missing") {
         ctx.summary.errors += 1;
+        consecutiveFailures += 1;
         continue;
       }
+      consecutiveFailures = 0;
       details = { paymentIntent: "missing" };
     }
     await recordKinds({
@@ -492,6 +605,43 @@ export async function runPaymentReconciliation(opts?: {
     // Only a complete listing proves a payment is absent from Stripe.
     if (!truncated) {
       await reverseCheckTips(windowStart, seenPaymentIntents, ctx);
+    }
+    // Open discrepancies older than the window stay discoverable and are re-verified (read-only).
+    try {
+      const aged = await recheckAgedOpenDiscrepancies(windowStart, 50);
+      summary.agedDiscrepanciesRechecked = aged.rechecked;
+      summary.errors += aged.errors;
+    } catch (err) {
+      summary.errors += 1;
+      console.error("[payment.reconciliation] aged discrepancy pass failed", {
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+    // Partial-refund policy: destination allocations still unverified (or older than a refund change)
+    // are re-read from Stripe; released platform-hold tips get reversal requests. Neither moves money.
+    try {
+      const { recheckRefundAllocations } = await import("../finance/tipRefunds.service.js");
+      summary.refundAllocationChecks = await recheckRefundAllocations({ limit: 100 });
+      const { recheckPlatformHoldRefundReversals } = await import("../finance/platformHoldRefundReversal.service.js");
+      summary.platformHoldReversalChecks = await recheckPlatformHoldRefundReversals({ limit: 200 });
+    } catch (err) {
+      summary.errors += 1;
+      console.error("[payment.reconciliation] refund allocation pass failed", {
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+    // P1-2: destination-charge refunds whose transfer reversal was never verified (any age, oldest
+    // first, bounded). Detection only — independent of PAYMENT_RECONCILIATION_REPAIR.
+    try {
+      const { recheckPendingRefundTransferReversals } = await import(
+        "../finance/refundTransferReversal.service.js"
+      );
+      summary.refundReversalChecks = await recheckPendingRefundTransferReversals({ limit: 100 });
+    } catch (err) {
+      summary.errors += 1;
+      console.error("[payment.reconciliation] refund reversal pass failed", {
+        message: err instanceof Error ? err.message : String(err),
+      });
     }
     console.info("[payment.reconciliation] done", summary);
     return summary;

@@ -23,7 +23,7 @@ const { isStripeEventModeMismatch } = await import("../src/webhooks/stripe.webho
 const { signJwt, verifyJwt, signPurposeJwt, verifyPurposeJwt, isAllowedAccessJwtType } = await import("../src/lib/jwtConfig.js");
 const { isDemoEmailVerificationBypassEnabled } = await import("../src/services/emailVerificationBypass.flags.js");
 const { qualifiesEmailVerificationBypass } = await import("../src/services/emailVerificationBypass.service.js");
-const { INTERNAL_JOBS, BLUEPRINT_JOBS, BLUEPRINT_FORBIDDEN_JOBS } = await import("../src/config/internalJobs.manifest.js");
+const { INTERNAL_JOBS, BLUEPRINT_JOBS, BLUEPRINT_FORBIDDEN_JOBS, DASHBOARD_MANAGED_JOBS } = await import("../src/config/internalJobs.manifest.js");
 const refresh = await import("../src/services/refreshToken.service.js");
 
 const withEnv = async (vars: Record<string, string | undefined>, fn: () => void | Promise<void>) => {
@@ -296,6 +296,12 @@ for (const path of BLUEPRINT_FORBIDDEN_JOBS) {
   assert.ok(routePaths.includes(path), `${path} is a real job`);
   assert.ok(!blueprint.includes(path), `${path} must not be declared in render.yaml`);
 }
+for (const path of DASHBOARD_MANAGED_JOBS) {
+  assert.ok(routePaths.includes(path), `${path} is a real job`);
+  assert.ok(!declared.includes(path), `${path} runs as a Dashboard-created service; declaring it in render.yaml could duplicate it`);
+  assert.ok(!BLUEPRINT_FORBIDDEN_JOBS.includes(path), `${path} is not a destructive job`);
+}
+assert.equal(new Set([...BLUEPRINT_JOBS, ...DASHBOARD_MANAGED_JOBS]).size, BLUEPRINT_JOBS.length + DASHBOARD_MANAGED_JOBS.length, "a job is either Blueprint-declared or Dashboard-managed, never both");
 assert.ok(blueprint.includes("Do not add KYC, tombstone, anonymization, or financial-delete cron services."), "the project rule stays in render.yaml");
 for (const job of INTERNAL_JOBS.filter((j) => j.destructive)) assert.ok(job.gate?.includes("DATA_LIFECYCLE_V1"), `${job.path} is gated`);
 assert.ok(!/DATA_LIFECYCLE_[A-Z_]*\s*\n\s*value/.test(blueprint), "render.yaml never switches a destructive flag on");

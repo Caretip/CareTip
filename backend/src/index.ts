@@ -357,6 +357,7 @@ function shutdownGracefully(signal: string): void {
   console.info(`[server] ${signal}: draining (up to ${SHUTDOWN_DRAIN_MS}ms)`);
   if (redisHealthTimer) clearInterval(redisHealthTimer);
   stopNotificationWorker();
+  void import("./services/internalJobHealth.service.js").then(({ stopJobHealthWatchdog }) => stopJobHealthWatchdog());
   let finished = false;
   const finish = (reason: string) => {
     if (finished) return;
@@ -398,6 +399,8 @@ void assertEnvForAuth().then(waitForRedisBeforeListening).then(() => {
     console.log(`Caretip API running on http://localhost:${PORT}`);
     // Production only by default (see notificationWorker.ts); claims are safe across instances.
     startNotificationWorker();
+    // Production only by default: alerts once a day per financial job whose cron stopped or fails.
+    void import("./services/internalJobHealth.service.js").then(({ startJobHealthWatchdog }) => startJobHealthWatchdog());
     // Non-financial raw SQL still compares bound dates with `timestamp` columns and is only correct
     // when the database session TimeZone is UTC (the Supabase default). Make a drift visible.
     void import("./lib/databaseSessionTimezone.js").then(({ warnIfDatabaseSessionNotUtc }) => warnIfDatabaseSessionNotUtc());

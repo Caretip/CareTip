@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { formatEur } from "../../lib/formatEur";
+import { businessTipTotals } from "../../lib/businessTipTotals";
 import { useBusinessFinancialSummary } from "../../hooks/useBusinessFinancialSummary";
 import type { AnalyticsTimeframe } from "../../hooks/useBusinessDashboardStats";
 import type { BusinessFinancialPeriod } from "../../lib/api";
@@ -71,6 +72,7 @@ export function BusinessFinancialAnalyticsSection({
   };
 
   const pm = data?.periodMetrics;
+  const periodTipTotals = businessTipTotals(pm);
   const periodScopeLabel =
     period === "week"
       ? t("business.tips.analytics.period.week")
@@ -108,8 +110,14 @@ export function BusinessFinancialAnalyticsSection({
           {[
             {
               label: t("business.tips.analytics.financial.customerTips"),
-              value: ledgerValue(pm?.totalCustomerTipsEur),
-              hint: t("business.tips.analytics.financial.customerTipsHint"),
+              // Net of Stripe-confirmed refunds and lost disputes (backend figures).
+              value: ledgerValue(periodTipTotals.headlineEur),
+              hint: periodTipTotals.hasReturns
+                ? t("business.hero.financial.totalTipsNetHint", {
+                    gross: formatEur(periodTipTotals.grossEur ?? 0),
+                    returned: formatEur(periodTipTotals.returnedEur),
+                  })
+                : t("business.tips.analytics.financial.customerTipsHint"),
             },
             {
               label: t("business.tips.analytics.financial.caretipFees"),

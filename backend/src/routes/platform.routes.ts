@@ -20,6 +20,7 @@ import {
 } from "../middleware/securityRateLimit.middleware.js";
 import * as platformScheduledPayoutOpsController from "../controllers/platformScheduledPayoutOps.controller.js";
 import * as platformDisputesController from "../controllers/platformDisputes.controller.js";
+import * as platformPaymentDiscrepanciesController from "../controllers/platformPaymentDiscrepancies.controller.js";
 
 const router = Router();
 
@@ -46,6 +47,15 @@ router.get("/analytics", platformController.getAnalytics);
 router.get("/transactions", platformController.listTransactions);
 router.get("/refunds", platformController.listRefunds);
 router.get("/refunds/export", platformController.exportRefunds);
+router.get("/payment-discrepancies", platformPaymentDiscrepanciesController.listDiscrepancies);
+router.get("/payment-discrepancies/summary", platformPaymentDiscrepanciesController.getDiscrepancySummary);
+router.get("/payment-discrepancies/:id", platformPaymentDiscrepanciesController.getDiscrepancy);
+router.post(
+  "/payment-discrepancies/:id/actions",
+  platformDisputeMutationRateLimit,
+  platformPaymentDiscrepanciesController.postDiscrepancyAction,
+);
+router.get("/internal-jobs/health", platformPaymentDiscrepanciesController.getInternalJobsHealth);
 router.get("/disputes", platformDisputesController.listDisputes);
 router.get("/disputes/summary", platformDisputesController.getDisputeSummary);
 router.get("/disputes/:id", platformDisputesController.getDispute);

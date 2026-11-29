@@ -1388,7 +1388,8 @@ model EmployeeStripeScheduledPayoutRequest {
   createdAt         DateTime                                 @default(now()) @map("created_at")
   updatedAt         DateTime                                 @updatedAt @map("updated_at")
 
-  employeeStripeAccount EmployeeStripeAccount @relation(fields: [employeeId], references: [employeeId], onDelete: Cascade)
+  /// Restrict (audit P3-6): scheduled payout evidence must not cascade away with the account row.
+  employeeStripeAccount EmployeeStripeAccount @relation(fields: [employeeId], references: [employeeId], onDelete: Restrict)
 
   @@unique([employeeId, scheduleWindowKey])
   @@index([employeeId, createdAt(sort: Desc)])
@@ -1522,7 +1523,8 @@ model EmployeeStripePayout {
   createdAt              DateTime                  @default(now()) @map("created_at")
   updatedAt              DateTime                  @updatedAt @map("updated_at")
 
-  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  /// Restrict (audit P3-6): payout evidence must not cascade away with the employee.
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
 
   @@index([employeeId, stripeCreatedAt(sort: Desc)])
@@ -1546,7 +1548,8 @@ model EmployeeInstantPayoutRequest {
   createdAt      DateTime                               @default(now()) @map("created_at")
   updatedAt      DateTime                               @updatedAt @map("updated_at")
 
-  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  /// Restrict (audit P3-6): payout evidence must not cascade away with the employee.
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
 
   @@index([employeeId, createdAt(sort: Desc)])
   @@index([stripePayoutId])
@@ -1567,7 +1570,15 @@ model EmployeeTipPayable {
   payableCents               Int                      @map("payable_cents")
   transferredCents           Int                      @default(0) @map("transferred_cents")
   reversedCents              Int                      @default(0) @map("reversed_cents")
+  /// Cumulative employee/business PAYABLE share of succeeded guest refunds (not the gross refund).
   refundedCents              Int                      @default(0) @map("refunded_cents")
+  /// Cumulative CareTip application-fee share of succeeded guest refunds (partial-refund policy,
+  /// 2026-11-29). Destination charges: Stripe's ApplicationFee.amount_refunded. Platform hold:
+  /// cumulative round-half-even split. 0 with refundAllocationStatus NULL = legacy, never computed.
+  feeRefundedCents           Int                      @default(0) @map("fee_refunded_cents")
+  /// stripe_verified | proportional | unverified | NULL (legacy allocation from before the policy).
+  refundAllocationStatus     String?                  @map("refund_allocation_status") @db.VarChar(24)
+  refundAllocationCheckedAt  DateTime?                @map("refund_allocation_checked_at")
   disputedOpenCents          Int                      @default(0) @map("disputed_open_cents")
   disputedLostCents          Int                      @default(0) @map("disputed_lost_cents")
   stripeDisputeId            String?                  @map("stripe_dispute_id")
@@ -1590,6 +1601,7 @@ model EmployeeTipPayable {
   @@index([stripeChargeId])
   @@index([stripeDisputeId])
   @@index([status, createdAt])
+  @@index([refundAllocationStatus])
   @@map("employee_tip_payables")
 }
 
@@ -1694,7 +1706,12 @@ model Transaction {
   businessId            String       @map("business_id")
   locationId            String?      @map("location_id")
   tableId               String?      @map("table_id")
+  /// When the guest paid: Stripe's charge creation time (PaymentIntent creation as fallback), set by
+  /// the webhook (audit P3-2). Reporting periods use this. Legacy rows: when the webhook ran.
   createdAt             DateTime     @default(now()) @map("created_at")
+  /// When CareTip wrote this row (webhook receipt / verified repair). NULL on rows from before
+  /// 2026-11-28, whose created_at already is the recording time.
+  recordedAt            DateTime?    @default(now()) @map("recorded_at")
 
   employee Employee?    @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   /// Slice D.1: Restrict — prevent accidental cascade wipe of financial history.
@@ -2097,6 +2114,14 @@ model TipRefund {
   occurredAt              DateTime        @map("occurred_at")
   createdAt               DateTime        @default(now()) @map("created_at")
   updatedAt               DateTime        @updatedAt @map("updated_at")
+  /// Destination-charge refunds only: was the connected account's transfer reversed? Evidence read
+  /// from Stripe (refund.transfer_reversal), never inferred. ok | missing | short | unverified |
+  /// not_applicable | admin_resolved (an administrator recorded a decision; evidence columns are kept).
+  transferReversalCheckStatus   String?   @map("transfer_reversal_check_status") @db.VarChar(24)
+  transferReversalCheckedAt     DateTime? @map("transfer_reversal_checked_at")
+  stripeTransferReversalId      String?   @map("stripe_transfer_reversal_id") @db.VarChar(64)
+  transferReversedCents         Int?      @map("transfer_reversed_cents")
+  expectedTransferReversalCents Int?      @map("expected_transfer_reversal_cents")
 
   /// Slice D.1: Restrict — refund ledger must not cascade-wipe with Business.
   business Business     @relation(fields: [businessId], references: [id], onDelete: Restrict)
@@ -2107,6 +2132,7 @@ model TipRefund {
   @@index([stripePaymentIntentId])
   @@index([kind, status])
   @@index([tipId])
+  @@index([transferReversalCheckStatus])
   @@map("tip_refunds")
 }
 
@@ -2436,10 +2462,38 @@ model PaymentDiscrepancy {
   firstSeenAt             DateTime                 @default(now()) @map("first_seen_at")
   lastSeenAt              DateTime                 @default(now()) @map("last_seen_at")
   resolvedAt              DateTime?                @map("resolved_at")
+  /// Set only when an administrator resolves it (never by automatic consistency checks). An
+  /// admin-resolved row is not reopened by later sightings; they only update occurrences/lastSeenAt.
+  adminResolution         String?                  @map("admin_resolution") @db.VarChar(48)
+  adminResolutionNote     String?                  @map("admin_resolution_note") @db.VarChar(1000)
+  adminResolvedBy         String?                  @map("admin_resolved_by")
+  adminResolvedAt         DateTime?                @map("admin_resolved_at")
 
   @@index([status, workflow])
   @@index([subjectKey])
   @@map("payment_discrepancies")
+}
+
+/// Audit trail of recovery actions on a payment discrepancy (recheck, admin-approved repair,
+/// admin resolution). Inserted when the action starts, completed once, never deleted. No foreign
+/// keys so it outlives deleted users and discrepancies.
+model PaymentDiscrepancyAction {
+  id            String    @id @default(cuid())
+  discrepancyId String    @map("discrepancy_id")
+  /// recheck | repair | record_resolution
+  action        String    @db.VarChar(32)
+  /// started | succeeded | no_change | failed | rejected
+  outcome       String    @db.VarChar(32)
+  actorUserId   String?   @map("actor_user_id")
+  resolution    String?   @db.VarChar(48)
+  note          String?   @db.VarChar(1000)
+  result        Json?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  completedAt   DateTime? @map("completed_at")
+
+  @@index([discrepancyId, createdAt])
+  @@index([actorUserId])
+  @@map("payment_discrepancy_actions")
 }
 
 /// Refunds and disputes against a QR print order payment (Stripe is the source of truth).

@@ -387,9 +387,12 @@ async function runDb() {
     });
     await disputeEvent(suffix, partial.pi, `dp_partial_${suffix}`, "needs_response", 1000);
     const partialRow = await prisma.employeeTipPayable.findUnique({ where: { id: partial.payable.id } });
+    // Partial-refund policy (2026-11-29): a 100-cent refund on a 1000/851 tip is split 85 payable /
+    // 15 fee (cumulative round-half-even); the open dispute can expose the remaining 766 payable.
     if (
-      partialRow?.refundedCents === 100 &&
-      partialRow.disputedOpenCents === 751 &&
+      partialRow?.refundedCents === 85 &&
+      partialRow.feeRefundedCents === 15 &&
+      partialRow.disputedOpenCents === 766 &&
       remainingPayableCents(partialRow) === 0
     ) {
       pass("12-partial-refund-then-dispute", "Refunded cents stay separate; remaining open exposure is capped");
@@ -507,10 +510,23 @@ async function runDb() {
     });
     await disputeEvent(suffix, both.pi, `dp_both_${suffix}`, "lost", 1000);
     const bothRow = await prisma.employeeTipPayable.findUnique({ where: { id: both.payable.id } });
-    if (bothReversals === 1 && bothRow?.reversedCents === 851) {
-      pass("18-refund-and-dispute-no-double-reverse", "Refund reversal + lost dispute share reversedCents");
+    // Decision 3b: no automatic reversal. The refund's payable share (724 of 851) becomes an approval
+    // request; the lost dispute only takes what the refund left (127); nothing is counted twice.
+    const bothRequest = await prisma.paymentDiscrepancy.findFirst({
+      where: { subjectKey: `payable:${both.payable.id}`, kind: "platform_hold_refund_reversal_required" },
+    });
+    if (
+      bothReversals === 0 &&
+      bothRow?.reversedCents === 0 &&
+      bothRow.refundedCents === 724 &&
+      bothRow.disputedLostCents === 127 &&
+      bothRow.refundedCents + bothRow.disputedLostCents === bothRow.payableCents &&
+      bothRequest?.status === "open" &&
+      (bothRequest.details as Record<string, unknown>).requiredCents === 724
+    ) {
+      pass("18-refund-and-dispute-no-double-reverse", "Refund share and lost dispute never overlap; no automatic reversal, approval request for 724");
     } else {
-      fail("18-refund-and-dispute-no-double-reverse", JSON.stringify({ bothReversals, bothRow }));
+      fail("18-refund-and-dispute-no-double-reverse", JSON.stringify({ bothReversals, bothRow, bothRequest }));
     }
 
     const biz = await makeTip({

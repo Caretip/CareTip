@@ -215,52 +215,11 @@ export async function createEmployeeTipPayableForSuccessfulTip(params: {
   }
 }
 
-async function maybeReversePlatformHoldTransfer(params: {
-  row: {
-    id: string;
-    chargeModel: EmployeeTipChargeModel;
-    stripeTransferId: string | null;
-    transferredCents: number;
-    reversedCents: number;
-  };
-  incrementCents: number;
-}): Promise<{ nextReversed: number; reversalFailed: boolean }> {
-  let nextReversed = params.row.reversedCents;
-  if (
-    params.row.chargeModel !== EmployeeTipChargeModel.platform_hold ||
-    !params.row.stripeTransferId ||
-    params.row.transferredCents <= params.row.reversedCents ||
-    params.incrementCents <= 0
-  ) {
-    return { nextReversed, reversalFailed: false };
-  }
-  const reverseAmount = Math.min(
-    params.incrementCents,
-    params.row.transferredCents - params.row.reversedCents,
-  );
-  if (reverseAmount <= 0) return { nextReversed, reversalFailed: false };
-  try {
-    const { reverseReleasedEmployeeTransfer } = await import("./employeeTipRelease.service.js");
-    await reverseReleasedEmployeeTransfer({
-      payableId: params.row.id,
-      stripeTransferId: params.row.stripeTransferId,
-      amountCents: reverseAmount,
-      cumulativeReversedCents: params.row.reversedCents + reverseAmount,
-    });
-    nextReversed += reverseAmount;
-    return { nextReversed, reversalFailed: false };
-  } catch (err) {
-    const { logServerError } = await import("../utils/httpErrors.js");
-    logServerError("employeeTipPayable.transfer_reversal", err, { payableId: params.row.id });
-    return { nextReversed, reversalFailed: true };
-  }
-}
-
 /**
- * Refund/dispute ledger writes hold a row lock for the whole read → Stripe reversal → write, so
- * concurrent events on other instances cannot interleave. The reversal runs inside the
- * transaction: if the write is lost, the retry recomputes the same cumulative reversal and
- * `reverseReleasedEmployeeTransfer` skips what Stripe already reversed.
+ * Refund/dispute ledger writes hold a row lock for the whole read → write, so concurrent events on
+ * other instances cannot interleave. No Stripe call runs inside it: Stripe evidence is read before
+ * the lock and money-moving reversals only happen in the administrator-approved workflow
+ * (services/finance/platformHoldRefundReversal.service.ts).
  */
 async function withLockedPayable(
   payableId: string,
@@ -278,68 +237,7 @@ async function withLockedPayable(
   );
 }
 
-/**
- * Returns false when there is no payable (or no positive amount) and nothing ran.
- * `recordRefund` runs under the payable lock and returns whether this call is the first to see the
- * refund succeed, so the TipRefund write and the ledger change commit (or roll back) together.
- */
-export async function applyRefundToEmployeePayable(params: {
-  transactionId: string;
-  refundedCents: number;
-  recordRefund?: (tx: Prisma.TransactionClient) => Promise<boolean>;
-}): Promise<boolean> {
-  if (!Number.isInteger(params.refundedCents) || params.refundedCents <= 0) return false;
-
-  const head = await prisma.employeeTipPayable.findUnique({
-    where: { transactionId: params.transactionId },
-    select: { id: true, employeeId: true },
-  });
-  if (!head) return false;
-
-  return runSerializedByKey(payableLockKey(head), () => withLockedPayable(head.id, async (tx, row) => {
-    if (params.recordRefund && !(await params.recordRefund(tx))) return;
-
-    const refundCap = Math.max(0, row.payableCents - row.disputedLostCents);
-    const nextRefunded = Math.min(refundCap, row.refundedCents + params.refundedCents);
-    const increment = nextRefunded - row.refundedCents;
-    if (increment <= 0) return;
-
-    const { nextReversed, reversalFailed } = await maybeReversePlatformHoldTransfer({
-      row,
-      incrementCents: increment,
-    });
-
-    if (reversalFailed) {
-      await tx.employeeTipPayable.update({
-        where: { id: row.id },
-        data: {
-          ...mergePayableLastTransferErrorUpdate(row.lastTransferError, "transfer_reversal_failed"),
-          refundedCents: nextRefunded,
-          status:
-            nextRefunded >= row.payableCents ? EmployeeTipPayableStatus.refunded : row.status,
-        },
-      });
-      return;
-    }
-
-    const status =
-      nextRefunded >= row.payableCents
-        ? EmployeeTipPayableStatus.refunded
-        : row.status === EmployeeTipPayableStatus.refunded
-          ? EmployeeTipPayableStatus.refunded
-          : row.status;
-
-    await tx.employeeTipPayable.update({
-      where: { id: row.id },
-      data: {
-        refundedCents: nextRefunded,
-        reversedCents: nextReversed,
-        status,
-        ...mergePayableLastTransferErrorUpdate(row.lastTransferError, null),
-      },
-    });
-  }));
-}
+// applyRefundToEmployeePayable (a test-only helper) moved to backend/scripts/lib/legacyPayableRefundFixture.ts (review L10).
 
 /** Status a payable returns to when a refund that had fully refunded it is reported failed. */
 function statusAfterRefundReversal(row: EmployeeTipPayable): EmployeeTipPayableStatus {
@@ -351,17 +249,41 @@ function statusAfterRefundReversal(row: EmployeeTipPayable): EmployeeTipPayableS
   return initialStatus(row.chargeModel);
 }
 
+export type RefundAllocationOutcome = {
+  payableId: string;
+  chargeModel: EmployeeTipChargeModel;
+  /** stripe_verified | proportional | unverified */
+  allocationStatus: "stripe_verified" | "proportional" | "unverified";
+  totalRefundedCents: number;
+  payableShareCents: number;
+  feeShareCents: number;
+  /** Destination charges only: Stripe was read and refunded none of CareTip's fee. */
+  applicationFeeNotRefunded: boolean;
+  /**
+   * Destination charges only (review L9): Stripe refunded part of CareTip's fee, but clearly less than the
+   * proportional share (beyond Stripe's per-refund rounding). Informational; Stripe's figure stays the
+   * allocation authority.
+   */
+  applicationFeePartiallyRefunded: { feeRefundedCents: number; expectedMinimumFeeRefundCents: number; shortfallCents: number } | null;
+  unverifiedReason?: string;
+};
+
 /**
- * Refund ledger sync (replaces delta application for Stripe refund events).
+ * Refund ledger sync for Stripe refund events (partial-refund policy, Option 1 — proportional).
  *
- * Under the payable row lock: `recordRefund` writes the refund row (returns false when the event was
- * stale and nothing changed), then the payable's `refundedCents` is set to the total of all distinct
- * succeeded refunds for the tip, capped by what is refundable. Replays therefore cannot double-count,
- * and a refund that Stripe later reports as failed lowers the total again.
+ * Under the payable row lock: `recordRefund` writes the refund row (false = stale event, nothing
+ * changes); then the payable's cumulative shares are recomputed from the total of all distinct
+ * succeeded refunds for the tip:
+ *   - destination charges: from Stripe's ApplicationFee.amount_refunded (`feeEvidence`, read by the
+ *     caller before the lock). If Stripe could not be read, the previous allocation is kept and the
+ *     payable is marked `unverified` (reconciliation retries) — nothing is invented;
+ *   - platform hold: cumulative round-half-even split computed by CareTip.
+ * Because the shares are recomputed from cumulative totals, replays, out-of-order events and
+ * concurrent deliveries converge on the same numbers and cannot double-count.
  *
- * A platform-hold transfer already reversed for a refund that later failed is not re-transferred
- * automatically (that is a new payout decision); it is flagged on the payable and recorded as a
- * payment discrepancy for review.
+ * Refund processing NEVER reverses a transfer. A released platform-hold tip whose employee now holds
+ * more than their entitlement gets an administrator reversal request (decision 3b). A transfer
+ * already reversed for a refund that later failed is flagged for review, not re-transferred.
  *
  * Returns false when there is no payable (the caller records the refund row on its own).
  */
@@ -369,6 +291,10 @@ export async function syncEmployeePayableRefundTotal(params: {
   transactionId: string;
   recordRefund: (tx: Prisma.TransactionClient) => Promise<boolean>;
   succeededRefundTotalCents: (tx: Prisma.TransactionClient) => Promise<number>;
+  /** Number of distinct succeeded refunds (rounding tolerance for the L9 partial fee check). Default 1. */
+  succeededRefundCount?: (tx: Prisma.TransactionClient) => Promise<number>;
+  /** Destination charges: Stripe application-fee evidence (absent = unavailable). */
+  feeEvidence?: import("./stripe.service.js").ApplicationFeeEvidence;
 }): Promise<boolean> {
   const head = await prisma.employeeTipPayable.findUnique({
     where: { transactionId: params.transactionId },
@@ -376,60 +302,120 @@ export async function syncEmployeePayableRefundTotal(params: {
   });
   if (!head) return false;
 
+  const { destinationAllocationFromStripe, platformHoldCumulativeAllocation } = await import("./finance/refundAllocation.js");
   let reversalStranded: { payableId: string; reversedCents: number; refundedCents: number } | null = null;
+  let outcome: RefundAllocationOutcome | null = null;
+
   await runSerializedByKey(payableLockKey(head), () => withLockedPayable(head.id, async (tx, row) => {
     if (!(await params.recordRefund(tx))) return;
 
     const total = await params.succeededRefundTotalCents(tx);
-    const refundCap = Math.max(0, row.payableCents - row.disputedLostCents);
-    const nextRefunded = Math.max(0, Math.min(refundCap, total));
-    if (nextRefunded === row.refundedCents) return;
+    const feeCents = row.grossCents - row.payableCents;
+    let allocationStatus: RefundAllocationOutcome["allocationStatus"];
+    let payableShare = row.refundedCents;
+    let feeShare = row.feeRefundedCents;
+    let feeNotRefunded = false;
+    let feePartial: RefundAllocationOutcome["applicationFeePartiallyRefunded"] = null;
+    let unverifiedReason: string | undefined;
 
-    if (nextRefunded < row.refundedCents) {
-      const status =
-        row.status === EmployeeTipPayableStatus.refunded && nextRefunded < row.payableCents
-          ? statusAfterRefundReversal(row)
-          : row.status;
-      const stranded = row.reversedCents > 0;
+    if (row.chargeModel === EmployeeTipChargeModel.platform_hold) {
+      const a = platformHoldCumulativeAllocation({ grossCents: row.grossCents, payableCents: row.payableCents, totalRefundedCents: total });
+      payableShare = a.payableShareCents;
+      feeShare = a.feeShareCents;
+      allocationStatus = "proportional";
+    } else {
+      const ev = params.feeEvidence;
+      if (ev?.kind === "stripe" && ev.currency === "eur") {
+        // Two refund events can read Stripe at different moments; the older read may commit last.
+        // While refunds only grow, the fee share never goes below what is already recorded (Stripe's
+        // amount_refunded only grows too). If refunds shrank (a refund failed), Stripe's figure wins.
+        const previousTotal = row.refundedCents + row.feeRefundedCents;
+        const feeRefunded =
+          row.refundAllocationStatus === "stripe_verified" && total >= previousTotal
+            ? Math.max(ev.feeRefundedCents, row.feeRefundedCents)
+            : ev.feeRefundedCents;
+        const a = destinationAllocationFromStripe({
+          grossCents: row.grossCents,
+          payableCents: row.payableCents,
+          totalRefundedCents: total,
+          stripeApplicationFeeRefundedCents: feeRefunded,
+        });
+        payableShare = a.payableShareCents;
+        feeShare = a.feeShareCents;
+        feeNotRefunded = a.refundedGrossCents > 0 && ev.feeRefundedCents === 0;
+        if (!feeNotRefunded && a.refundedGrossCents > 0 && row.grossCents > 0) {
+          // Stripe refunds the fee per refund, rounding each share; allow one cent per refund.
+          const refundCount = Math.max(1, params.succeededRefundCount ? await params.succeededRefundCount(tx) : 1);
+          const proportional = Math.floor((a.refundedGrossCents * feeCents) / row.grossCents);
+          const expectedMinimum = Math.max(0, proportional - refundCount);
+          if (ev.feeRefundedCents < expectedMinimum) {
+            feePartial = { feeRefundedCents: ev.feeRefundedCents, expectedMinimumFeeRefundCents: expectedMinimum, shortfallCents: expectedMinimum - ev.feeRefundedCents };
+          }
+        }
+        allocationStatus = "stripe_verified";
+      } else if (ev?.kind === "no_application_fee") {
+        // Stripe confirmed there is no CareTip fee on this charge: the whole refund is payable share.
+        payableShare = Math.min(row.payableCents, Math.min(total, row.grossCents));
+        feeShare = 0;
+        allocationStatus = "stripe_verified";
+      } else {
+        allocationStatus = "unverified";
+        unverifiedReason = ev?.kind === "stripe" ? `currency_${ev.currency}` : ev?.kind === "unavailable" ? ev.reason : "not_read";
+      }
+    }
+
+    // Lost disputes already consumed part of the payable; refunds can only take what is left.
+    const refundCap = Math.max(0, row.payableCents - row.disputedLostCents);
+    payableShare = Math.max(0, Math.min(refundCap, payableShare));
+    feeShare = Math.max(0, Math.min(feeCents, feeShare));
+
+    outcome = {
+      payableId: row.id,
+      chargeModel: row.chargeModel,
+      allocationStatus,
+      totalRefundedCents: Math.min(total, row.grossCents),
+      payableShareCents: payableShare,
+      feeShareCents: feeShare,
+      applicationFeeNotRefunded: feeNotRefunded,
+      applicationFeePartiallyRefunded: feePartial,
+      unverifiedReason,
+    };
+
+    if (allocationStatus === "unverified") {
+      // Keep the previous allocation (never invent one); reconciliation retries the Stripe read.
       await tx.employeeTipPayable.update({
         where: { id: row.id },
-        data: {
-          refundedCents: nextRefunded,
-          status,
-          ...(stranded
-            ? mergePayableLastTransferErrorUpdate(row.lastTransferError, "refund_failed_after_transfer_reversal")
-            : {}),
-        },
+        data: { refundAllocationStatus: "unverified", refundAllocationCheckedAt: new Date() },
       });
-      if (stranded) {
-        reversalStranded = { payableId: row.id, reversedCents: row.reversedCents, refundedCents: nextRefunded };
-      }
       return;
     }
 
-    const increment = nextRefunded - row.refundedCents;
-    const { nextReversed, reversalFailed } = await maybeReversePlatformHoldTransfer({
-      row,
-      incrementCents: increment,
-    });
-    const status =
-      nextRefunded >= row.payableCents ? EmployeeTipPayableStatus.refunded : row.status;
+    const shrinking = payableShare < row.refundedCents;
+    let status = row.status;
+    if (payableShare >= row.payableCents && row.payableCents > 0) status = EmployeeTipPayableStatus.refunded;
+    else if (row.status === EmployeeTipPayableStatus.refunded && payableShare < row.payableCents) status = statusAfterRefundReversal(row);
+    const stranded = shrinking && row.reversedCents > 0;
+
     await tx.employeeTipPayable.update({
       where: { id: row.id },
       data: {
-        refundedCents: nextRefunded,
-        ...(reversalFailed ? {} : { reversedCents: nextReversed }),
+        refundedCents: payableShare,
+        feeRefundedCents: feeShare,
+        refundAllocationStatus: allocationStatus,
+        refundAllocationCheckedAt: new Date(),
         status,
-        ...mergePayableLastTransferErrorUpdate(
-          row.lastTransferError,
-          reversalFailed ? "transfer_reversal_failed" : null,
-        ),
+        ...(stranded
+          ? mergePayableLastTransferErrorUpdate(row.lastTransferError, "refund_failed_after_transfer_reversal")
+          : {}),
       },
     });
+    if (stranded) {
+      reversalStranded = { payableId: row.id, reversedCents: row.reversedCents, refundedCents: payableShare };
+    }
   }));
 
+  const { recordPaymentDiscrepancy, resolvePaymentDiscrepanciesForSubject } = await import("./payments/paymentDiscrepancy.service.js");
   if (reversalStranded) {
-    const { recordPaymentDiscrepancy } = await import("./payments/paymentDiscrepancy.service.js");
     const r = reversalStranded as { payableId: string; reversedCents: number; refundedCents: number };
     await recordPaymentDiscrepancy({
       workflow: "refund",
@@ -439,8 +425,61 @@ export async function syncEmployeePayableRefundTotal(params: {
       details: { reversedCents: r.reversedCents, refundedCentsNow: r.refundedCents },
     });
   }
+
+  const o = outcome as RefundAllocationOutcome | null;
+  if (o) {
+    const subjectKey = `payable:${o.payableId}`;
+    const details = {
+      chargeModel: o.chargeModel,
+      totalRefundedCents: o.totalRefundedCents,
+      payableShareCents: o.payableShareCents,
+      feeShareCents: o.feeShareCents,
+      ...(o.unverifiedReason ? { reason: o.unverifiedReason } : {}),
+    };
+    if (o.allocationStatus === "unverified") {
+      await recordPaymentDiscrepancy({ workflow: "refund", kind: REFUND_ALLOCATION_UNVERIFIED, subjectKey, transactionId: params.transactionId, details, alert: false });
+    } else {
+      await resolvePaymentDiscrepanciesForSubject({ workflow: "refund", subjectKey, stillPresentKinds: [], onlyKinds: [REFUND_ALLOCATION_UNVERIFIED] });
+      if (o.applicationFeeNotRefunded) {
+        // Decision 4: CareTip kept its fee and the connected account bore the whole refund. Visible to
+        // administrators, non-alerting, no automatic corrective movement.
+        await recordPaymentDiscrepancy({
+          workflow: "refund",
+          kind: APPLICATION_FEE_NOT_REFUNDED,
+          subjectKey,
+          transactionId: params.transactionId,
+          details: { ...details, automaticAction: "none" },
+          alert: false,
+        });
+      } else if (o.chargeModel !== EmployeeTipChargeModel.platform_hold) {
+        await resolvePaymentDiscrepanciesForSubject({ workflow: "refund", subjectKey, stillPresentKinds: [], onlyKinds: [APPLICATION_FEE_NOT_REFUNDED] });
+      }
+      if (o.applicationFeePartiallyRefunded) {
+        // Review L9: e.g. a second Dashboard refund without "Refund application fee". No automatic action.
+        await recordPaymentDiscrepancy({
+          workflow: "refund",
+          kind: APPLICATION_FEE_PARTIALLY_REFUNDED,
+          subjectKey,
+          transactionId: params.transactionId,
+          details: { ...details, ...o.applicationFeePartiallyRefunded, automaticAction: "none" },
+          alert: false,
+        });
+      } else if (o.chargeModel !== EmployeeTipChargeModel.platform_hold) {
+        await resolvePaymentDiscrepanciesForSubject({ workflow: "refund", subjectKey, stillPresentKinds: [], onlyKinds: [APPLICATION_FEE_PARTIALLY_REFUNDED] });
+      }
+    }
+    if (o.chargeModel === EmployeeTipChargeModel.platform_hold) {
+      const { evaluatePlatformHoldRefundReversal } = await import("./finance/platformHoldRefundReversal.service.js");
+      await evaluatePlatformHoldRefundReversal(o.payableId);
+    }
+  }
   return true;
 }
+
+/** Discrepancy kinds owned by the refund allocation (workflow "refund", subject "payable:<id>"). */
+export const APPLICATION_FEE_NOT_REFUNDED = "application_fee_not_refunded";
+export const REFUND_ALLOCATION_UNVERIFIED = "refund_allocation_unverified";
+export const APPLICATION_FEE_PARTIALLY_REFUNDED = "application_fee_partially_refunded";
 
 export async function applyDisputeToEmployeePayable(params: {
   transactionId: string;
@@ -506,7 +545,8 @@ export async function applyDisputeToEmployeePayable(params: {
     // A lost dispute is recorded (disputedLostCents: blocks any further release of that share), but
     // money already transferred to the employee is NOT reversed here. Chargeback recovery is a
     // separate, platform-admin-approved action (services/disputes/stripeDisputeRecovery.service.ts),
-    // switched off unless DISPUTE_TRANSFER_RECOVERY_ENABLED=true. Refund reversals are unchanged.
+    // switched off unless DISPUTE_TRANSFER_RECOVERY_ENABLED=true. Refund reversals are likewise never
+    // automatic: they need administrator approval (finance/platformHoldRefundReversal.service.ts).
     await tx.employeeTipPayable.update({
       where: { id: row.id },
       data: {
@@ -615,11 +655,17 @@ export type EmployeePayableActivityItem = {
   chargeModel: EmployeeTipChargeModel;
   presentationKind: EmployeePayablePresentationKind;
   grossCents: number;
+  /** CareTip fee after its share of refunds — the same figure as employee analytics (review L5). */
   platformFeeCents: number;
+  /** CareTip fee share of refunds (partial-refund policy). */
+  feeRefundedCents: number;
   payableCents: number;
   transferredCents: number;
   reversedCents: number;
+  /** Payable share of refunds. */
   refundedCents: number;
+  /** stripe_verified | proportional | unverified | null (legacy). */
+  refundAllocationStatus: string | null;
   remainingPayableCents: number;
   disputedOpenCents: number;
   disputedLostCents: number;
@@ -749,6 +795,8 @@ export async function listEmployeePayableActivityForEmployee(
         chargeModel: true,
         grossCents: true,
         platformFeeCents: true,
+        feeRefundedCents: true,
+        refundAllocationStatus: true,
         payableCents: true,
         transferredCents: true,
         reversedCents: true,
@@ -801,11 +849,13 @@ export async function listEmployeePayableActivityForEmployee(
         chargeModel: row.chargeModel,
         presentationKind,
         grossCents: row.grossCents,
-        platformFeeCents: row.platformFeeCents,
+        platformFeeCents: Math.max(0, row.platformFeeCents - row.feeRefundedCents),
+        feeRefundedCents: row.feeRefundedCents,
         payableCents: row.payableCents,
         transferredCents: row.transferredCents,
         reversedCents: row.reversedCents,
         refundedCents: row.refundedCents,
+        refundAllocationStatus: row.refundAllocationStatus,
         remainingPayableCents: remaining,
         disputedOpenCents: row.disputedOpenCents,
         disputedLostCents: row.disputedLostCents,

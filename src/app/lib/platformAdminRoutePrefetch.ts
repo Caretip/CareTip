@@ -18,6 +18,7 @@ const SPECS: readonly { prefix: string; loaders: readonly RouteImporter[] }[] = 
   { prefix: "/platform-admin/revenue/failed-subscriptions", loaders: [() => import("../pages/platform/revenue/PlatformFailedSubscriptionsPage")] },
   { prefix: "/platform-admin/revenue/refunds", loaders: [() => import("../pages/platform/revenue/PlatformRefundsPage")] },
   { prefix: "/platform-admin/revenue/disputes", loaders: [() => import("../pages/platform/revenue/PlatformDisputesPage")] },
+  { prefix: "/platform-admin/revenue/payment-discrepancies", loaders: [() => import("../pages/platform/revenue/PlatformPaymentDiscrepanciesPage")] },
   {
     prefix: "/platform-admin/revenue/scheduled-payout-operations",
     loaders: [() => import("../pages/platform/revenue/PlatformScheduledPayoutOperationsPage")],

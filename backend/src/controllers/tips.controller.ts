@@ -18,7 +18,11 @@ import { logDashboardTenant } from "../utils/dashboardTenantLog.js";
 import { parseBoundedSkip } from "../utils/paginationLimits.js";
 import { runSerializedByKey } from "../utils/serializedByKey.js";
 import { businessUtcRangeForLocalDates, businessUtcRangeForTimeframe, sanitizeIanaTimezone } from "../utils/businessTime.js";
-import { sanitizeLikeContainsSearch } from "../utils/likeSearch.js";
+import {
+  parseBusinessTipsFilters,
+  resolveBusinessTipsWhere,
+  withTipTextSearch,
+} from "../services/businessTipsQuery.service.js";
 import { businessTipsQueryRequiresAdvancedAnalytics, employeeTipsListQueryRequiresAdvancedAnalytics } from "../config/subscriptionCapabilities.js";
 import {
   hasFeature,
@@ -276,26 +280,7 @@ function toTipRow(t: {
   };
 }
 
-function withTipTextSearch(
-  base: Record<string, unknown>,
-  qRaw: string | undefined,
-): Record<string, unknown> {
-  const q = sanitizeLikeContainsSearch(qRaw);
-  if (!q) return base;
-  return {
-    AND: [
-      base,
-      {
-        OR: [
-          { id: { contains: q, mode: "insensitive" } },
-          { employee: { name: { contains: q, mode: "insensitive" } } },
-          { location: { name: { contains: q, mode: "insensitive" } } },
-          { table: { name: { contains: q, mode: "insensitive" } } },
-        ],
-      },
-    ],
-  };
-}
+// withTipTextSearch: shared with the CSV export (services/businessTipsQuery.service.ts).
 
 export async function getByBusiness(req: Request, res: Response) {
   try {
@@ -309,99 +294,30 @@ export async function getByBusiness(req: Request, res: Response) {
       role: req.user?.role ?? null,
     });
 
-    const scopeRaw = typeof req.query.scope === "string" ? req.query.scope.trim() : "";
     const { take, skip } = parseTakeSkip(req);
-    const status = parseStatus(req.query.status);
-    const rangeRaw = typeof req.query.range === "string" ? req.query.range.trim() : "";
-    const range =
-      rangeRaw === "today" || rangeRaw === "week" || rangeRaw === "month"
-        ? (rangeRaw as "today" | "week" | "month")
-        : null;
-    const customFrom = typeof req.query.fromDate === "string" ? req.query.fromDate.trim() : undefined;
-    const customTo = typeof req.query.toDate === "string" ? req.query.toDate.trim() : undefined;
-    const from = parseDate(req.query.from); // legacy
-    const to = parseDate(req.query.to); // legacy
-    const employeeId = typeof req.query.employeeId === "string" ? req.query.employeeId.trim() : "";
-    const locationId = typeof req.query.locationId === "string" ? req.query.locationId.trim() : "";
-    const tableId = typeof req.query.tableId === "string" ? req.query.tableId.trim() : "";
-    const searchQ = typeof req.query.q === "string" ? req.query.q : undefined;
+    const filters = parseBusinessTipsFilters(req.query as Record<string, unknown>);
 
     if (
       !subscriptionBypass(req) &&
       businessTipsQueryRequiresAdvancedAnalytics({
-        scope: scopeRaw || undefined,
-        employeeId: employeeId || undefined,
-        locationId: locationId || undefined,
-        tableId: tableId || undefined,
-        range: rangeRaw || undefined,
-        from,
-        to,
+        scope: filters.scope || undefined,
+        employeeId: filters.employeeId || undefined,
+        locationId: filters.locationId || undefined,
+        tableId: filters.tableId || undefined,
+        range: filters.rangeRaw || undefined,
+        from: filters.from,
+        to: filters.to,
       }) &&
       !(await hasFeature(b.id, "advancedAnalytics"))
     ) {
       return res.status(403).json(await featureAccessDeniedPayloadForBusiness(b.id, "advancedAnalytics"));
     }
 
-    if (employeeId) {
-      const ownedEmployee = await prisma.employee.findFirst({
-        where: { id: employeeId, businessId: b.id },
-        select: { id: true },
-      });
-      if (!ownedEmployee) {
-        return res.json({ timezone: sanitizeIanaTimezone((b as any).timezone), total: 0, items: [] });
-      }
+    // Same row set as the CSV export (services/businessTipsQuery.service.ts).
+    const { tz, where } = await resolveBusinessTipsWhere(b as { id: string; timezone?: string | null }, filters);
+    if (!where) {
+      return res.json({ timezone: tz, total: 0, items: [] });
     }
-
-    if (locationId) {
-      const ownedLocation = await prisma.location.findFirst({
-        where: { id: locationId, businessId: b.id },
-        select: { id: true },
-      });
-      if (!ownedLocation) {
-        return res.json({ timezone: sanitizeIanaTimezone((b as any).timezone), total: 0, items: [] });
-      }
-    }
-
-    if (tableId) {
-      const ownedTable = await prisma.table.findFirst({
-        where: { id: tableId, location: { businessId: b.id } },
-        select: { id: true },
-      });
-      if (!ownedTable) {
-        return res.json({ timezone: sanitizeIanaTimezone((b as any).timezone), total: 0, items: [] });
-      }
-    }
-
-    const tz = sanitizeIanaTimezone((b as any).timezone);
-    const presetRange = range ? businessUtcRangeForTimeframe(range, tz) : null;
-    const customRange = rangeRaw === "custom" ? businessUtcRangeForLocalDates(customFrom, customTo, tz) : null;
-    const chosenRange = presetRange ?? customRange;
-
-    const where = withTipTextSearch(
-      {
-        businessId: b.id,
-        ...(status ? { status } : {}),
-        ...(employeeId ? { employeeId } : {}),
-        ...(locationId ? { locationId } : {}),
-        ...(tableId ? { tableId } : {}),
-        ...(chosenRange
-          ? {
-              createdAt: {
-                gte: chosenRange.startUtc,
-                lte: chosenRange.endUtc,
-              },
-            }
-          : from || to
-            ? {
-                createdAt: {
-                  ...(from ? { gte: from } : {}),
-                  ...(to ? { lte: to } : {}),
-                },
-              }
-            : {}),
-      },
-      searchQ,
-    );
 
     const [total, rows] = await Promise.all([
       prisma.transaction.count({ where: where as never }),

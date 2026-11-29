@@ -122,6 +122,8 @@ async function createVenue(): Promise<Venue> {
 }
 
 async function destroyVenue(v: Venue): Promise<void> {
+  // Payout history is Restrict on employee (audit P3-6), so test-owned payout rows go first.
+  await prisma.employeeStripePayout.deleteMany({ where: { employeeId: { in: [v.employeeId, v.otherEmployeeId] } } });
   await prisma.employeeInstantPayoutRequest.deleteMany({ where: { employeeId: { in: [v.employeeId, v.otherEmployeeId] } } });
   await prisma.employeeTipPayable.deleteMany({ where: { employeeId: { in: [v.employeeId, v.otherEmployeeId] } } });
   await prisma.transaction.deleteMany({ where: { businessId: v.businessId } });

@@ -17,7 +17,8 @@ import {
 import bcrypt from "bcrypt";
 import { prisma } from "../src/prisma.js";
 import { calculateTipPlatformFeeCents, CARETIP_FEE_PERCENT, CARETIP_FEE_FIXED_CENTS_EUR } from "../src/config/fees.js";
-import { remainingPayableCents, routingModeFromClient, applyRefundToEmployeePayable, createEmployeeTipPayableForSuccessfulTip } from "../src/services/employeeTipPayable.service.js";
+import { remainingPayableCents, routingModeFromClient, createEmployeeTipPayableForSuccessfulTip } from "../src/services/employeeTipPayable.service.js";
+import { applyRefundToEmployeePayable } from "./lib/legacyPayableRefundFixture.js";
 import { isEmployeeRecipientReady, resolveTipCheckoutRouting, routingModeFromStripeMetadata } from "../src/services/employeeTipRouting.service.js";
 import { TipPaymentEligibilityError } from "../src/services/tipPaymentEligibility.service.js";
 import { CONNECT_NOT_READY_CODE } from "../src/services/connectTipDestination.service.js";
@@ -740,15 +741,22 @@ async function runDb() {
     const afterPostTransferRefund = await prisma.employeeTipPayable.findUnique({
       where: { id: failPayable.id },
     });
+    // Partial-refund policy, decision 3b (2026-11-29): a refund never reverses a released transfer
+    // automatically. It records an administrator reversal request for the employee's share instead.
+    const reversalRequest = await prisma.paymentDiscrepancy.findFirst({
+      where: { subjectKey: `payable:${failPayable.id}`, kind: "platform_hold_refund_reversal_required" },
+    });
     if (
-      reversalCalls === 1 &&
+      reversalCalls === 0 &&
       afterPostTransferRefund?.status === EmployeeTipPayableStatus.refunded &&
-      afterPostTransferRefund.reversedCents === 1751 &&
-      afterPostTransferRefund.refundedCents === 1751
+      afterPostTransferRefund.reversedCents === 0 &&
+      afterPostTransferRefund.refundedCents === 1751 &&
+      reversalRequest?.status === "open" &&
+      (reversalRequest.details as Record<string, unknown>).requiredCents === 1751
     ) {
-      pass("refund-after-transfer-reverses", "Refund after Transfer reverses the employee Transfer");
+      pass("refund-after-transfer-requests-approval", "Refund after Transfer opens an approval request; nothing is reversed automatically");
     } else {
-      fail("refund-after-transfer-reverses", JSON.stringify({ reversalCalls, afterPostTransferRefund }));
+      fail("refund-after-transfer-requests-approval", JSON.stringify({ reversalCalls, afterPostTransferRefund, reversalRequest }));
     }
 
     const destTip = await prisma.transaction.create({

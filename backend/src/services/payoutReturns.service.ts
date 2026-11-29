@@ -90,6 +90,31 @@ export async function payoutReturnsByRowId(
   return out;
 }
 
+/**
+ * Business Connect payouts that Stripe reported as paid and the bank later returned, grouped by
+ * currency. The payout row keeps status `paid` for history, so every "completed / paid out" total
+ * must subtract these (the same rule platform payout analytics applies). Integer cents.
+ */
+export async function returnedPaidBusinessPayoutTotals(
+  businessId: string,
+): Promise<Map<string, { count: number; amountCents: number }>> {
+  const out = new Map<string, { count: number; amountCents: number }>();
+  try {
+    const rows = await prisma.$queryRaw<{ currency: string; c: number; cents: number }[]>(Prisma.sql`
+      SELECT lower(p.currency) AS currency, COUNT(*)::int AS c, COALESCE(SUM(p.amount_cents), 0)::int AS cents
+      FROM "stripe_payout_returns" r
+      JOIN "stripe_connect_payouts" p ON p.id = r.payout_row_id
+      WHERE r.payout_kind = 'business' AND p.business_id = ${businessId} AND p.status = 'paid'
+      GROUP BY 1
+    `);
+    for (const r of rows) out.set(r.currency, { count: Number(r.c), amountCents: Number(r.cents) });
+  } catch (err) {
+    // Before the returns migration runs there is nothing to subtract.
+    if (!/stripe_payout_returns/.test(String((err as Error)?.message ?? err))) throw err;
+  }
+  return out;
+}
+
 export type PayoutReturnRow = {
   id: string;
   payout_kind: "employee" | "business";

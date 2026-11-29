@@ -196,6 +196,98 @@ export async function listStripeRefundsForPaymentIntent(paymentIntentId: string)
   return page.data;
 }
 
+export type ApplicationFeeEvidence =
+  | {
+      kind: "stripe";
+      applicationFeeId: string;
+      /** ApplicationFee.amount — the fee Stripe collected. */
+      feeAmountCents: number;
+      /** ApplicationFee.amount_refunded — cumulative, authoritative, all refunds of this fee. */
+      feeRefundedCents: number;
+      currency: string;
+    }
+  /** Stripe was read and the charge has no application fee (nothing of CareTip's to refund). */
+  | { kind: "no_application_fee" }
+  /** Stripe could not be read; never treated as zero. */
+  | { kind: "unavailable"; reason: string; transient: boolean };
+
+type ApplicationFeeEvidenceFn = (args: { chargeId: string | null; paymentIntentId: string }) => Promise<ApplicationFeeEvidence>;
+let applicationFeeEvidenceFnForTests: ApplicationFeeEvidenceFn | null = null;
+
+/** Test seam — mocked application-fee evidence for partial-refund allocation. */
+export function __setApplicationFeeEvidenceFnForTests(fn: ApplicationFeeEvidenceFn | null): void {
+  applicationFeeEvidenceFnForTests = fn;
+}
+
+/**
+ * Authoritative application-fee refund state for a destination-charge tip (partial-refund policy).
+ * Reads the Charge (from the payable's charge id, else the PaymentIntent's latest charge) with its
+ * ApplicationFee expanded. `amount_refunded` is cumulative, so no list pagination is needed and the
+ * result does not depend on the order refunds arrive in. A FeeRefund does not reference the guest
+ * Refund it belongs to (Stripe API 2025-02-24.acacia), so per-refund attribution is not attempted.
+ * Never throws: failures come back as `unavailable` and the caller keeps the previous allocation.
+ */
+export async function retrieveApplicationFeeEvidence(args: {
+  chargeId: string | null;
+  paymentIntentId: string;
+}): Promise<ApplicationFeeEvidence> {
+  if (applicationFeeEvidenceFnForTests) return applicationFeeEvidenceFnForTests(args);
+  const opts = { timeout: 10_000, maxNetworkRetries: 1 } as const;
+  try {
+    const stripe = getStripe();
+    let chargeId = args.chargeId?.startsWith("ch_") ? args.chargeId : null;
+    if (!chargeId) {
+      const pi = await stripe.paymentIntents.retrieve(args.paymentIntentId, {}, opts);
+      const lc = pi.latest_charge;
+      chargeId = typeof lc === "string" ? lc : lc?.id ?? null;
+      if (!chargeId) return { kind: "unavailable", reason: "no_charge_on_payment_intent", transient: false };
+    }
+    const charge = await stripe.charges.retrieve(chargeId, { expand: ["application_fee"] }, opts);
+    const fee = charge.application_fee;
+    if (!fee) {
+      return charge.application_fee_amount ? { kind: "unavailable", reason: "application_fee_not_expanded", transient: true } : { kind: "no_application_fee" };
+    }
+    const feeObj = typeof fee === "string" ? await stripe.applicationFees.retrieve(fee, {}, opts) : fee;
+    if (!Number.isInteger(feeObj.amount) || !Number.isInteger(feeObj.amount_refunded)) {
+      return { kind: "unavailable", reason: "application_fee_amounts_missing", transient: false };
+    }
+    return {
+      kind: "stripe",
+      applicationFeeId: feeObj.id,
+      feeAmountCents: feeObj.amount,
+      feeRefundedCents: feeObj.amount_refunded,
+      currency: String(feeObj.currency ?? "").toLowerCase(),
+    };
+  } catch (err) {
+    const e = err as { type?: string; statusCode?: number; message?: string };
+    const transient = e?.type === "StripeConnectionError" || e?.type === "StripeAPIError" || e?.type === "StripeRateLimitError" || (typeof e?.statusCode === "number" && e.statusCode >= 500) || !e?.type;
+    return { kind: "unavailable", reason: (e?.message ?? "stripe_read_failed").slice(0, 120), transient };
+  }
+}
+
+type RefundsRetrieveFn = (refundId: string) => Promise<Stripe.Refund>;
+let refundsRetrieveFnForTests: RefundsRetrieveFn | null = null;
+
+/** Test seam — mocked refunds.retrieve for the transfer-reversal check. */
+export function __setRefundsRetrieveFnForTests(fn: RefundsRetrieveFn | null): void {
+  refundsRetrieveFnForTests = fn;
+}
+
+/**
+ * Authoritative Refund with its transfer reversal expanded (read-only). Used to verify what Stripe
+ * actually did to the connected account; a webhook payload is never trusted for that on its own.
+ */
+export async function retrieveStripeRefundAuthoritative(refundId: string): Promise<Stripe.Refund> {
+  if (refundsRetrieveFnForTests) return refundsRetrieveFnForTests(refundId);
+  // Runs inside refund webhooks: bounded so a slow Stripe cannot hold the delivery open. A failed
+  // read leaves the refund `unverified` and the hourly reconciliation re-checks it.
+  return getStripe().refunds.retrieve(
+    refundId,
+    { expand: ["transfer_reversal"] },
+    { timeout: 10_000, maxNetworkRetries: 1 },
+  );
+}
+
 async function retrieveConnectedAccountForWebhook(stripeAccountId: string): Promise<{
   id: string;
   charges_enabled?: boolean | null;
@@ -322,6 +414,22 @@ function frontendBaseUrl(): string {
 }
 
 const AMOUNT_EPSILON_EUR = 0.001;
+
+/**
+ * When the guest actually paid: the charge's creation time (card payments are captured immediately),
+ * else the PaymentIntent's. A missing value or one in the future (clock skew > 5 min) falls back to
+ * `now`, so a tip can never be dated after it was recorded.
+ */
+export function stripePaymentTimestamp(
+  pi: Pick<Stripe.PaymentIntent, "created" | "latest_charge">,
+  now: Date,
+): Date {
+  const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+  const seconds = charge?.created ?? pi.created;
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) return now;
+  const at = new Date(seconds * 1000);
+  return at.getTime() > now.getTime() + 5 * 60_000 ? now : at;
+}
 
 /** Stripe amounts are integer cents — convert to EUR for ledger storage. */
 export function stripeCentsToEur(cents: number | null | undefined): number | null {
@@ -1288,7 +1396,14 @@ export async function handleSuccessfulTipPayment(session: Stripe.Checkout.Sessio
   const customerNameRaw =
     typeof md.customerName === "string" ? md.customerName.trim() : "";
 
+  // Payment time comes from Stripe, not from when this webhook happened to arrive (retries, outages
+  // and verified repairs can be hours or days late). recordedAt keeps the arrival time.
+  const recordedAt = new Date();
+  const paidAt = stripePaymentTimestamp(paymentIntent, recordedAt);
+
   const payload = {
+    createdAt: paidAt,
+    recordedAt,
     amount: confirmedEur,
     status: "success" as const,
     stripePaymentIntentId: piId,
@@ -1302,7 +1417,7 @@ export async function handleSuccessfulTipPayment(session: Stripe.Checkout.Sessio
 
   try {
     const tip = await prisma.$transaction(async (tx) => {
-      const receiptNumber = await allocateTipReceiptNumber(tx);
+      const receiptNumber = await allocateTipReceiptNumber(tx, paidAt);
       const created = await tx.transaction.create({
         data: { ...payload, receiptNumber },
       });

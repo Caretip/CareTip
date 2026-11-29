@@ -11,6 +11,8 @@ import { completeIsolatedPostgresBootstrap } from "./lib/isolatedPostgresTestGat
 
 export type WorkerRound =
   | { mode: "refund"; paymentIntentId: string; refundId: string; amountCents: number }
+  /** Administrator approval of a released platform-hold refund reversal (partial-refund policy 3b). */
+  | { mode: "approve-reversal"; payableId: string; actorUserId: string }
   | { mode: "dispute"; paymentIntentId: string; disputeId: string; amountCents: number; status: string }
   | {
       mode: "distribute";
@@ -67,6 +69,22 @@ const { prisma } = await import("../src/prisma.js");
 
 async function runRound(round: WorkerRound): Promise<string | null> {
   switch (round.mode) {
+    case "approve-reversal": {
+      const d = await prisma.paymentDiscrepancy.findFirstOrThrow({
+        where: { subjectKey: `payable:${round.payableId}`, kind: "platform_hold_refund_reversal_required" },
+        select: { id: true, details: true },
+      });
+      const { executeRecoveryAction } = await import("../src/services/payments/paymentRecovery.service.js");
+      const r = await executeRecoveryAction({
+        discrepancyId: d.id,
+        action: "approve_reversal",
+        approvedAmountCents: (d.details as Record<string, number>).requiredCents,
+        actorUserId: round.actorUserId,
+        confirm: true,
+        note: "multi-instance approval race test",
+      });
+      return r.outcome;
+    }
     case "refund":
       await upsertStripeRefundEvent({
         stripeRefundId: round.refundId,

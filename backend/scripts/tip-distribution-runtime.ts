@@ -17,10 +17,10 @@ import {
 import bcrypt from "bcrypt";
 import { prisma } from "../src/prisma.js";
 import {
-  applyRefundToEmployeePayable,
   createEmployeeTipPayableForSuccessfulTip,
   remainingPayableCents,
 } from "../src/services/employeeTipPayable.service.js";
+import { applyRefundToEmployeePayable } from "./lib/legacyPayableRefundFixture.js";
 import {
   createTipDistributionBatch,
   listTipDistributionEmployeesForBusiness,

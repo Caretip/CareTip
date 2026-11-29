@@ -78,11 +78,15 @@ export type EmployeeAnalyticsBundle = {
   };
 };
 
-function payoutStatusLabel(
+export function payoutStatusLabel(
   routingMode: string | null,
   status: string | null,
   hasPayable: boolean,
 ): string {
+  // A refunded tip says so first, whatever its routing (audit P3-5: never shown as completed).
+  if (status === "refunded") return "refunded";
+  // Business distribution: CareTip paid the employer, who distributes it off-platform. Not "paid to
+  // the employee" — the label says where the money is.
   if (routingMode === "business_distribution") return "paid_to_business";
   if (!hasPayable) return "legacy_no_payable";
   if (status === "transferred" || status === "destination_settled") return "transferred";
@@ -124,7 +128,7 @@ async function queryEmployeeAnalyticsPeriodKpis(opts: {
       COUNT(*)::int AS tip_count,
       COALESCE(SUM(t.amount), 0)::float AS gross_eur,
       COALESCE(MAX(t.amount), 0)::float AS largest_eur,
-      COALESCE(SUM(p.platform_fee_cents), 0)::int AS fee_cents,
+      COALESCE(SUM(p.platform_fee_cents - p.fee_refunded_cents), 0)::int AS fee_cents,
       COUNT(p.id)::int AS payable_count,
       COALESCE(SUM(
         CASE
@@ -164,6 +168,7 @@ function mapTipToAnalyticsRecord(tip: {
   employeeTipPayable: {
     grossCents: number;
     platformFeeCents: number;
+    feeRefundedCents: number;
     payableCents: number;
     refundedCents: number;
     routingMode: EmployeeTipPayoutMode;
@@ -178,7 +183,8 @@ function mapTipToAnalyticsRecord(tip: {
     createdAt: tip.createdAt.toISOString(),
     receiptNumber: tip.receiptNumber,
     grossEur: grossCents / 100,
-    platformFeeEur: payable ? payable.platformFeeCents / 100 : null,
+    // CareTip fee net of its share of refunds (partial-refund policy).
+    platformFeeEur: payable ? (payable.platformFeeCents - payable.feeRefundedCents) / 100 : null,
     employeeEarningsEur: directEmployeeEarningsEur(payable),
     routingMode: payable?.routingMode ?? null,
     chargeModel: payable?.chargeModel ?? null,
@@ -233,6 +239,7 @@ export async function loadEmployeeAnalyticsForUser(
           select: {
             grossCents: true,
             platformFeeCents: true,
+            feeRefundedCents: true,
             payableCents: true,
             refundedCents: true,
             routingMode: true,

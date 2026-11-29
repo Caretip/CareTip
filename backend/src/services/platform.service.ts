@@ -216,7 +216,9 @@ export async function listGlobalTransactions(params: {
         employeeTipPayable: {
           select: {
             platformFeeCents: true,
+            feeRefundedCents: true,
             payableCents: true,
+            refundedCents: true,
             status: true,
           },
         },
@@ -228,8 +230,10 @@ export async function listGlobalTransactions(params: {
   const items = rows.map((t) => {
     const gross = Number(t.amount);
     const payable = t.employeeTipPayable;
-    const feeCents = payable?.platformFeeCents ?? null;
-    const netToStaffCents = payable?.payableCents ?? null;
+    // Net of the refund shares (partial-refund policy): CareTip fee minus its fee share of refunds,
+    // staff payable minus its payable share of refunds.
+    const feeCents = payable ? payable.platformFeeCents - payable.feeRefundedCents : null;
+    const netToStaffCents = payable ? Math.max(0, payable.payableCents - payable.refundedCents) : null;
     const payableStatus = payable?.status ?? "no_payable";
     return {
       id: t.id,

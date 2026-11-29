@@ -32,34 +32,50 @@ export async function recordPaymentDiscrepancy(input: RecordPaymentDiscrepancyIn
   const fingerprint = paymentDiscrepancyFingerprint(input.workflow, input.kind, input.subjectKey);
   const now = new Date();
   const details = (input.details ?? {}) as Prisma.InputJsonValue;
-  const existing = await prisma.paymentDiscrepancy.findUnique({
-    where: { fingerprint },
-    select: { status: true },
-  });
-  await prisma.paymentDiscrepancy.upsert({
-    where: { fingerprint },
-    create: {
-      fingerprint,
-      workflow: input.workflow,
-      kind: input.kind,
-      subjectKey: input.subjectKey.slice(0, 191),
-      businessId: input.businessId ?? null,
-      stripePaymentIntentId: input.stripePaymentIntentId ?? null,
-      stripeCheckoutSessionId: input.stripeCheckoutSessionId ?? null,
-      transactionId: input.transactionId ?? null,
-      physicalQrOrderId: input.physicalQrOrderId ?? null,
-      details,
-    },
-    update: {
-      occurrences: { increment: 1 },
-      lastSeenAt: now,
-      details,
-      ...(existing && existing.status !== PaymentDiscrepancyStatus.open
-        ? { status: PaymentDiscrepancyStatus.open, resolvedAt: null }
-        : {}),
-    },
-  });
-  const opened = !existing || existing.status !== PaymentDiscrepancyStatus.open;
+  const sighting = {
+    occurrences: { increment: 1 },
+    lastSeenAt: now,
+    details,
+  };
+  // "Opened" is decided by the database, not by an earlier read: exactly one concurrent caller wins
+  // the insert (or the reopen), so a discrepancy alerts once however many instances see it.
+  let opened = false;
+  const reopenOrCount = async () => {
+    // Reopen an automatically resolved problem that came back. A row an administrator resolved is
+    // never reopened automatically: the sighting is still counted (occurrences, lastSeenAt).
+    const reopened = await prisma.paymentDiscrepancy.updateMany({
+      where: { fingerprint, status: { not: PaymentDiscrepancyStatus.open }, adminResolution: null },
+      data: { ...sighting, status: PaymentDiscrepancyStatus.open, resolvedAt: null },
+    });
+    if (reopened.count === 1) return true;
+    await prisma.paymentDiscrepancy.update({ where: { fingerprint }, data: sighting });
+    return false;
+  };
+  // Fast path for repeat sightings (the common case); the insert below only races on a first sighting.
+  const known = await prisma.paymentDiscrepancy.findUnique({ where: { fingerprint }, select: { id: true } });
+  if (known) {
+    opened = await reopenOrCount();
+  } else try {
+    await prisma.paymentDiscrepancy.create({
+      data: {
+        fingerprint,
+        workflow: input.workflow,
+        kind: input.kind,
+        subjectKey: input.subjectKey.slice(0, 191),
+        businessId: input.businessId ?? null,
+        stripePaymentIntentId: input.stripePaymentIntentId ?? null,
+        stripeCheckoutSessionId: input.stripeCheckoutSessionId ?? null,
+        transactionId: input.transactionId ?? null,
+        physicalQrOrderId: input.physicalQrOrderId ?? null,
+        details,
+      },
+    });
+    opened = true;
+  } catch (err) {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
+    // Another instance inserted it first: reopen if resolved (one caller wins), else count the sighting.
+    opened = await reopenOrCount();
+  }
   if (opened) {
     console.warn("[payment.discrepancy] opened", {
       workflow: input.workflow,

@@ -39,6 +39,8 @@ export type BusinessFinancialSummaryBundle = {
   };
   payouts: {
     completedAmountCents: number;
+    /** Paid payouts the bank returned; already excluded from completedAmountCents. */
+    returnedAmountCents: number;
     pendingAmountCents: number;
     currency: string;
     mixedCurrency: boolean;
@@ -59,10 +61,15 @@ const EMPTY_PAYOUT_SUMMARY = {
   failedAmountCents: 0,
   canceledCount: 0,
   totalAmountSentCents: 0,
+  returnedCount: 0,
+  returnedAmountCents: 0,
 };
 
 const EMPTY_LEDGER_METRICS: BusinessFinancialMetrics = {
   totalCustomerTipsEur: 0,
+  refundedEur: 0,
+  disputesLostEur: 0,
+  netCustomerTipsEur: 0,
   tipCount: 0,
   employeeDistributionObligationEur: 0,
   employeeDistributionObligationRowCount: 0,
@@ -214,6 +221,7 @@ export async function loadBusinessFinancialSummaryForBusiness(
           },
           payouts: {
             completedAmountCents: payoutSummary.completedAmountCents,
+            returnedAmountCents: payoutSummary.returnedAmountCents,
             pendingAmountCents: payoutSummary.pendingAmountCents,
             currency: payoutSummary.currency,
             mixedCurrency: payoutSummary.mixedCurrency,
@@ -255,6 +263,7 @@ export async function loadBusinessFinancialSummaryForBusiness(
     },
     payouts: connectSlice?.payouts ?? {
       completedAmountCents: 0,
+      returnedAmountCents: 0,
       pendingAmountCents: 0,
       currency: "eur",
       mixedCurrency: false,

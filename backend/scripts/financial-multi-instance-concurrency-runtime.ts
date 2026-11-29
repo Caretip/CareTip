@@ -257,6 +257,8 @@ function roundsFor(i: number): WorkerRound[] {
       key: `mi-instant-biz-diff-${i}-${s}`,
       termsVersion: businessTermsVersion,
     },
+    // Last: every instance approves the race payable's reversal request at the same moment.
+    { mode: "approve-reversal", payableId: race.payable.id, actorUserId: reversalAdmin.id },
   ];
 }
 
@@ -268,6 +270,18 @@ await prisma.subscriptionBillingReconciliationRun.updateMany({
 
 const stateDir = join(tmpdir(), `caretip-multi-instance-${Date.now()}`);
 mkdirSync(stateDir, { recursive: true });
+
+// Partial-refund policy, decision 3b (2026-11-29): refunds never reverse a released transfer; an
+// administrator approves it. The crash fixture's full refund is recorded up front (no Stripe call),
+// so the crashing instance can die inside the APPROVED reversal — the only money-moving step.
+const reversalAdmin = await prisma.user.create({
+  data: { email: `mi-admin-${s}@example.com`, passwordHash, role: Role.SUPER_ADMIN, isPlatformAdmin: true, emailVerified: true, isActive: true },
+});
+await installMultiInstanceStripeMocks(stateDir);
+{
+  const { upsertStripeRefundEvent } = await import("../src/services/finance/tipRefunds.service.js");
+  await upsertStripeRefundEvent({ stripeRefundId: `re_mi_crash_${s}`, stripePaymentIntentId: crash.pi, amountCents: 1000, status: "succeeded", occurredAt: new Date() });
+}
 
 function runWorker(spec: WorkerSpec, label: string): Promise<{ code: number | null; results: WorkerRoundResult[] }> {
   const specPath = join(stateDir, `${label}.spec.json`);
@@ -305,7 +319,7 @@ const [crashRun, ...runs] = await Promise.all([
       startAt,
       roundGapMs: ROUND_GAP_MS,
       crashAfterReversal: true,
-      rounds: [{ mode: "refund", paymentIntentId: crash.pi, refundId: `re_mi_crash_${s}`, amountCents: 1000 }],
+      rounds: [{ mode: "approve-reversal", payableId: crash.payable.id, actorUserId: reversalAdmin.id }],
     },
     "crash",
   ),
@@ -328,39 +342,63 @@ const callsFor = (transferId: string) =>
 // Round 0: same refund on every instance.
 assert.ok(roundResults(0).every((r) => r.ok), `refund race results ${JSON.stringify(roundResults(0))}`);
 const raceAfter = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { id: race.payable.id } });
-assert.equal(raceAfter.refundedCents, 900);
-assert.equal(raceAfter.reversedCents, 900);
+assert.equal(raceAfter.refundedCents, 900, "full refund: payable share 900");
+assert.equal(raceAfter.feeRefundedCents, 100, "full refund: fee share 100");
 assert.equal(raceAfter.status, EmployeeTipPayableStatus.refunded);
-assert.equal(callsFor(race.transferId), 1, "exactly one Stripe reversal request");
-assert.equal(mockAmountReversed(stateDir, race.transferId), 900);
 assert.equal(
   await prisma.tipRefund.count({ where: { stripeRefundId: `re_mi_race_${s}`, status: TipRefundStatus.succeeded } }),
   1,
 );
-pass("refund-race", "3 instances → refund applied once, 1 reversal of 900");
+assert.equal(
+  await prisma.paymentDiscrepancy.count({ where: { subjectKey: `payable:${race.payable.id}`, kind: "platform_hold_refund_reversal_required" } }),
+  1,
+  "one reversal request, however many instances saw the refund",
+);
+pass("refund-race", "3 instances → refund applied once (900/100), one reversal request, no automatic reversal");
 
-// Crash after Stripe reversal, before commit.
-assert.notEqual(crashRun.code, 0, "crash instance must die mid-transaction");
+// Last round: three simultaneous administrator approvals → exactly one Stripe reversal.
+const approvalRound = roundsFor(0).length - 1;
+const approvalResults = roundResults(approvalRound);
+assert.ok(approvalResults.some((r) => r.ok && r.value === "succeeded"), `one approval succeeded ${JSON.stringify(approvalResults)}`);
+assert.ok(approvalResults.every((r) => r.ok ? r.value === "succeeded" : r.errorCode === "IN_PROGRESS" || r.errorCode === "ALREADY_RESOLVED"), JSON.stringify(approvalResults));
+assert.equal(callsFor(race.transferId), 1, "exactly one Stripe reversal request");
+assert.equal(mockAmountReversed(stateDir, race.transferId), 900);
+assert.equal((await prisma.employeeTipPayable.findUniqueOrThrow({ where: { id: race.payable.id } })).reversedCents, 900);
+pass("approval-race", "3 simultaneous approvals → 1 Stripe reversal of 900, others refused");
+
+// Crash after Stripe accepted the APPROVED reversal, before the ledger write.
+assert.notEqual(crashRun.code, 0, "crash instance must die after Stripe accepted the reversal");
 const crashMid = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { id: crash.payable.id } });
-assert.equal(crashMid.reversedCents, 0, "crashed transaction rolled back");
-assert.equal(crashMid.refundedCents, 0);
-assert.equal(await prisma.tipRefund.count({ where: { stripeRefundId: `re_mi_crash_${s}` } }), 0);
+assert.equal(crashMid.reversedCents, 0, "ledger write never happened");
+assert.equal(crashMid.refundedCents, 900);
 assert.equal(mockAmountReversed(stateDir, crash.transferId), 900, "Stripe kept the reversal");
-await installMultiInstanceStripeMocks(stateDir);
-const { upsertStripeRefundEvent } = await import("../src/services/finance/tipRefunds.service.js");
-await upsertStripeRefundEvent({
-  stripeRefundId: `re_mi_crash_${s}`,
-  stripePaymentIntentId: crash.pi,
-  amountCents: 1000,
-  status: "succeeded",
-  occurredAt: new Date(),
+const crashRequest = await prisma.paymentDiscrepancy.findFirstOrThrow({
+  where: { subjectKey: `payable:${crash.payable.id}`, kind: "platform_hold_refund_reversal_required" },
 });
+assert.equal(crashRequest.status, "open", "the request is still open after the crash");
+assert.ok(
+  await prisma.paymentDiscrepancyAction.findFirst({ where: { discrepancyId: crashRequest.id, action: "approve_reversal", outcome: "started" } }),
+  "the approval was on record before Stripe was called",
+);
+// The dead instance's 5-minute action lease: an administrator would retry after it expires.
+await prisma.paymentOperationLease.updateMany({ where: { key: `discrepancy_action:${crashRequest.id}` }, data: { expiresAt: new Date(Date.now() - 1000) } });
+await installMultiInstanceStripeMocks(stateDir);
+const { executeRecoveryAction } = await import("../src/services/payments/paymentRecovery.service.js");
+const retried = await executeRecoveryAction({
+  discrepancyId: crashRequest.id,
+  action: "approve_reversal",
+  approvedAmountCents: (crashRequest.details as Record<string, number>).requiredCents,
+  actorUserId: reversalAdmin.id,
+  confirm: true,
+  note: "retry after the instance crashed",
+});
+assert.equal(retried.outcome, "succeeded");
+assert.equal((retried.detail as Record<string, unknown>).adoptedExistingReversal, true, "adopted Stripe's existing reversal");
 const crashAfter = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { id: crash.payable.id } });
-assert.equal(crashAfter.refundedCents, 900);
 assert.equal(crashAfter.reversedCents, 900);
 assert.equal(callsFor(crash.transferId), 1, "retry must not send a second reversal");
 assert.equal(mockAmountReversed(stateDir, crash.transferId), 900);
-pass("crash-after-stripe", "instance died after Stripe reversal; retry recorded ledger without reversing again");
+pass("crash-after-stripe", "instance died after the approved Stripe reversal; retry adopted it without reversing again");
 
 // Round 1: conflicting dispute events.
 assert.ok(roundResults(1).every((r) => r.ok), `dispute results ${JSON.stringify(roundResults(1))}`);
@@ -369,10 +407,12 @@ assert.equal(dispRow.status, TipRefundStatus.lost, "terminal lost never regresse
 const dispAfter = await prisma.employeeTipPayable.findUniqueOrThrow({ where: { id: disp.payable.id } });
 assert.equal(dispAfter.disputedLostCents, 900);
 assert.equal(dispAfter.disputedOpenCents, 0);
-assert.equal(dispAfter.reversedCents, 900);
-assert.equal(callsFor(disp.transferId), 1);
-assert.equal(mockAmountReversed(stateDir, disp.transferId), 900);
-pass("dispute-race", "lost/needs_response/lost on 3 instances → lost, 1 reversal of 900");
+// Approved policy (07377afe, 2026-11-26): a lost dispute is recorded but never reversed automatically;
+// chargeback recovery is a separate administrator-approved action.
+assert.equal(dispAfter.reversedCents, 0, "lost dispute is recorded, never auto-reversed");
+assert.equal(callsFor(disp.transferId), 0, "no Stripe reversal request");
+assert.equal(mockAmountReversed(stateDir, disp.transferId), 0);
+pass("dispute-race", "lost/needs_response/lost on 3 instances → lost, no automatic reversal (admin-approved recovery policy)");
 
 // Round 2: same distribution key everywhere.
 const same = roundResults(2);

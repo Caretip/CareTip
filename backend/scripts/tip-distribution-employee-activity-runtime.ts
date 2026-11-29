@@ -27,8 +27,8 @@ import {
 } from "@prisma/client";
 import bcrypt from "bcrypt";
 import { prisma } from "../src/prisma.js";
+import { applyRefundToEmployeePayable } from "./lib/legacyPayableRefundFixture.js";
 import {
-  applyRefundToEmployeePayable,
   createEmployeeTipPayableForSuccessfulTip,
   listEmployeePayableActivityForEmployee,
   remainingPayableCents,

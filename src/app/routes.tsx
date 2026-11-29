@@ -670,6 +670,7 @@ const routes: RouteObject[] = [
       { path: 'revenue/failed-subscriptions', lazy: routeLazy(() => import('./pages/platform/revenue/PlatformFailedSubscriptionsPage'), 'PlatformFailedSubscriptionsPage') },
       { path: 'revenue/refunds', lazy: routeLazy(() => import('./pages/platform/revenue/PlatformRefundsPage'), 'PlatformRefundsPage') },
       { path: 'revenue/disputes', lazy: routeLazy(() => import('./pages/platform/revenue/PlatformDisputesPage'), 'PlatformDisputesPage') },
+      { path: 'revenue/payment-discrepancies', lazy: routeLazy(() => import('./pages/platform/revenue/PlatformPaymentDiscrepanciesPage'), 'PlatformPaymentDiscrepanciesPage') },
       {
         path: 'revenue/connect-payouts',
         element: <Navigate to="/platform-admin/revenue/scheduled-payout-operations" replace />,

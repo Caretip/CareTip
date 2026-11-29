@@ -276,18 +276,41 @@ export async function retryConnectPayoutReconciliation(req: Request, res: Respon
   }
 }
 
+/**
+ * Complete refund-ledger CSV (no row cap). Streamed in keyset pages pinned to the export start; the
+ * expected row count is sent as X-CareTip-Export-Row-Count and a short stream is aborted, never ended.
+ */
 export async function exportRefunds(req: Request, res: Response) {
+  let streaming = false;
   try {
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
     const kind = typeof req.query.kind === "string" ? req.query.kind : undefined;
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
-    const { exportTipRefundsCsv } = await import("../services/finance/tipRefunds.service.js");
-    const csv = await exportTipRefundsCsv({ q, kind, status });
+    const { streamTipRefundsCsv, countTipRefundsForExport } = await import("../services/finance/tipRefunds.service.js");
+    const snapshotAt = new Date();
+    const expected = await countTipRefundsForExport({ q, kind, status, snapshotAt });
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", 'attachment; filename="caretip-refunds-ledger.csv"');
-    return res.status(200).send(csv);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-CareTip-Export-Row-Count", String(expected));
+    res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, X-CareTip-Export-Row-Count");
+    res.status(200);
+    streaming = true;
+    const written = await streamTipRefundsCsv({ q, kind, status, snapshotAt }, async (chunk) => {
+      if (!res.write(chunk)) await new Promise<void>((resolve) => res.once("drain", resolve));
+    });
+    if (written !== expected) {
+      logServerError("platform.exportRefunds.incomplete", new Error("row count mismatch"), { expected, written });
+      res.destroy(new Error("export incomplete"));
+      return;
+    }
+    res.end();
   } catch (err) {
     logServerError("platform.exportRefunds", err);
+    if (streaming) {
+      res.destroy(err instanceof Error ? err : new Error("export failed"));
+      return;
+    }
     return res.status(500).json({
       message: clientSafeMessage(err, "No refund data available"),
     });

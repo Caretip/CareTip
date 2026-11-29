@@ -22,7 +22,7 @@ import {
   releaseCreateBlockedByStoredMarker,
 } from "../src/lib/employeeTipReleaseClaim.js";
 import { prisma } from "../src/prisma.js";
-import { applyRefundToEmployeePayable } from "../src/services/employeeTipPayable.service.js";
+import { applyRefundToEmployeePayable } from "./lib/legacyPayableRefundFixture.js";
 import {
   __setEmployeeTipReleaseTransferListFnForTests,
   __setEmployeeTipTransferCreateFnForTests,

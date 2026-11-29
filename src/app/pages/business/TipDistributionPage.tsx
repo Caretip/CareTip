@@ -237,6 +237,15 @@ export function TipDistributionPage() {
                     : t("business.tipDistribution.summary.noneRecorded")}
                 </p>
               </div>
+              {(summary?.heldUnverifiedCents ?? 0) > 0 ? (
+                <div className="tip-distribution-kpi" data-tip-distribution-kpi="held-unverified" role="status">
+                  <p className="tip-distribution-kpi__label">{t("business.tipDistribution.summary.unverifiedHold")}</p>
+                  <p className="tip-distribution-kpi__value">{centsToEur(summary?.heldUnverifiedCents ?? 0)}</p>
+                  <p className="tip-distribution-kpi__hint">
+                    {t("business.tipDistribution.summary.unverifiedHoldHint", { count: summary?.unverifiedTipCount ?? 0 })}
+                  </p>
+                </div>
+              ) : null}
               {heldPlatformCents != null && heldPlatformCents > 0 ? (
                 <div className="tip-distribution-kpi" data-tip-distribution-kpi="held-platform">
                   <p className="tip-distribution-kpi__label">{t("business.tipDistribution.summary.heldByCareTip")}</p>

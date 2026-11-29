@@ -15,21 +15,28 @@ export type InternalJobSpec = {
   purpose: string;
   destructive: boolean;
   gate?: string[];
+  /**
+   * Monitored jobs only: how often a successful run is expected. Job health flags a job as stale when
+   * its last successful run is older than 3x this (services/internalJobHealth.service.ts).
+   */
+  expectedIntervalMinutes?: number;
+  /** Money or financial-evidence job: staleness raises an operator alert. */
+  financial?: boolean;
 };
 
 export const INTERNAL_JOBS: InternalJobSpec[] = [
   { path: "trial-reminders", schedule: "0 7 * * *", purpose: "Trial ending reminders", destructive: false },
-  { path: "subscription-billing-reconciliation", schedule: "30 5 * * *", purpose: "Stripe and subscription mirror drift", destructive: false },
-  { path: "notification-delivery-tick", schedule: "*/5 * * * *", purpose: "Retry notification emails; repair missed payout notifications (backup for the in-process worker)", destructive: false },
-  { path: "subscription-billing-notification-retry", schedule: "*/15 * * * *", purpose: "Retry billing emails", destructive: false },
-  { path: "scheduled-bank-payout-tick", schedule: "see render.yaml", purpose: "Scheduled bank payouts", destructive: false },
-  { path: "scheduled-payout-incident-sync", schedule: "*/30 * * * *", purpose: "Keep payout incident records current", destructive: false },
-  { path: "connect-payout-reconciliation-tick", schedule: "20 * * * *", purpose: "Find payout drift against Stripe", destructive: false },
-  { path: "business-distribution-integrity-scan", schedule: "45 4 * * *", purpose: "Find tip distribution ledger drift", destructive: false },
-  { path: "employee-tip-release-reconciliation-tick", schedule: "*/10 * * * *", purpose: "Resolve uncertain tip transfers", destructive: false },
-  { path: "payment-refund-operations-tick", schedule: "*/5 * * * *", purpose: "Retry CareTip-initiated refunds; replay billing events deferred while billing was off", destructive: false },
-  { path: "dispute-reconciliation-tick", schedule: "40 * * * *", purpose: "Re-read Stripe disputes, deadline reminders, recovery attempts", destructive: false },
-  { path: "payment-reconciliation", schedule: "20 * * * *", purpose: "Stripe and tip/QR order drift (writes payments only with PAYMENT_RECONCILIATION_REPAIR=true)", destructive: false },
+  { path: "subscription-billing-reconciliation", schedule: "30 5 * * *", purpose: "Stripe and subscription mirror drift", destructive: false, expectedIntervalMinutes: 1440, financial: true },
+  { path: "notification-delivery-tick", schedule: "*/5 * * * *", purpose: "Retry notification emails; repair missed payout notifications (backup for the in-process worker)", destructive: false, expectedIntervalMinutes: 5 },
+  { path: "subscription-billing-notification-retry", schedule: "*/15 * * * *", purpose: "Retry billing emails", destructive: false, expectedIntervalMinutes: 15 },
+  { path: "scheduled-bank-payout-tick", schedule: "see render.yaml", purpose: "Scheduled bank payouts", destructive: false, expectedIntervalMinutes: 5 /* shown in job health, never alerts: its run state is an owner decision */ },
+  { path: "scheduled-payout-incident-sync", schedule: "*/30 * * * *", purpose: "Keep payout incident records current", destructive: false, expectedIntervalMinutes: 30 },
+  { path: "connect-payout-reconciliation-tick", schedule: "20 * * * *", purpose: "Attach Stripe balance transactions to known business Connect payouts (read-only against Stripe; never creates payouts)", destructive: false, expectedIntervalMinutes: 60, financial: true },
+  { path: "business-distribution-integrity-scan", schedule: "45 4 * * *", purpose: "Find tip distribution ledger drift", destructive: false, expectedIntervalMinutes: 1440, financial: true },
+  { path: "employee-tip-release-reconciliation-tick", schedule: "*/10 * * * *", purpose: "Resolve uncertain tip transfers", destructive: false, expectedIntervalMinutes: 10, financial: true },
+  { path: "payment-refund-operations-tick", schedule: "*/5 * * * *", purpose: "Retry CareTip-initiated refunds; replay billing events deferred while billing was off", destructive: false, expectedIntervalMinutes: 5, financial: true },
+  { path: "dispute-reconciliation-tick", schedule: "40 * * * *", purpose: "Re-read Stripe disputes, deadline reminders, recovery attempts", destructive: false, expectedIntervalMinutes: 60, financial: true },
+  { path: "payment-reconciliation", schedule: "20 * * * *", purpose: "Stripe and tip/QR order drift (writes payments only with PAYMENT_RECONCILIATION_REPAIR=true)", destructive: false, expectedIntervalMinutes: 60, financial: true },
   { path: "employee-stripe-inactivity-tick", schedule: "15 6 * * *", purpose: "Review inactive employee accounts", destructive: false },
   { path: "dsar-export-tick", schedule: "*/5 * * * *", purpose: "Build data export requests", destructive: false },
   { path: "purge-mobile-web-handoff", schedule: "5 * * * *", purpose: "Remove expired handoff tokens", destructive: false },
@@ -52,6 +59,23 @@ export const BLUEPRINT_JOBS: readonly string[] = [
   "employee-stripe-inactivity-tick",
   "employee-tip-release-reconciliation-tick",
   "scheduled-bank-payout-tick",
+];
+
+/**
+ * Recovery jobs intended to run as services created by hand in the Render Dashboard (owner decision,
+ * 2026-11-28). They are deliberately NOT declared in render.yaml: a Blueprint entry for a service that
+ * already exists by hand can create a duplicate on the next sync. Whether each one actually runs is
+ * read from the `internal_job.run` audit rows (see services/internalJobHealth.service.ts), never
+ * inferred from this list. Runbook: docs/ops/scheduled-jobs.md ("Job inventory").
+ */
+export const DASHBOARD_MANAGED_JOBS: readonly string[] = [
+  "payment-refund-operations-tick",
+  "payment-reconciliation",
+  "dispute-reconciliation-tick",
+  "connect-payout-reconciliation-tick",
+  "business-distribution-integrity-scan",
+  "scheduled-payout-incident-sync",
+  "notification-delivery-tick",
 ];
 
 /** Project rule stated in render.yaml: these destructive jobs must never be declared there. */

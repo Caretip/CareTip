@@ -154,7 +154,13 @@ assert(statsSvc.includes("getTipsForExport") && statsSvc.includes("bounds.startU
 
 const exportCtl = read("backend/src/controllers/transactions.controller.ts");
 assert(exportCtl.includes("getBusinessByUserId"), "export tenant from JWT user, not client business id");
-assert(exportCtl.includes('rangeRaw === "week"'), "export accepts week/month/year range");
+// Range parsing moved to the shared list/export filter builder (2026-11-28) so the export matches the list.
+const tipsQuerySvc = read("backend/src/services/businessTipsQuery.service.ts");
+assert(
+  exportCtl.includes("parseBusinessTipsFilters(") && exportCtl.includes("allowYear: true") &&
+    tipsQuerySvc.includes('rangeRaw === "week"') && tipsQuerySvc.includes('rangeRaw === "month"') && tipsQuerySvc.includes('rangeRaw === "year"'),
+  "export accepts week/month/year range",
+);
 
 const statsCtl = read("backend/src/controllers/business.controller.ts");
 assert(statsCtl.includes("getBusinessIdForManagerUser"), "stats tenant from manager JWT");

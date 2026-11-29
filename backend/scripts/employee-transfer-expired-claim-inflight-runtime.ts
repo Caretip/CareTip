@@ -46,10 +46,8 @@ import {
   reconcileEmployeeTipReleaseTransfer,
   releaseHeldPlatformPayablesForEmployee,
 } from "../src/services/employeeTipRelease.service.js";
-import {
-  applyDisputeToEmployeePayable,
-  applyRefundToEmployeePayable,
-} from "../src/services/employeeTipPayable.service.js";
+import { applyDisputeToEmployeePayable } from "../src/services/employeeTipPayable.service.js";
+import { applyRefundToEmployeePayable } from "./lib/legacyPayableRefundFixture.js";
 import {
   clearMockEmployeeTipStripeTransferList,
   installMockEmptyEmployeeTipTransferList,

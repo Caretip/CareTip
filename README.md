@@ -1,144 +1,204 @@
 # CareTip
 
-CareTip is a hospitality tipping platform: guests scan QR codes, pay tips by card (Stripe), and businesses and staff see payouts and analytics in a web app.
+CareTip is a digital tipping platform for hospitality businesses. Guests scan a QR code, pick a staff member and pay a tip by card, Apple Pay or Google Pay on a Stripe-hosted page. They need no app or account. Businesses and staff see tips, payouts and analytics in a web app (English and German). Payments run on **Stripe Connect**: each tip reaches the employee or the business through their own Stripe account, minus CareTip's fee.
 
-## Stack
+## Contents
 
-- **Frontend:** React, Vite, TypeScript
-- **Backend:** Node.js, Express, Prisma, PostgreSQL
-- **Auth & storage:** Supabase (where configured), Firebase (push notifications)
+- [Product and business model](#product-and-business-model)
+- [User roles](#user-roles)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture)
+- [Repository structure](#repository-structure)
+- [Payments and Stripe](#payments-and-stripe)
+- [Refunds, disputes and chargebacks](#refunds-disputes-and-chargebacks)
+- [Security overview](#security-overview)
+- [Getting started](#getting-started)
+- [Development and testing](#development-and-testing)
+- [Deployment](#deployment)
+- [Operations and responsibilities](#operations-and-responsibilities)
+- [Project status](#project-status)
+- [Documentation](#documentation)
+
+## Product and business model
+
+| | |
+|---|---|
+| **Problem** | Guests rarely carry cash. Venues need a transparent way for card tips to reach staff. |
+| **Guests** | Tip in seconds from a QR code: no account, optional name, feedback and receipt email |
+| **Businesses** | Set up venues, tables and QR codes, invite staff, connect Stripe, choose how tips are paid (directly to staff, or to the business for distribution), see analytics |
+| **Employees** | Accept an invite, optionally connect their own Stripe account for direct payment, see tips, goals and payouts |
+| **CareTip revenue** | (1) An application fee on each tip: **10 % of the tip (rounded down) + €0.49**, taken from the tip (`backend/src/config/fees.ts`); (2) business subscriptions: Basic (free), Pro (€29/month or €278.40/year), Premium (on request); (3) printed QR branding products |
+
+## User roles
+
+| Role | Access |
+|---|---|
+| Guest | Public tipping pages only |
+| `EMPLOYEE` | Own tips, analytics, goals, Stripe onboarding, payouts and disputed tips |
+| `MANAGER` | Their own business: dashboard, team, QR Studio, locations and tables, tip distribution, Stripe payouts and disputes, billing, settings. Server-side tenant scoping. |
+| `SUPER_ADMIN` + platform-admin flag | Platform admin console (`/platform-admin`), checked against the database on every request, MFA required |
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Web app | React 18, Vite 6, TypeScript, Tailwind CSS 4, Radix UI, React Router 7, i18next (EN/DE), Socket.IO client, Sentry |
+| Mobile app | Expo / React Native (`mobile/`) |
+| API | Node.js, Express 4, Prisma 6, Socket.IO, Stripe SDK 17 |
+| Data | Supabase PostgreSQL; Supabase Storage (logos, KYC documents, data exports); optional Redis/Valkey |
+| Integrations | Stripe (Payments, Connect, Billing), Resend (email), Firebase Cloud Messaging (push), IT-Recht Kanzlei (legal texts), Google/Facebook/Apple sign-in |
+| Hosting | Netlify (web, `caretip.de`), Vercel (previews), Render (API and Cron Jobs), Cloudflare (`api.caretip.de` proxy) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Guest[Guest / staff browser] --> Netlify[Netlify SPA]
+  Guest & Mobile[Mobile app] -->|api.caretip.de| CF[Cloudflare] --> API[Render: Express API]
+  Netlify -->|/api proxy| CF
+  Cron[Render Cron Jobs] --> API
+  Stripe -->|webhooks| CF
+  API --> DB[(Supabase Postgres)] & Storage[(Supabase Storage)]
+  API --> Stripe & Resend & FCM[Firebase]
+```
+
+- **Backend layering:** route → middleware (auth, roles, rate limits) → controller (validation) → service (business rules, money, Stripe) → Prisma.
+- **Background work:** Render Cron Jobs call `POST /api/internal/jobs/<name>` with `x-cron-secret`. Stripe events arrive on two signature-verified webhooks.
+
+Detailed diagrams: `docs/architecture/CARETIP_SYSTEM_ARCHITECTURE.md` (local document, see [Documentation](#documentation)).
+
+## Repository structure
+
+| Path | Contents |
+|---|---|
+| `src/` | Web app. `app/routes.tsx` (routes), `app/pages/` (business, employee, platform admin, guest), `app/components/`, `app/lib/api.ts` (API client), `i18n/locales/` (EN/DE) |
+| `backend/src/` | API. `index.ts` (entry), `routes/`, `controllers/`, `services/` (money logic in `stripe*.ts`, `employeeTip*.ts`, `finance/`, `payments/`, `disputes/`), `middleware/`, `webhooks/stripe.webhook.ts`, `config/` (fees, job manifest), `socket/` |
+| `backend/prisma/` | `schema.prisma` and migrations |
+| `backend/scripts/` | Operational scripts and backend test suites (`test:*`) |
+| `scripts/`, `e2e/` | Frontend build helpers, runtime tests, Playwright tests |
+| `mobile/` | Expo app |
+| `docs/ops/` | Operational runbooks |
+| `render.yaml`, `netlify.toml`, `vercel.json` | Hosting configuration (`render.yaml` declares Cron Jobs only) |
+
+## Payments and Stripe
+
+Every tip is a charge on CareTip's Stripe platform account. The **server** decides how it is routed. It never trusts the browser for amounts, fees or destinations.
+
+| Model | When | Money flow for a €10.00 tip |
+|---|---|---|
+| `destination_employee` | Business pays staff directly; the employee's Stripe account is ready | Stripe passes €10 to the employee and takes €1.49 back as CareTip's fee → employee €8.51 |
+| `destination_business` | Business receives tips and distributes them | Same, to the business account; the business distributes €8.51 off-platform and records it in **Tips → Tip Distribution** |
+| `platform_hold` | Business pays staff directly; the employee's account is not ready yet | CareTip holds €10 and transfers €8.51 automatically once the employee's Stripe account is ready |
+
+A business must have a ready Stripe account before it can take tips. CareTip pays Stripe's processing fee; its amount and refund treatment are being confirmed with Stripe.
+
+Payment lifecycle in short:
+1. The checkout session is created server-side (`POST /api/payments/create-tip-session`).
+2. The guest pays on Stripe.
+3. A Stripe webhook arrives. Its signature is checked and its event id is processed once.
+4. CareTip re-reads the PaymentIntent and writes the tip and its ledger row.
+5. Dashboards update live.
+6. Hourly reconciliation compares Stripe with the ledger.
+
+Webhook endpoints, with signing secrets in `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`:
+- `POST /api/webhooks/stripe` (platform events);
+- `POST /api/webhooks/stripe-connect` (connected-account events).
+
+## Refunds, disputes and chargebacks
+
+CareTip's policy is that **tips are non-refundable**. Refunds are staff-approved exceptions made in the Stripe Dashboard. CareTip refunds automatically only for an ineligible tip or a duplicate QR-order payment.
+
+| Rule | Summary |
+|---|---|
+| Dashboard refund SOP | For destination-charge tips, tick **Reverse transfer** *and* **Refund application fee** on **every** refund. They are per-refund options, not account settings. CareTip flags each omission separately (`refund_without_transfer_reversal`, alerting; `application_fee_not_refunded`, informational). |
+| Partial refunds (since 2026-11-29) | Split proportionally between the payable and CareTip's fee. Destination charges use Stripe's actual application-fee refund. Platform-hold tips use cumulative round-half-even: a €5 refund of a €10 tip → €4.26 payable / €0.74 fee. If Stripe cannot be read, nothing is guessed and the tip is marked unverified. |
+| Released platform-hold tips | A refund **never** reverses an employee transfer automatically. CareTip opens a request; a platform admin approves (confirmation + reason) or rejects it. |
+| Chargebacks | Stripe debits CareTip's platform balance. CareTip records the dispute, tracks deadlines and helps prepare evidence (text submitted after admin confirmation; files in Stripe). If lost, nothing is recovered from staff or businesses unless an admin approves a recovery, which is subject to a pending legal decision. |
+
+The full rules (chargeback lifecycle, recovery, ledgers, partial-refund accounting) moved from this README to [`docs/ops/STRIPE_OPERATIONS_RUNBOOK.md`](docs/ops/STRIPE_OPERATIONS_RUNBOOK.md), Part B. Staff procedures are in Part A of the same file.
+
+## Security overview
+
+- **Authentication:** JWT access tokens (short-lived), rotating httpOnly refresh cookies, TOTP two-factor authentication (mandatory for platform admins), Google, Facebook and Apple sign-in.
+- **Authorisation:** role checks with the platform-admin status re-verified in the database, and server-side tenant scoping.
+- **Web protections:** CSRF client header and trusted-origin checks, CSP, sanitised user HTML, layered rate limits.
+- **Signatures and secrets:** Stripe webhook signature verification on the raw body; cron jobs authenticate with a shared secret; optional Cloudflare origin-protection header (`off` / `report` / `enforce`).
+- **Files and audit:** private KYC storage with signed URLs; audit logs for security and financial actions.
+- **Data lifecycle:** GDPR erasure and retention jobs exist but stay inactive until explicitly enabled after legal review. Technical controls alone are not a claim of GDPR compliance.
+
+Security procedures: `docs/ops/ddos-resilience.md`, `docs/ops/super-admin-procedures.md`, `docs/ops/api-hostname-migration.md` §9.
 
 ## Getting started
 
-1. Clone the repository and install dependencies at the repo root and under `backend/`.
-2. Copy `backend/.env.example` to `backend/.env` and fill in required values (database, Stripe, etc.).
-3. Run database migrations from `backend/` (`npx prisma migrate deploy` or `migrate dev` for local work).
-4. Start the API (`npm run dev` in `backend/`) and the web app (`npm run dev` at the repo root).
+```bash
+npm install                 # repo root (web app)
+cd backend && npm install   # API
+```
 
-Demo and admin seed scripts read credentials from environment variables only; see `backend/.env.example` for placeholders.
+1. Copy `backend/.env.example` → `backend/.env` and `.env.example` → `.env`. Use **local or test values only**. Never point a development `.env` at a production database or a Stripe live key.
+2. Start a local PostgreSQL and apply migrations from `backend/` (`npx prisma migrate deploy`, or `npm run db:migrate` for local schema work). Run this only against a local database.
+3. `npm run dev` in `backend/` (API) and `npm run dev` at the root (web app).
 
-## Scripts
+Demo and admin seed scripts read credentials from environment variables only (placeholders in `backend/.env.example`).
 
-- Root `package.json` — frontend dev, build, and tests
-- `backend/package.json` — API, Prisma, and backend tests
+## Development and testing
 
-## Stripe Disputes, Chargebacks and Financial Recovery
+| What | How |
+|---|---|
+| Backend suites (~240, Stripe mocked) | `CARETIP_ISOLATED_POSTGRES_URL=postgresql://user@127.0.0.1:<port>/<db> node scripts/safe-test.mjs test:<name>` from `backend/`. The wrapper blanks every `.env` value, refuses non-loopback databases and blocks outside network access. |
+| Prepare a disposable database | `node scripts/safe-test.mjs db:migrate:isolated-test` |
+| Typecheck | `npx tsc --noEmit` (root) and `npx tsc --noEmit -p backend` |
+| Frontend audits | `npm run test:xss-audit`, `test:csrf-audit`, `test:csp`, `test:secret-exposure` |
+| Browser tests | `npm run test:e2e` (Playwright, local servers) |
 
-This section describes what is **implemented** (Stage 1) and what is **future work** (Stage 2). Stage 1 code and tests live in the files listed at the end; nothing here describes a mechanism the code does not contain unless it is marked as future work.
+Stripe testing levels:
+- **Mocked** (local suites);
+- **Sandbox / Test mode** (a deployed test environment with test keys and test webhooks);
+- **Live**, real money: never for development tests.
 
-### 0. Who does what (read this first)
+Scripts that read real data (for example `assess:partial-refunds` and `scan:refund-transfer-reversals`) need owner authorisation and a deliberately chosen environment.
 
-Status labels: **[verified]** implemented and tested against mocked Stripe; **[not verified with real Stripe]** CareTip's handling is tested but Stripe's real behaviour has not been observed; **[Stripe docs, not implemented]**; **[not established]** Stripe documentation does not say; **[pending decision]** needs owner, legal or Stripe confirmation.
+## Deployment
 
-**What Stripe does on its own** (per [Disputes on Connect](https://docs.stripe.com/connect/disputes) and [How disputes work](https://docs.stripe.com/disputes/how-disputes-work)):
-- For destination charges and separate charges and transfers, Stripe takes the disputed amount and the dispute fee from **CareTip's platform balance**, not from the connected account.
-- If the dispute is **won**, Stripe returns the disputed amount to CareTip's platform balance (`charge.dispute.funds_reinstated`). The connected account is not involved; Stripe's guidance is "If you win, don't reverse the transfer."
-- If the dispute is **lost**, the withdrawal stands. **Stripe does not take anything back from the connected account by itself.** The platform may reverse the transfer: "If you lose, reverse the transfer."
-- If a connected account's balance becomes negative, Stripe first tries to collect from that account's bank account; for accounts where the platform covers losses (CareTip), the platform pays in the end ([risk management](https://docs.stripe.com/connect/risk-management)).
+| Piece | Host | Notes |
+|---|---|---|
+| Web app | Netlify | `npm run build` → `dist/` (`netlify.toml`); `public/_redirects` proxies `/api/*` to `api.caretip.de` |
+| API | Render web service | `npm run build`; `npm start` **applies pending Prisma migrations to production before starting**. If a migration fails, the API still starts, so always read the deploy log and back up the database first. |
+| Cron Jobs | Render | 8 jobs declared in `render.yaml`; 7 financial jobs are Dashboard-managed and must not be added there. See `docs/ops/scheduled-jobs.md`. |
 
-**What CareTip asks Stripe to do** (CareTip-initiated, executed by Stripe):
-- Submit evidence (`disputes.update`, after an admin confirms the exact text). **[verified]** **[not verified with real Stripe]**
-- Reverse the original transfer of a lost tip dispute (`transfers.createReversal`), only after an admin approves it. This is a CareTip financial action, not Stripe managing recovery. **[verified]** **[not verified with real Stripe]** **[pending decision]**: whether CareTip should do this at all is an owner and legal decision (section 16).
+After a deploy, check:
+- `GET /api/health` returns 200;
+- a test webhook delivery (Resend in Stripe) returns 200;
+- **Scheduled job health** is green (Platform admin → Revenue & Transactions → Payment discrepancies);
+- no new alerting discrepancies.
 
-**What CareTip only records and displays:** dispute status, deadlines, evidence submissions, funds withdrawn and reinstated, fees, reversals read from Stripe, and a plain-language summary for admins. CareTip cannot know whether a beneficiary already paid the money out to their bank: Stripe does not link bank payouts to single tips, and the admin page says so instead of guessing.
+## Operations and responsibilities
 
-**Stripe's own automatic recovery (Stripe Workflows):** Stripe offers Workflow templates that reverse the transfer automatically when a dispute is lost ("Recover lost dispute funds from connected accounts") or when funds are withdrawn, and return funds when reinstated. These still create transfer reversals, just configured in the Stripe Dashboard instead of CareTip's code. **[Stripe docs, not implemented, not enabled]** Pricing, availability and insufficient-funds handling of these templates are **[not established]** in the documentation. **Never enable them while CareTip's recovery is in use**, or the same transfer could be reversed twice.
+| Area | Owner tasks | Where |
+|---|---|---|
+| Stripe | Webhook endpoints and events, Connect settings, team permissions, refund SOP training, dispute responses, processing-fee confirmation | [`docs/ops/STRIPE_OPERATIONS_RUNBOOK.md`](docs/ops/STRIPE_OPERATIONS_RUNBOOK.md) |
+| Render / Netlify / Cloudflare / Supabase / Resend / Firebase / IT-Recht | Environment variables, Cron Jobs, health checks, origin protection, backups, email domain, push, legal webhook URL | [`docs/ops/OWNER_OPERATIONAL_CHECKLIST.md`](docs/ops/OWNER_OPERATIONAL_CHECKLIST.md) |
+| Daily and weekly | Payment discrepancies, disputes and deadlines, job health, webhook delivery health, restricted accounts and returned payouts | Same checklist, §7 |
 
-### 1. Chargeback lifecycle
+## Project status
 
-1. A cardholder disputes a card payment with their bank. Stripe creates a dispute and sends `charge.dispute.created`. For CareTip's charges (destination charges and separate charges and transfers), the dispute is on the **platform** charge, so the disputed amount and Stripe's dispute fee are withdrawn from CareTip's balance.
-2. CareTip records the dispute, links it to the original payment, and notifies platform admins (and the affected business and employee for tips).
-3. An admin reviews the evidence workflow before Stripe's deadline (`evidence_details.due_by`).
-4. Stripe decides: **won** (funds reinstated to CareTip, `charge.dispute.funds_reinstated`) or **lost** (the withdrawal stands).
-5. For a lost tip dispute, an admin may approve a **recovery** from the beneficiary's original transfer (Stage 1). Nothing is recovered automatically.
+As of 2026-11-29:
 
-### 2. Stripe is the source of truth
+| Area | Status |
+|---|---|
+| Tipping, Stripe Connect routing, webhooks, refunds, disputes, payouts, subscriptions, EN/DE | Implemented and tested against mocked Stripe |
+| Financial remediation of 2026-11-28/29 (discrepancy recovery, job health, partial-refund accounting, admin-approved reversals) | Implemented and tested locally; **not yet committed or deployed** |
+| External configuration (Stripe webhooks and Connect, Render Cron Jobs, Cloudflare origin protection, Supabase settings) | **Requires owner verification**; see the owner checklist |
+| Pending decisions | Legal basis for recovering money from staff and businesses; retention periods; legal-acceptance versioning; Stripe processing-fee treatment |
 
-Every dispute event (`charge.dispute.created`, `.updated`, `.closed`, `.funds_withdrawn`, `.funds_reinstated`) only tells CareTip *which* dispute changed. The current state is always re-read with `disputes.retrieve` (charge expanded). The same applies to the reconciliation job, the admin "Sync from Stripe" button and the tip backfill. Stripe-owned fields (status, amounts, deadline, submissions, funds withdrawn/reinstated, fees) are only ever written from a Stripe read and cannot be edited by admins. An older Stripe snapshot never overwrites newer data. If Stripe cannot be read, the webhook returns 500 so Stripe retries.
+## Documentation
 
-Recovery amounts come from Stripe too: the transfer (`transfers.retrieve`, `amount`, `amount_reversed`), its reversals (`transfers.listReversals`, tagged with `metadata.caretip_stripe_dispute_id`) and the connected account's available balance (`GET /v1/balance` sent as that account). The recovered total is the sum of Stripe reversals, never a local estimate.
-
-### 3. Evidence
-
-Admins can prefill evidence from facts only (the Stripe charge: card checks, 3D Secure result, refunds, billing name and email; CareTip records: tip, QR order, subscription). The prefill never claims a service was delivered, that the cardholder authorised the payment or that a refund was refused. The admin edits the text, saves a draft, confirms the exact reviewed version (hash) and submits it with `disputes.update(..., { submit: true })`. CareTip then reads the dispute back and compares the stored evidence text with the reviewed draft field by field; mismatches are recorded and shown. Only Stripe's text evidence fields are supported: **evidence files must be uploaded in the Stripe Dashboard.**
-
-### 4. Winning and losing
-
-- **Won** (or inquiry closed): Stripe returns the funds to CareTip. Any approved recovery is cancelled automatically. If money had already been recovered, it is flagged for an admin decision; nothing is transferred back automatically.
-- **Lost**: the loss is recorded in the dispute projection, the tip refund/dispute ledger and, for employee tips, the payable (`disputed_lost_cents`, which blocks further release of that share). Nothing is reversed automatically.
-
-### 5. Stripe Connect liability configuration
-
-Connected accounts are created with Accounts v2, Express dashboard, and `defaults.responsibilities.fees_collector = application` and `losses_collector = application`. CareTip is therefore responsible for refunds, chargebacks and negative balances of connected accounts. Stripe's dispute fee is never recovered from beneficiaries. Under this configuration a lost chargeback is CareTip's loss unless CareTip itself recovers it; a connected account's negative balance is CareTip's responsibility after Stripe's attempt to debit the account's bank. CareTip's code does not change this configuration.
-
-### 6–8. Administrator-controlled recovery (Stage 1, implemented)
-
-- **Available by default, never automatic.** There is no feature switch. A recovery only starts when a platform admin (database-verified `SUPER_ADMIN`, MFA at login) opens a **lost** dispute in *Platform admin → Revenue → Disputes*, reviews the breakdown and confirms. Webhooks, reconciliation, tip backfill and admin sync never start a recovery.
-- **Before approving** the admin sees the disputed amount, the beneficiary's share, CareTip's fee, refunds already issued, the original transfer, all reversals on it (refunds and others separately), the account's available balance read from Stripe, previous attempts and the outstanding amount.
-- **The approval** records the admin, time, policy version (`stage1-2026-11-26`), the approved maximum, and its scope: one transfer and one connected account. Destination charges: the maximum is the disputed amount minus CareTip's application fee (proportional for partial disputes). Separate charges and transfers: the employee's lost share, never more than was transferred.
-- **Each attempt** re-reads the dispute (must still be `lost`, funds not reinstated), the transfer and the balance, checks that the transfer is in the dispute's currency and was paid to the account CareTip recorded for the beneficiary (otherwise it stops for manual review), then calls `transfers.createReversal` on the approved transfer only, never for more than the approved remainder, the transfer's unreversed amount or the account's available balance (a recovery never pushes an account negative). Results are read back from Stripe and recorded per attempt (trigger, amount, balance and transfer state before the request, reversal ID or error, Stripe request ID).
-
-### 9. When the connected account has no available funds
-
-Stripe documents that a transfer reversal can fail when the account lacks available funds "if Stripe is responsible for the connected account's negative balances", and recommends retrying once funds are available ([Disputes on Connect platforms](https://docs.stripe.com/connect/disputes)). CareTip's accounts are platform-liable, for which the behaviour is **[not established]**, so CareTip never asks for more than the available balance. **[not verified with real Stripe]**
-
-- No available balance at approval: no request is sent; the recovery is **outstanding** with a scheduled retry.
-- Stripe refuses for insufficient funds: the attempt is recorded as failed, the recovery stays **outstanding** and a retry is scheduled.
-- Partial balance: the available part is reversed (**partially recovered**); the rest stays outstanding.
-- Scheduled retries run inside the internal job `dispute-reconciliation-tick`, only for approved, not-cancelled recoveries, with back-off (1 h doubling to 24 h) and at most 20 retries, after which the recovery is **failed** and needs an admin. Admins can retry manually ("Retry now") or stop a recovery (reason required).
-- Idempotency: a definite Stripe refusal burns its key (Stripe replays the stored error for 24 h), so the next request uses a new key (`…:rN`). A request whose outcome is unknown (network error, 5xx, 409) is resolved by reading the transfer's reversals and is only ever retried with its original key. A database claim with a 2-minute lease prevents concurrent workers from overlapping.
-- Whether funds that arrive in the account from a *later* tip can satisfy a reversal of the *earlier* transfer is decided by Stripe; CareTip only retries the original transfer within the approval.
-
-### 10. Original-transfer reversal vs. future-distribution offsets
-
-- **A. Reversing the original transfer after funds arrive** — implemented (retries above).
-- **B. Withholding part of a new tip before it is transferred** — technically possible only for separate charges and transfers (CareTip sets the `transfers.create` amount), not for destination charges (the transfer amount is fixed at checkout). **Not implemented.** It would deduct from employee tips and needs an approved contractual and German legal basis first. If approved, it must be a separate ledger entry linked to the same outstanding recovery, visible to the employee.
-- **C. Reversing a new transfer after it was created** — technically a reversal of a different transfer; outside the approved scope. **Not implemented.**
-
-### 11. Ledgers, audit and double-recovery protection
-
-- `stripe_disputes`: Stripe projection plus CareTip operational data (classification, investigation, evidence draft and verification, approval, retry schedule, recovery status, recovered amount, notification keys).
-- `stripe_dispute_recovery_attempts`: every Stripe request with its idempotency key, trigger (`admin` / `scheduled_retry`), amount, available balance and transfer state before the request, result, reversal ID, error and Stripe request ID.
-- `tip_refunds`, `employee_tip_payables`, `physical_qr_payment_adjustments`: the existing ledgers, still fed from the same Stripe state. A successful recovery of a platform-hold tip is also recorded on the payable (`reversed_cents`) so refund reversals keep the right cumulative total.
-- `audit_logs`: approvals, requests, cancellations, evidence actions and state changes.
-- A Stripe reply alone is not proof: an attempt counts as succeeded only once the reversal is read back from the transfer. If it is not visible, the attempt stays **unknown** and nothing is counted as recovered.
-- Funds totals are only ever added within one currency. If a dispute's balance transactions are in more than one currency, the dispute is flagged (`funds_currency_mixed`) and shown as "reconciliation required".
-- The same amount can never be recovered twice: every attempt first resolves unknown attempts from Stripe, the remainder is computed from Stripe reversals for that dispute, and refunds and chargeback recoveries both count against the transfer's unreversed amount.
-
-### 12. Dashboards
-
-- **Platform admins:** *Revenue → Disputes* — each dispute opens with a plain-language summary computed on the server: what happened, what Stripe confirmed (with the last check time), where the money is (with the source of each statement: confirmed by Stripe, CareTip record, or cannot be confirmed), what happens next and what the admin needs to do. Stale or unconfirmed data is shown as "financial reconciliation required". Views for open, needs evidence, deadlines, awaiting decision, won, lost, funds withdrawn/reinstated, recovery to review, recovery outstanding and sync errors; full detail with the recovery panel.
-- **Business managers:** *Stripe → Disputes* (`/dashboard/stripe/disputes`) — disputes on tips paid at their own venue, outcome, the team member's name, and recovery details only where the business itself was paid.
-- **Employees:** *Payments → Disputed tips* (`/employee/payments/disputes`) — their own tips only, outcome and recovery details.
-
-The server scopes both participant views from the signed-in user; no admin notes, evidence, other parties' data or cardholder data are returned.
-
-### 13. Notifications (English / German)
-
-Admins are notified of new disputes, deadlines, evidence failures, outcomes, reinstated funds and every recovery step. Businesses are told about disputes on their tips and recovery steps where they are the beneficiary; employees about disputes and recovery steps on their own tips. Each (dispute, event, approval) is sent once, whatever the number of webhook retries, syncs or scheduled runs. Messages contain no amounts and no cardholder data; the dashboards show the details.
-
-### 14. Refund reversal vs. chargeback recovery
-
-Refunds are unchanged: a refund of a separate-transfer tip automatically reverses the employee's transfer (tagged `metadata.caretip_payable_id`); destination-charge refunds use `reverse_transfer` and `refund_application_fee`. Chargeback recovery is a different, admin-approved process (tagged `metadata.caretip_stripe_dispute_id`). Both reduce the same transfer's unreversed amount, so together they can never exceed what was transferred.
-
-### 15. Money already paid out to a bank account (Stage 2, future work)
-
-A transfer reversal is not a documented way to recall money that has already reached an employee's or business's bank account. If the account has no available balance, the recovery stays outstanding. Possible future options — contractual repayment, business repayment arrangements, approved future-distribution offsets (see 10 B), Stripe's negative-balance debiting where available for the account's country, other legally permitted collection — are **not implemented**. Salary deductions, unapproved tip deductions, bank debits, external collections and rolling reserves are out of scope.
-
-### 16. Contractual and legal considerations
-
-Stripe supporting an operation does not mean CareTip may use it. Before recovering chargebacks from businesses or employees in production, CareTip needs a confirmed contractual basis in its terms, and German legal review for anything affecting employee tips (deductions, set-offs, repayment demands). The admin approval records who decided; it does not replace that legal basis.
-
-### 17. Reference
-
-- **Services:** `backend/src/services/disputes/` — `stripeDisputeProjection.service.ts` (sync, classification), `stripeDisputeRecovery.service.ts` (approval, attempts, retries), `stripeDisputeEvidence.service.ts`, `stripeDisputeReconciliation.service.ts`, `stripeDisputeNotify.service.ts`, `stripeDisputeAdmin.service.ts`, `stripeDisputeParticipant.service.ts`, `stripeDisputeExplain.service.ts` (admin summary); existing ledgers in `finance/tipRefunds.service.ts` and `employeeTipPayable.service.ts`.
-- **Webhook:** `backend/src/webhooks/stripe.webhook.ts` (platform `/api/webhooks/stripe` and Connect `/api/webhooks/stripe-connect`). Subscribe the platform endpoint to all five `charge.dispute.*` events.
-- **Migrations:** `backend/prisma/migrations/20261126120000_stripe_dispute_projection` and `20261126190000_stripe_dispute_funds_currency` (both additive).
-- **Admin API** (`/api/platform`, platform admins only): `GET /disputes`, `GET /disputes/summary`, `GET /disputes/:id`, `POST /disputes/:id/sync`, `PATCH /disputes/:id/internal`, `GET /disputes/:id/evidence/suggestion`, `PUT /disputes/:id/evidence/draft`, `POST /disputes/:id/evidence/submit`, `POST /disputes/:id/recovery` (approve), `POST /disputes/:id/recovery/retry`, `POST /disputes/:id/recovery/cancel`, `GET /disputes/:id/recovery/context`.
-- **Participant API:** `GET /api/me/connect/disputes` (business manager), `GET /api/me/employee-connect/disputes` (employee).
-- **Internal job:** `POST /api/internal/jobs/dispute-reconciliation-tick` (`CRON_SECRET`; proposed schedule `40 * * * *`; the Render Cron Job is not created by this repository).
-- **Frontend:** `src/app/pages/platform/revenue/PlatformDisputesPage.tsx`, `src/app/pages/disputes/ParticipantDisputesPages.tsx`, `src/app/components/disputes/ParticipantDisputesList.tsx`.
-- **Tests (disposable database, Stripe mocked):** `node scripts/safe-test.mjs test:stripe-dispute-lifecycle` and `test:employee-tip-dispute-lifecycle` from `backend/`.
+| Document | Audience |
+|---|---|
+| [`docs/ops/STRIPE_OPERATIONS_RUNBOOK.md`](docs/ops/STRIPE_OPERATIONS_RUNBOOK.md) | Owner and payment staff; Part B is the detailed financial reference |
+| [`docs/ops/OWNER_OPERATIONAL_CHECKLIST.md`](docs/ops/OWNER_OPERATIONAL_CHECKLIST.md) | Owner |
+| [`docs/ops/`](docs/ops/) | Operators: scheduled jobs, payment recovery and integrity, notifications, multi-instance, hostname migration and origin protection, DDoS, super admins, account recovery |
+| `docs/README.md`, `docs/CARETIP_OPERATIONS_AND_TECHNICAL_HANDBOOK.md`, `docs/architecture/` | Internal: the documentation index, the full handbook and architecture. These are **local documents**: `.gitignore` keeps `*.md` outside `docs/ops/` out of the repository. |
 
 ## License
 

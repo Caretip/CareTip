@@ -26,9 +26,10 @@ const { prisma } = await import("../src/prisma.js");
 const { scanBusinessDistributionLedgerWithCoverage } = await import(
   "../src/services/businessDistributionIntegrity.service.js"
 );
-const { applyRefundToEmployeePayable, createEmployeeTipPayableForSuccessfulTip } = await import(
+const { createEmployeeTipPayableForSuccessfulTip } = await import(
   "../src/services/employeeTipPayable.service.js"
 );
+const { applyRefundToEmployeePayable } = await import("./lib/legacyPayableRefundFixture.js");
 const { createTipDistributionBatch } = await import("../src/services/tipDistribution.service.js");
 const { classifyPayableRow } = await import("../src/services/employeePayoutReconciliation.service.js");
 const { calculateTipPlatformFeeCents } = await import("../src/config/fees.js");

@@ -34,7 +34,9 @@ export function EmployeeTipActivityDetailDialog({
   const kind = employeeTipActivityKind(row);
   const tz = resolveBusinessTimezone(timezone);
   const grossEur = (row.grossCents ?? 0) / 100;
+  // CareTip fee after its share of refunds — the same figure as employee analytics (review L5).
   const feeEur = (row.platformFeeCents ?? 0) / 100;
+  const refundedEur = ((row.refundedCents ?? 0) + (row.feeRefundedCents ?? 0)) / 100;
   const directEarningsEur = Math.max(0, row.payableCents - row.refundedCents) / 100;
   const earningsEur =
     row.routingMode === "business_distribution" ? 0 : directEarningsEur;
@@ -72,6 +74,14 @@ export function EmployeeTipActivityDetailDialog({
               {formatVenueDateTime(row.transactionCreatedAt ?? row.createdAt, tz, locale)}
             </dd>
           </div>
+          {refundedEur > 0 ? (
+            <div data-tip-activity-detail="refunded">
+              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {t("employee.tipActivity.detail.refunded")}
+              </dt>
+              <dd className="mt-0.5 tabular-nums">−{formatEur(refundedEur)}</dd>
+            </div>
+          ) : null}
           {row.platformFeeCents != null ? (
             <div>
               <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
