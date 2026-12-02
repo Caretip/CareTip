@@ -207,8 +207,6 @@ async function activateViaProductionPath(
 const BASIC_CAPS: SubscriptionCapability[] = [
   "tipManagement",
   "employeeQr",
-  "locationQr",
-  "tableQr",
   "basicAnalytics",
   "qrTemplates",
   // Pay-per-print physical QR orders are available on Basic (175e5577).
@@ -217,6 +215,9 @@ const BASIC_CAPS: SubscriptionCapability[] = [
 ];
 
 const PRO_ONLY_CAPS: SubscriptionCapability[] = [
+  // Location QR, table (area) QR and venue management moved to Pro on 2026-12-02.
+  "locationQr",
+  "tableQr",
   // The monthly included print order is Pro-only (175e5577).
   "physicalQrPrintingIncluded",
   "brandingCustomization",
@@ -482,7 +483,10 @@ async function runScenarios(): Promise<void> {
     const sEnt = await resolveSubscriptionEntitlements(starter.businessId);
     const bEnt = await resolveSubscriptionEntitlements(business.businessId);
     const ok =
-      (await hasFeature(starter.businessId, "tableQr")) &&
+      !(await hasFeature(starter.businessId, "tableQr")) &&
+      !(await hasFeature(starter.businessId, "locationQr")) &&
+      (await hasFeature(business.businessId, "tableQr")) &&
+      (await hasFeature(business.businessId, "locationQr")) &&
       (await hasFeature(starter.businessId, "employeeQr")) &&
       !(await hasFeature(starter.businessId, "brandingCustomization")) &&
       (await hasFeature(starter.businessId, "qrTemplates")) &&
@@ -502,34 +506,38 @@ async function runScenarios(): Promise<void> {
   try {
     const { businessId, userId } = await createTestBusiness("limits-starter");
     await activateViaProductionPath(businessId, "basic", { status: "active" });
-    await createLocationForBusinessUser(userId, "Primary");
-    let secondLocBlocked = false;
+    let basicLocBlocked = false;
     try {
-      await createLocationForBusinessUser(userId, "Second");
+      await createLocationForBusinessUser(userId, "Primary");
     } catch {
-      secondLocBlocked = true;
+      basicLocBlocked = true;
     }
-    const loc = await prisma.location.findFirst({ where: { businessId } });
-    if (!loc) throw new Error("location missing");
-    await createTableForBusinessUser(userId, { name: "T1", locationId: loc.id });
-    let secondTableAllowed = false;
+    // Legacy location from an earlier plan: tables are still blocked on Basic.
+    const legacy = await prisma.location.create({ data: { name: "Legacy", businessId } });
+    let basicTableBlocked = false;
     try {
-      await createTableForBusinessUser(userId, { name: "T2", locationId: loc.id });
-      secondTableAllowed = true;
+      await createTableForBusinessUser(userId, { name: "T1", locationId: legacy.id });
     } catch {
-      secondTableAllowed = false;
+      basicTableBlocked = true;
     }
+    const pro = await createTestBusiness("limits-pro");
+    await activateViaProductionPath(pro.businessId, "premium", { status: "active" });
+    const proLoc1 = await createLocationForBusinessUser(pro.userId, "Pro A");
+    await createLocationForBusinessUser(pro.userId, "Pro B");
+    await createTableForBusinessUser(pro.userId, { name: "T1", locationId: proLoc1.id });
+    await createTableForBusinessUser(pro.userId, { name: "T2", locationId: proLoc1.id });
     const limits = getPlanLimitsForTier("basic");
     const ok =
-      secondLocBlocked &&
-      secondTableAllowed &&
-      limits.maxLocations === 1 &&
-      limits.maxTables === null;
+      basicLocBlocked &&
+      basicTableBlocked &&
+      (await prisma.location.count({ where: { businessId } })) === 1 &&
+      limits.maxLocations === 0 &&
+      limits.maxTables === 0;
     record(
       "S14",
-      "Location capped at 1 on Basic; tables unlimited",
+      "Locations and tables are Pro: Basic blocked (legacy rows kept); Pro creates several",
       ok,
-      `2ndLocBlocked=${secondLocBlocked} 2ndTableAllowed=${secondTableAllowed}`,
+      `basicLocBlocked=${basicLocBlocked} basicTableBlocked=${basicTableBlocked}`,
     );
   } catch (e) {
     record("S14", "Table and Location limits are enforced per plan", false, String(e));

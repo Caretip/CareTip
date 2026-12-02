@@ -32,6 +32,8 @@ export type BusinessSidebarNavEntry =
       labelKey: string;
       href: string;
       icon: CareIconName;
+      /** Plan capability; when missing the link renders locked and opens the upgrade dialog. */
+      featureKey?: FeatureKey;
     }
   | {
       type: "action";
@@ -60,8 +62,18 @@ export const businessDashboardNavItems: readonly BusinessDashboardNavItem[] = [
     href: "/dashboard/qr-studio",
     icon: "tableQr",
   },
-  { labelKey: "dashboardNav.business.locations", href: "/dashboard/locations", icon: "locations" },
-  { labelKey: "dashboardNav.business.customers", href: "/dashboard/customers", icon: "inbox" },
+  {
+    labelKey: "dashboardNav.business.locations",
+    href: "/dashboard/locations",
+    icon: "locations",
+    featureKey: "locationQr",
+  },
+  {
+    labelKey: "dashboardNav.business.customers",
+    href: "/dashboard/customers",
+    icon: "inbox",
+    featureKey: "customerFeedback",
+  },
   { labelKey: "dashboardNav.business.stripe", href: "/dashboard/stripe", icon: "earnings" },
   { labelKey: "dashboardNav.business.billing", href: "/dashboard/billing", icon: "billing" },
   { labelKey: "dashboardNav.business.settings", href: "/dashboard/settings", icon: "settings" },
@@ -77,8 +89,16 @@ export const QR_STUDIO_DEFAULT_HREF = `${QR_STUDIO_BASE}/business` as const;
 export const qrStudioSubNavItems = [
   { labelKey: "business.qrStudio.nav.business", href: `${QR_STUDIO_BASE}/business` },
   { labelKey: "business.qrStudio.nav.employees", href: `${QR_STUDIO_BASE}/employees` },
-  { labelKey: "business.qrStudio.nav.tables", href: `${QR_STUDIO_BASE}/tables` },
-  { labelKey: "business.qrStudio.nav.locations", href: `${QR_STUDIO_BASE}/locations` },
+  {
+    labelKey: "business.qrStudio.nav.tables",
+    href: `${QR_STUDIO_BASE}/tables`,
+    featureKey: "tableQr" as FeatureKey,
+  },
+  {
+    labelKey: "business.qrStudio.nav.locations",
+    href: `${QR_STUDIO_BASE}/locations`,
+    featureKey: "locationQr" as FeatureKey,
+  },
   { labelKey: "business.qrStudio.nav.print", href: `${QR_STUDIO_BASE}/print`, dividerBefore: true },
   { labelKey: "business.qrStudio.nav.orders", href: `${QR_STUDIO_BASE}/orders` },
 ] as const;
@@ -180,6 +200,7 @@ export const businessSidebarNavEntries: readonly BusinessSidebarNavEntry[] = [
     labelKey: "dashboardNav.business.locations",
     href: "/dashboard/locations",
     icon: "locations",
+    featureKey: "locationQr",
   },
   {
     type: "link",
@@ -187,6 +208,7 @@ export const businessSidebarNavEntries: readonly BusinessSidebarNavEntry[] = [
     labelKey: "dashboardNav.business.customers",
     href: CUSTOMERS_BASE,
     icon: "inbox",
+    featureKey: "customerFeedback",
   },
   {
     type: "group",

@@ -139,6 +139,7 @@ function staticArchitecture() {
   }
 }
 
+/** Pro fixture: locations (and their review links) are a Pro feature since 2026-12-02. */
 async function createTestBusiness(): Promise<{ businessId: string; userId: string }> {
   const tag = `rev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const passwordHash = await bcrypt.hash("TestPass1!", 10);
@@ -152,10 +153,10 @@ async function createTestBusiness(): Promise<{ businessId: string; userId: strin
         create: {
           name: `${tag} venue`,
           slug: `${tag}-venue`,
-          subscriptionTier: BusinessSubscriptionTier.basic,
+          subscriptionTier: BusinessSubscriptionTier.premium,
           subscription: {
             create: buildNestedSubscriptionCreateData({
-              subscriptionTier: BusinessSubscriptionTier.basic,
+              subscriptionTier: BusinessSubscriptionTier.premium,
               source: "email_signup",
             }),
           },

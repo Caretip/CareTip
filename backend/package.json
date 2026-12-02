@@ -307,6 +307,9 @@
     "test:origin-protection": "tsx scripts/origin-protection-runtime.ts",
     "test:legacy-host-monitor": "tsx scripts/legacy-host-monitor-runtime.ts",
     "test:employee-self-service-entitlements": "tsx scripts/employee-self-service-entitlements-runtime.ts",
+    "test:venue-qr-pro-entitlements": "tsx scripts/venue-qr-pro-entitlements-runtime.ts",
+    "test:physical-qr-checkout-entitlement": "tsx scripts/physical-qr-checkout-entitlement-runtime.ts",
+    "test:employee-active-limit": "tsx scripts/employee-active-limit-runtime.ts",
     "test:login-lockout-device": "tsx scripts/login-lockout-device-runtime.ts",
     "test:valkey-stall": "tsx scripts/valkey-stall-runtime.ts connect && tsx scripts/valkey-stall-runtime.ts command",
     "test:ddos-resilience": "tsx scripts/lib/runWithIsolatedPostgres.ts scripts/ddos-resilience-runtime.ts",

@@ -24,6 +24,7 @@ import { prisma } from "../../prisma.js";
 import { retrievePaymentIntentAuthoritative } from "../stripe.service.js";
 import { writeAuditLog } from "../audit.service.js";
 import { PhysicalQrFulfillmentError } from "./physicalQrFulfillment.service.js";
+import { findPhysicalQrOrderPlanDenial } from "./qrContext.service.js";
 
 export const HOLD_RELEASE_REASON_MIN = 10;
 export const HOLD_RELEASE_REASON_MAX = 1000;
@@ -102,6 +103,17 @@ export async function releasePhysicalQrOrderHold(input: {
   const blocking = open.filter((d) => !answered.has(d.kind));
   if (blocking.length) {
     fail("OPEN_PAYMENT_DISCREPANCY", `Resolve the open payment findings first: ${[...new Set(blocking.map((d) => d.kind))].join(", ")}.`);
+  }
+
+  // Location / table (area) QR products are Pro: never release them for a business that is not
+  // entitled now (e.g. an order paid through a session opened before the plan change).
+  const contexts = await prisma.physicalQrOrderItem.findMany({ where: { orderId: order.id }, select: { qrContextType: true } });
+  const planDenial = await findPhysicalQrOrderPlanDenial(order.businessId, [
+    order.qrContextType,
+    ...contexts.map((c) => c.qrContextType),
+  ]);
+  if (planDenial) {
+    fail(planDenial.code, `${planDenial.message} The business is not entitled to this order's ${planDenial.capability} products.`, 403);
   }
 
   // Re-verify the payment with Stripe (outside the transaction: never hold a row lock across HTTP).

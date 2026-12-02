@@ -13,7 +13,7 @@ import * as employeeActivationService from "../src/services/employeeActivation.s
 import * as authService from "../src/services/auth.service.js";
 import { provisionInternalBasicSubscription } from "../src/services/subscription.service.js";
 import { isEntitlementDeniedError } from "../src/lib/subscription/entitlementHttpError.js";
-import { PLAN_LIMIT_EXCEEDED_CODE } from "../src/config/subscriptionCapabilities.js";
+import { PLAN_CAPABILITY_REQUIRED_CODE } from "../src/services/subscriptionEntitlement.service.js";
 import { requestPasswordReset } from "../src/services/passwordReset.service.js";
 import { userMayAuthenticate } from "../src/services/accountAccess.service.js";
 import { assertEmployeeEligibleForTipPayment, TipPaymentEligibilityError } from "../src/services/tipPaymentEligibility.service.js";
@@ -31,8 +31,9 @@ function fail(id: string, detail: string) {
   console.log(`FAIL: ${id} — ${detail}`);
 }
 
-function quotaDenied(err: unknown): boolean {
-  return isEntitlementDeniedError(err) && err.payload.code === PLAN_LIMIT_EXCEEDED_CODE;
+/** Basic: venue management is Pro (2026-12-02), so every create is a capability denial, never a write. */
+function capabilityDenied(err: unknown): boolean {
+  return isEntitlementDeniedError(err) && err.payload.code === PLAN_CAPABILITY_REQUIRED_CODE;
 }
 
 async function makeManager(suffix: string, tier: "basic" | "premium") {
@@ -100,93 +101,82 @@ async function cleanup() {
 
 async function testQuota() {
   const basic = await makeManager("basic", "basic");
-  const loc1 = await locationsService.createLocationForBusinessUser(basic.id, `R loc1 ${tag}`);
   let seqLocDenied = false;
   try {
-    await locationsService.createLocationForBusinessUser(basic.id, `R loc2 ${tag}`);
+    await locationsService.createLocationForBusinessUser(basic.id, `R loc1 ${tag}`);
   } catch (e) {
-    seqLocDenied = quotaDenied(e);
+    seqLocDenied = capabilityDenied(e);
   }
   const locCountAfterSeq = await prisma.location.count({ where: { businessId: basic.business!.id } });
-  if (seqLocDenied && locCountAfterSeq === 1) {
-    pass("A-basic-location-sequential", "Second location rejected; count=1");
+  if (seqLocDenied && locCountAfterSeq === 0) {
+    pass("A-basic-location-sequential", "Basic location create -> PLAN_CAPABILITY_REQUIRED; count=0");
   } else {
     fail("A-basic-location-sequential", `denied=${seqLocDenied} count=${locCountAfterSeq}`);
   }
 
-  await prisma.location.deleteMany({ where: { businessId: basic.business!.id } });
   const pair = await Promise.allSettled([
     locationsService.createLocationForBusinessUser(basic.id, `R race L1 ${tag}`),
     locationsService.createLocationForBusinessUser(basic.id, `R race L2 ${tag}`),
   ]);
-  const locOk = pair.filter((p) => p.status === "fulfilled").length;
-  const locFail = pair.filter((p) => p.status === "rejected");
+  const pairDenied = pair.every((p) => p.status === "rejected" && capabilityDenied(p.reason));
   const locCount = await prisma.location.count({ where: { businessId: basic.business!.id } });
-  const loserQuota = locFail.some((p) => p.status === "rejected" && quotaDenied(p.reason));
-  if (locOk === 1 && locCount === 1 && loserQuota) {
-    pass("B-basic-location-concurrent", `successes=1 count=1 loser PLAN_LIMIT_EXCEEDED`);
+  if (pairDenied && locCount === 0) {
+    pass("B-basic-location-concurrent", "2 concurrent creates -> both PLAN_CAPABILITY_REQUIRED; count=0");
   } else {
-    fail("B-basic-location-concurrent", `ok=${locOk} count=${locCount} loserQuota=${loserQuota} ${JSON.stringify(pair.map((p) => p.status))}`);
+    fail("B-basic-location-concurrent", `allDenied=${pairDenied} count=${locCount} ${JSON.stringify(pair.map((p) => p.status))}`);
   }
 
-  await prisma.location.deleteMany({ where: { businessId: basic.business!.id } });
   const stressLoc = await Promise.allSettled(
     Array.from({ length: 8 }, (_, i) =>
       locationsService.createLocationForBusinessUser(basic.id, `R stress L${i} ${tag}`),
     ),
   );
-  const stressLocOk = stressLoc.filter((p) => p.status === "fulfilled").length;
+  const stressLocDenied = stressLoc.every((p) => p.status === "rejected" && capabilityDenied(p.reason));
   const stressLocCount = await prisma.location.count({ where: { businessId: basic.business!.id } });
-  if (stressLocOk === 1 && stressLocCount === 1) {
-    pass("C-basic-location-stress", "8 concurrent creates → exactly 1 row");
+  if (stressLocDenied && stressLocCount === 0) {
+    pass("C-basic-location-stress", "8 concurrent creates -> 0 rows, all PLAN_CAPABILITY_REQUIRED");
   } else {
-    fail("C-basic-location-stress", `ok=${stressLocOk} count=${stressLocCount}`);
+    fail("C-basic-location-stress", `allDenied=${stressLocDenied} count=${stressLocCount}`);
   }
 
-  const locForTables = await prisma.location.findFirst({ where: { businessId: basic.business!.id } });
-  if (!locForTables) {
-    fail("D-basic-table-sequential", "missing location");
-    return;
-  }
-  await tablesService.createTableForBusinessUser(basic.id, { name: `R t1 ${tag}`, locationId: locForTables.id });
+  // Legacy location from an earlier plan: still no table creation on Basic.
+  const locForTables = await prisma.location.create({ data: { name: `R legacy ${tag}`, businessId: basic.business!.id } });
   let seqTableDenied = false;
   try {
-    await tablesService.createTableForBusinessUser(basic.id, { name: `R t2 ${tag}`, locationId: locForTables.id });
+    await tablesService.createTableForBusinessUser(basic.id, { name: `R t1 ${tag}`, locationId: locForTables.id });
   } catch (e) {
-    seqTableDenied = quotaDenied(e);
+    seqTableDenied = capabilityDenied(e);
   }
   const tableCountSeq = await prisma.table.count({ where: { location: { businessId: basic.business!.id } } });
-  if (!seqTableDenied && tableCountSeq === 2) {
-    pass("D-basic-table-sequential", "Basic unlimited tables: second table allowed; count=2");
+  if (seqTableDenied && tableCountSeq === 0) {
+    pass("D-basic-table-sequential", "Basic table create -> PLAN_CAPABILITY_REQUIRED; count=0");
   } else {
     fail("D-basic-table-sequential", `denied=${seqTableDenied} count=${tableCountSeq}`);
   }
 
-  await prisma.table.deleteMany({ where: { location: { businessId: basic.business!.id } } });
   const tablePair = await Promise.allSettled([
     tablesService.createTableForBusinessUser(basic.id, { name: `R race T1 ${tag}`, locationId: locForTables.id }),
     tablesService.createTableForBusinessUser(basic.id, { name: `R race T2 ${tag}`, locationId: locForTables.id }),
   ]);
-  const tOk = tablePair.filter((p) => p.status === "fulfilled").length;
+  const tDenied = tablePair.every((p) => p.status === "rejected" && capabilityDenied(p.reason));
   const tCount = await prisma.table.count({ where: { location: { businessId: basic.business!.id } } });
-  if (tOk === 2 && tCount === 2) {
-    pass("E-basic-table-concurrent", "Basic unlimited tables: concurrent creates both succeed");
+  if (tDenied && tCount === 0) {
+    pass("E-basic-table-concurrent", "2 concurrent table creates -> both denied; count=0");
   } else {
-    fail("E-basic-table-concurrent", `ok=${tOk} count=${tCount}`);
+    fail("E-basic-table-concurrent", `allDenied=${tDenied} count=${tCount}`);
   }
 
-  await prisma.table.deleteMany({ where: { location: { businessId: basic.business!.id } } });
   const stressT = await Promise.allSettled(
     Array.from({ length: 8 }, (_, i) =>
       tablesService.createTableForBusinessUser(basic.id, { name: `R stress T${i} ${tag}`, locationId: locForTables.id }),
     ),
   );
-  const stressTOk = stressT.filter((p) => p.status === "fulfilled").length;
+  const stressTDenied = stressT.every((p) => p.status === "rejected" && capabilityDenied(p.reason));
   const stressTCount = await prisma.table.count({ where: { location: { businessId: basic.business!.id } } });
-  if (stressTOk === 8 && stressTCount === 8) {
-    pass("F-basic-table-stress", "8 concurrent creates → 8 rows (unlimited tables)");
+  if (stressTDenied && stressTCount === 0) {
+    pass("F-basic-table-stress", "8 concurrent table creates -> 0 rows (tableQr is Pro)");
   } else {
-    fail("F-basic-table-stress", `ok=${stressTOk} count=${stressTCount}`);
+    fail("F-basic-table-stress", `allDenied=${stressTDenied} count=${stressTCount}`);
   }
 
   const pro = await makeManager("pro", "premium");
@@ -209,8 +199,8 @@ async function testQuota() {
     fail("H-pro-tables", "no pro location");
   }
 
-  const a = await makeManager("isoA", "basic");
-  const b = await makeManager("isoB", "basic");
+  const a = await makeManager("isoA", "premium");
+  const b = await makeManager("isoB", "premium");
   const iso = await Promise.allSettled([
     locationsService.createLocationForBusinessUser(a.id, `R iso A1 ${tag}`),
     locationsService.createLocationForBusinessUser(a.id, `R iso A2 ${tag}`),
@@ -229,15 +219,15 @@ async function testQuota() {
       cross = false;
     }
   }
-  if (aCount === 1 && bCount === 1 && !cross) {
-    pass("I-tenant-isolation", `A=${aCount} B=${bCount} concurrent pair; cross-tenant table denied; settled=${iso.map((s) => s.status).join(",")}`);
+  if (aCount === 2 && bCount === 2 && !cross) {
+    pass("I-tenant-isolation", `A=${aCount} B=${bCount} concurrent creates stay per-tenant; cross-tenant table denied; settled=${iso.map((s) => s.status).join(",")}`);
   } else {
     fail("I-tenant-isolation", `A=${aCount} B=${bCount} cross=${cross}`);
   }
 
-  pass("J-retry-behavior", "No SERIALIZABLE retry loop; advisory xact lock serializes check+insert (no duplicate under B/C/E/F)");
+  pass("J-retry-behavior", "No SERIALIZABLE retry loop; Basic capability denial happens before any write (B/C/E/F); advisory lock kept for finite quotas");
 
-  const rec = await makeManager("recreate", "basic");
+  const rec = await makeManager("recreate", "premium");
   const firstLoc = await locationsService.createLocationForBusinessUser(rec.id, `R rec loc ${tag}`);
   await locationsService.deleteLocationForBusinessUser(rec.id, firstLoc.id);
   const secondLoc = await locationsService.createLocationForBusinessUser(rec.id, `R rec loc2 ${tag}`);
@@ -247,7 +237,7 @@ async function testQuota() {
   await tablesService.createTableForBusinessUser(rec.id, { name: `R rec t2 ${tag}`, locationId: secondLoc.id });
   const recTableCount = await prisma.table.count({ where: { location: { businessId: rec.business!.id } } });
   if (recLocCount === 1 && recTableCount === 1) {
-    pass("K-delete-recreate", "Basic can recreate location/table after delete; counts=1");
+    pass("K-delete-recreate", "Pro can recreate location/table after delete; counts=1");
   } else {
     fail("K-delete-recreate", `locs=${recLocCount} tables=${recTableCount}`);
   }

@@ -52,7 +52,9 @@ import { formatEur } from "../../lib/formatEur";
 import { downloadPlainEmployeeQr, downloadPlainEmployeeQrLegacy } from "../../lib/plainQr";
 import { useSubscriptionEntitlements } from "../../hooks/useSubscriptionEntitlements";
 import { TeamGrowthUpgradeNotice } from "../../components/subscription/TeamGrowthUpgradeNotice";
-import { isApiSubscriptionRequiredError } from "../../lib/apiError";
+import { isApiRequestError, isApiSubscriptionRequiredError, PLAN_LIMIT_EXCEEDED_CODE } from "../../lib/apiError";
+import { computeStaffSlotUsage, resolveMaxActiveEmployees } from "../../lib/staffQuotaUi";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { StaffRosterTableSkeleton, InlineSpinner } from "../../components/dashboard/DashboardSectionLoading";
 import { useBusinessPageBoot } from "../../lib/useBusinessPageBoot";
 import { EmployeeProfilePhoto } from "../../components/ui/profile-avatar";
@@ -60,6 +62,7 @@ import { StaffPayoutConnectBadge } from "../../components/business/staff/StaffPa
 import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { canUseProductionQr } from "../../lib/businessVerificationCapabilities";
 import { logClientError } from "../../lib/clientLog";
+import { LockedFeatureCard } from "../../components/subscription/LockedFeatureCard";
 import {
   getPageSessionCache,
   setPageSessionCache,
@@ -248,10 +251,37 @@ function staffRosterNoteKey(emp: StaffRow): StaffRosterNoteKey | null {
   return null;
 }
 
-function rosterNoteClassName(noteKey: StaffRosterNoteKey | null): string {
-  if (!noteKey) return "";
-  if (noteKey === "deactivated") return "text-xs font-medium text-muted-foreground mt-0.5";
-  return "text-xs font-medium text-amber-700 dark:text-amber-500 mt-0.5";
+type StaffMemberStatus = "joined" | "pending" | "suspended";
+
+/** Joined = switched on and fully set up; Pending = switched on, invite not completed; Suspended = switched off. */
+function staffMemberStatus(emp: StaffRow): StaffMemberStatus {
+  if (!emp.isActive) return "suspended";
+  return emp.activationStatus === "active" ? "joined" : "pending";
+}
+
+/** Seal outline (24-unit grid), the shape social networks use for "verified". */
+const STAFF_SEAL_PATH =
+  "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z";
+
+/**
+ * Tiny status mark next to the name, like a verified tick: solid brand seal + check (joined),
+ * outlined seal + clock (pending), dashed seal + pause (suspended). Shape, fill and glyph differ, so
+ * the state never relies on colour alone; the label (and pending reason) is the tooltip and the
+ * accessible name.
+ */
+function StaffStatusMark({ status, detail, t }: { status: StaffMemberStatus; detail: string | null; t: (k: string, o?: Record<string, unknown>) => string }) {
+  const label = t(`business.staffPage.memberStatus.${status}`);
+  const name = detail ? `${label}: ${detail}` : label;
+  return (
+    <span className={cn("team-member-mark", `team-member-mark--${status}`)} role="img" aria-label={name} title={name}>
+      <svg viewBox="0 0 24 24" aria-hidden focusable="false">
+        <path className="team-member-mark__seal" d={STAFF_SEAL_PATH} />
+        {status === "joined" ? <path className="team-member-mark__glyph" d="m8.5 12 2.5 2.5 4.5-5" /> : null}
+        {status === "pending" ? <path className="team-member-mark__glyph" d="M12 8.25V12l2.5 1.75" /> : null}
+        {status === "suspended" ? <path className="team-member-mark__glyph" d="M10 9.25v5.5M14 9.25v5.5" /> : null}
+      </svg>
+    </span>
+  );
 }
 
 function rosterNoteText(noteKey: StaffRosterNoteKey | null, t: (k: string) => string): string | null {
@@ -345,11 +375,15 @@ export function StaffManagementPage() {
   const { user, isBusiness, authHydrated, sessionValidated } = useRequireAuth();
   const { copy: copyToClipboard, isCopied } = useCopyFeedback();
   const isLargeScreen = useMinWidthMedia(1024);
-  const { hasFeature, advancedAnalyticsEnabled } = useSubscriptionEntitlements({
+  const { hasFeature, advancedAnalyticsEnabled, ready: entitlementsReady, tier, limits } = useSubscriptionEntitlements({
     enabled: isBusiness,
     role: "business",
   });
   const canGrowTeam = hasFeature("teamManagement");
+  // Employee-to-location/table assignment is Pro. Basic keeps legacy assignments (the edit
+  // save only sends them when changed) but cannot change them; the API enforces the same.
+  const canAssignVenues = hasFeature("locationQr") && hasFeature("tableQr");
+  const venueAssignmentLocked = entitlementsReady && !canAssignVenues;
   const canCreateCustomJobTitles = hasFeature("customJobTitles");
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -367,6 +401,13 @@ export function StaffManagementPage() {
   const [inviteExpiresAt, setInviteExpiresAt] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [employees, setEmployees] = useState<StaffRow[]>([]);
+  // Basic team limit: occupied slots = roster rows switched on (removed staff are not in the roster),
+  // pending invitations included. The server enforces the same rule; this drives the UI only.
+  const teamLimit = entitlementsReady ? resolveMaxActiveEmployees(limits, tier) : null;
+  const slotUsage = computeStaffSlotUsage(employees, teamLimit);
+  const teamAtLimit = slotUsage.limit !== null && slotUsage.atLimit;
+  const [showTeamLimitDialog, setShowTeamLimitDialog] = useState(false);
+  const isTeamLimitError = (err: unknown) => isApiRequestError(err) && err.code === PLAN_LIMIT_EXCEEDED_CODE;
   const teamCustomRoles = useMemo(
     () => collectCustomStaffRoles(employees.map((e) => e.role)),
     [employees],
@@ -572,6 +613,10 @@ export function StaffManagementPage() {
       toastOk(t("business.staffPage.toastInviteGenerated"));
     } catch (err) {
       logClientError("StaffManagementPage", err);
+      if (isTeamLimitError(err)) {
+        setShowTeamLimitDialog(true);
+        return;
+      }
       toastErr(toUserFriendlyMessage(err));
     } finally {
       setIsGenerating(false);
@@ -664,6 +709,12 @@ export function StaffManagementPage() {
       toastOk(t("business.staffPage.toastInviteSent", { name: created.name }));
     } catch (err) {
       logClientError("StaffManagementPage", err);
+      if (isTeamLimitError(err)) {
+        setShowAddModal(false);
+        setShowTeamLimitDialog(true);
+        void fetchEmployees({ quiet: true, revalidate: true });
+        return;
+      }
       toastErr(toUserFriendlyMessage(err));
     } finally {
       setIsSubmitting(false);
@@ -819,6 +870,10 @@ export function StaffManagementPage() {
 
   const applyEmployeeActiveState = async (employee: StaffRow, next: boolean) => {
     if (togglingEmployeeIdsRef.current.has(employee.id)) return;
+    if (next && !employee.isActive && teamAtLimit) {
+      setShowTeamLimitDialog(true);
+      return false;
+    }
     togglingEmployeeIdsRef.current.add(employee.id);
     const previousActive = employee.isActive;
     try {
@@ -846,6 +901,11 @@ export function StaffManagementPage() {
       setEmployees((prev) =>
         prev.map((e) => (e.id === employee.id ? { ...e, isActive: previousActive } : e)),
       );
+      if (isTeamLimitError(err)) {
+        setShowTeamLimitDialog(true);
+        void fetchEmployees({ quiet: true, revalidate: true });
+        return false;
+      }
       toastErr(toUserFriendlyMessage(err));
       return false;
     } finally {
@@ -940,7 +1000,7 @@ export function StaffManagementPage() {
               contentSized
               className={cn(businessUi.btnSecondary, "sm:w-auto")}
               onClick={handleRegenerate}
-              disabled={isGenerating}
+              disabled={isGenerating || teamAtLimit}
             >
               <HeroPanelButtonIcon>
                 <RefreshCw className={cn(isGenerating && "animate-spin")} aria-hidden />
@@ -955,7 +1015,7 @@ export function StaffManagementPage() {
             contentSized
             className={cn(businessUi.btnSecondary, "sm:w-auto")}
             onClick={handleGenerateInvite}
-            disabled={!isBusiness || isGenerating}
+            disabled={!isBusiness || isGenerating || teamAtLimit}
           >
             {isGenerating ? (
               <>
@@ -978,8 +1038,8 @@ export function StaffManagementPage() {
           type="button"
           contentSized
           className={cn(businessUi.btnPrimary, "sm:w-auto")}
-          onClick={() => isBusiness && setShowAddModal(true)}
-          disabled={!isBusiness}
+          onClick={() => isBusiness && !teamAtLimit && setShowAddModal(true)}
+          disabled={!isBusiness || teamAtLimit}
         >
           <HeroPanelButtonIcon>
             <Plus aria-hidden />
@@ -997,6 +1057,7 @@ export function StaffManagementPage() {
       handleCopyCode,
       handleRegenerate,
       handleGenerateInvite,
+      teamAtLimit,
     ],
   );
 
@@ -1018,10 +1079,21 @@ export function StaffManagementPage() {
     <div className="team-employees-workspace pt-2 sm:pt-4">
       {!canGrowTeam ? (
         <TeamGrowthUpgradeNotice />
+      ) : teamAtLimit ? (
+        <TeamGrowthUpgradeNotice variant="limit" occupied={slotUsage.occupied} limit={slotUsage.limit ?? 0} />
       ) : (
         <div className="team-employees-invite">
           <p className="team-employees-invite__title">{t("business.staffPage.inviteTeamTitle")}</p>
           <p className="team-employees-invite__desc">{t("business.staffPage.inviteTeamDesc")}</p>
+          {slotUsage.limit !== null ? (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="team-slot-counter">
+              {t("business.team.limitNotice.counter", {
+                occupied: slotUsage.occupied,
+                limit: slotUsage.limit,
+                remaining: slotUsage.remaining ?? 0,
+              })}
+            </p>
+          ) : null}
           {pendingInviteCount > 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">
               {t("business.staffPage.glancePending")}:{" "}
@@ -1185,13 +1257,14 @@ export function StaffManagementPage() {
                         className="h-10 w-10 shrink-0"
                       />
                       <div className="min-w-0">
-                        <p className="team-employees-table__name">{employee.name}</p>
-                        <p className="team-employees-table__sub">
-                          {t("business.staffPage.joinedLabel", { date: employee.joinedDate })}
+                        <p className="team-employees-table__name team-member-name-row">
+                          <span className="team-member-card__name-text">{employee.name}</span>
+                          <StaffStatusMark
+                            status={staffMemberStatus(employee)}
+                            detail={rosterKey && rosterKey !== "deactivated" ? rosterNote : null}
+                            t={t}
+                          />
                         </p>
-                        {rosterNote ? (
-                          <p className={rosterNoteClassName(rosterKey)}>{rosterNote}</p>
-                        ) : null}
                         <div className="mt-1">
                           <StaffPayoutConnectBadge state={employee.payoutConnectState} />
                         </div>
@@ -1276,7 +1349,7 @@ export function StaffManagementPage() {
           </table>
         </div>
         ) : (
-        <div className="space-y-3">
+        <div className="team-member-card-list space-y-3">
           {filteredEmployees.length === 0 ? (
             <div className={cn(DASH_EMPTY_STATE, "py-12")}>
               <Users className={DASH_EMPTY_ICON} />
@@ -1295,31 +1368,38 @@ export function StaffManagementPage() {
             <article
               key={employee.id}
               className={cn(
-                "team-employees-mobile-card",
+                "team-employees-mobile-card team-member-card",
                 !employee.isActive && "team-employees-mobile-card--inactive",
               )}
+              aria-label={employee.name}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-start gap-3">
-                  <EmployeeProfilePhoto
-                    src={employee.avatar}
-                    displayName={employee.name}
-                    className="h-11 w-11 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <h3 className="team-employees-table__name truncate">{employee.name}</h3>
-                    <p className="text-sm text-muted-foreground">
-                      {formatStaffRoleLabel(employee.role, t)}
-                    </p>
-                    {rosterNote ? (
-                      <p className={rosterNoteClassName(rosterKey)}>{rosterNote}</p>
+              {/* Identity: photo, name, role · joined, actions */}
+              <header className="team-member-card__header">
+                <EmployeeProfilePhoto
+                  src={employee.avatar}
+                  displayName={employee.name}
+                  className="h-11 w-11 shrink-0"
+                />
+                <div className="team-member-card__identity">
+                  <h3 className="team-member-card__name">
+                    <span className="team-member-card__name-text">{employee.name}</span>
+                    <StaffStatusMark
+                      status={staffMemberStatus(employee)}
+                      detail={rosterKey && rosterKey !== "deactivated" ? rosterNote : null}
+                      t={t}
+                    />
+                  </h3>
+                  <p className="team-member-card__meta">
+                    <span>{formatStaffRoleLabel(employee.role, t)}</span>
+                    {employee.joinedDate ? (
+                      <>
+                        <span aria-hidden className="team-member-card__dot">·</span>
+                        <span>{t("business.staffPage.joinedLabel", { date: employee.joinedDate })}</span>
+                      </>
                     ) : null}
-                    <div className="mt-1">
-                      <StaffPayoutConnectBadge state={employee.payoutConnectState} />
-                    </div>
-                  </div>
+                  </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="team-member-card__menu">
                   <StaffEmployeeActionsMenu
                     employee={employee}
                     canUseQr={canUseQr}
@@ -1329,68 +1409,78 @@ export function StaffManagementPage() {
                     t={t}
                   />
                 </div>
+              </header>
+
+              {/* Status: onboarding / deactivated note + payout connection, as chips */}
+              <div className="team-member-card__chips">
+                <div className="team-member-card__chip team-member-card__chip--plain">
+                  <StaffPayoutConnectBadge state={employee.payoutConnectState} />
+                </div>
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {t("business.staffPage.thQrAssignment")}
-                  </p>
-                  <p className="team-employees-qr-primary mt-0.5">{qrLabels.primary}</p>
-                  {qrLabels.secondary ? (
-                    <p className="team-employees-qr-secondary">{qrLabels.secondary}</p>
-                  ) : null}
+              {/* Details: one label style, one value style */}
+              <dl className="team-member-card__details">
+                <div className="team-member-card__field">
+                  <dt>{t("business.staffPage.labelTipsMonth")}</dt>
+                  <dd className="team-member-card__value--number">{formatEur(Number(employee.tips))}</dd>
                 </div>
-                <div className="text-right">
-                  <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {t("business.staffPage.thActive")}
-                  </p>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={employee.isActive}
-                    aria-label={t("business.staffPage.activeToggleAria", { name: employee.name })}
-                    onClick={() => handleActivationToggleRequest(employee)}
-                    className={cn(
-                      "relative mt-1 inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-all hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                      employee.isActive ? "bg-primary" : "bg-muted",
+                <div className="team-member-card__field">
+                  <dt>{t("business.staffPage.thRating")}</dt>
+                  <dd>
+                    {employee.rating != null ? (
+                      <span className="team-member-card__rating">
+                        <Star className="h-3.5 w-3.5 text-accent fill-accent" aria-hidden />
+                        {employee.rating}
+                      </span>
+                    ) : (
+                      <span className="team-member-card__muted">{t("business.staffPage.newMember")}</span>
                     )}
-                  >
-                    <span
-                      className="pointer-events-none inline-block h-6 w-6 translate-x-0.5 rounded-full bg-white shadow transition-transform"
-                      style={{
-                        transform: employee.isActive ? "translateX(1.25rem)" : "translateX(0.125rem)",
-                      }}
-                    />
-                  </button>
+                  </dd>
                 </div>
-              </div>
-
-              <div className="mt-3 flex items-end justify-between gap-3 border-t border-border/60 pt-3">
-                <div>
-                  <p className="text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {t("business.staffPage.labelTipsMonth")}
-                  </p>
-                  <p className="team-employees-tips mt-0.5 text-left">{formatEur(Number(employee.tips))}</p>
+                <div className="team-member-card__field team-member-card__field--wide">
+                  <dt>{t("business.staffPage.thQrAssignment")}</dt>
+                  <dd>
+                    {qrLabels.primary}
+                    {qrLabels.secondary ? (
+                      <span className="team-member-card__muted team-member-card__sub">{qrLabels.secondary}</span>
+                    ) : null}
+                  </dd>
                 </div>
-                <div className="team-employees-rating">
-                  {employee.rating != null ? (
-                    <>
-                      <Star className="h-3.5 w-3.5 text-accent fill-accent" aria-hidden />
-                      <span>{employee.rating}</span>
-                    </>
-                  ) : (
-                    <span className="text-sm font-normal text-muted-foreground">
-                      {t("business.staffPage.newMember")}
+                <div className="team-member-card__field team-member-card__field--wide">
+                  <dt>{t("business.staffPage.thContact")}</dt>
+                  <dd>
+                    <span className="team-member-card__contact">{employee.email}</span>
+                    <span className="team-member-card__muted team-member-card__sub">
+                      {employee.phone || t("business.staffPage.noPhone")}
                     </span>
-                  )}
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
-              <div className="team-employees-mobile-card__contact">
-                <span>{employee.email}</span>
-                <span className="mt-0.5 block">{employee.phone || t("business.staffPage.noPhone")}</span>
-              </div>
+              {/* Active switch, on its own row */}
+              <footer className="team-member-card__footer">
+                <span className="team-member-card__footer-label">
+                  {t("business.staffPage.activeProfileLabel")}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={employee.isActive}
+                  aria-label={t("business.staffPage.activeToggleAria", { name: employee.name })}
+                  onClick={() => handleActivationToggleRequest(employee)}
+                  className={cn(
+                    "relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-all hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                    employee.isActive ? "bg-primary" : "bg-muted",
+                  )}
+                >
+                  <span
+                    className="pointer-events-none inline-block h-6 w-6 translate-x-0.5 rounded-full bg-white shadow transition-transform"
+                    style={{
+                      transform: employee.isActive ? "translateX(1.25rem)" : "translateX(0.125rem)",
+                    }}
+                  />
+                </button>
+              </footer>
             </article>
               );
             })
@@ -1409,6 +1499,8 @@ export function StaffManagementPage() {
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             className="flex h-[min(90vh,44rem)] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_10px_30px_rgba(0,0,0,0.06)]"
+            role="dialog"
+            aria-modal="true"
           >
             <div className="shrink-0 border-b border-border px-5 pt-5 pb-3">
               <h2 className="text-xl font-bold text-foreground">{t("business.staffPage.addEmployeeTitle")}</h2>
@@ -1482,6 +1574,11 @@ export function StaffManagementPage() {
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground">{t("business.staffPage.emailHint")}</p>
+                  {venueAssignmentLocked ? (
+                    <LockedFeatureCard featureKey="tableQr" tier={tier} compact />
+                  ) : null}
+                  {canAssignVenues ? (
+                  <>
                   <div>
                     <label className="mb-1 block text-sm text-muted-foreground">{t("business.staffPage.labelAssignedLocation")}</label>
                     <select
@@ -1543,6 +1640,8 @@ export function StaffManagementPage() {
                       )}
                     </div>
                   </div>
+                  </>
+                  ) : null}
                 </div>
               </div>
               <div className="shrink-0 border-t border-border bg-card px-5 py-4">
@@ -1572,6 +1671,8 @@ export function StaffManagementPage() {
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             className="flex h-[min(90vh,44rem)] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_10px_30px_rgba(0,0,0,0.06)]"
+            role="dialog"
+            aria-modal="true"
           >
             <div className="shrink-0 border-b border-border px-5 pt-5 pb-3">
               <h2 className="text-xl font-bold text-foreground">{t("business.staffPage.editEmployeeTitle")}</h2>
@@ -1630,6 +1731,11 @@ export function StaffManagementPage() {
                     />
                   </div>
                 </div>
+                {venueAssignmentLocked ? (
+                  <LockedFeatureCard featureKey="tableQr" tier={tier} compact />
+                ) : null}
+                {canAssignVenues ? (
+                <>
                 <div>
                   <label className="mb-1 block text-sm text-muted-foreground">{t("business.staffPage.labelAssignedLocation")}</label>
                   <select
@@ -1688,6 +1794,8 @@ export function StaffManagementPage() {
                     )}
                   </div>
                 </div>
+                </>
+                ) : null}
                 <label className="flex cursor-pointer items-center gap-3 pt-1">
                   <input
                     type="checkbox"
@@ -1811,6 +1919,21 @@ export function StaffManagementPage() {
             document.body,
           )
         : null}
+
+      <Dialog open={showTeamLimitDialog} onOpenChange={setShowTeamLimitDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("business.team.limitNotice.dialogTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("business.team.limitNotice.dialogBody", {
+                occupied: slotUsage.occupied,
+                limit: slotUsage.limit ?? 0,
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <TeamGrowthUpgradeNotice variant="limit" occupied={slotUsage.occupied} limit={slotUsage.limit ?? 0} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

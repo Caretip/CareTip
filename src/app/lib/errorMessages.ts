@@ -128,6 +128,8 @@ export function isAbortError(error: unknown): boolean {
 }
 
 const ERROR_MAP: Record<string, string> = {
+  // Invite sign-up to a team that cannot take new members (limit / entitlement); no plan details.
+  INVITE_TEAM_UNAVAILABLE: "This team can't accept new members right now. Please ask your manager.",
   // Auth
   "Email already registered":
     "We couldn't create your account with these details. If you already have a CareTip account, please sign in or use Forgot Password to recover access.",

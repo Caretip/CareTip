@@ -14,6 +14,8 @@ export function facebookOAuthCompleteErrorMessageKey(code: string | null): strin
       return "auth.oauth.facebookEmailNotVerified";
     case "account_exists":
       return "auth.oauth.facebookRedirectAccountExists";
+    case "team_unavailable":
+      return "auth.oauth.facebookTeamUnavailable";
     case "already_processed":
       return "auth.oauth.facebookRedirectAlreadyProcessed";
     case "state_invalid":

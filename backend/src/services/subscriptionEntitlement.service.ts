@@ -21,6 +21,9 @@ import {
 import { resolveSponsoredCapabilityProfile } from "../config/sponsoredAccess.config.js";
 import { findActiveSponsoredGrantForBusiness } from "./sponsoredAccess.service.js";
 import { prisma } from "../prisma.js";
+import type { Prisma } from "@prisma/client";
+import { EntitlementDeniedError } from "../lib/subscription/entitlementHttpError.js";
+import { lockPlanResourceQuota } from "../lib/planResourceQuotaLock.js";
 
 export type { SubscriptionEntitlementState, SubscriptionLifecycleStatus } from "../lib/subscription/subscriptionEntitlementTypes.js";
 export { EMPTY_SUBSCRIPTION_ENTITLEMENTS } from "../lib/subscription/subscriptionEntitlementTypes.js";
@@ -285,10 +288,89 @@ export function planLimitExceededPayload(
     limit,
     requiredTier: "premium" as const,
     message:
-      resource === "locations"
-        ? "Your plan supports one location. Upgrade to Business for multi-location support."
-        : "Your plan's table limit has been reached. Upgrade for higher limits.",
+      resource === "employees"
+        ? `Your plan allows up to ${limit ?? 0} active team members, pending invitations included. Deactivate or remove a team member to free a place, or upgrade to Pro for an unlimited team.`
+        : resource === "locations"
+          ? "Your plan's location limit has been reached. Locations and area QR codes are available on Pro."
+          : "Your plan's table limit has been reached. Upgrade for higher limits.",
   };
+}
+
+/**
+ * An occupied employee slot: not removed and switched on, whatever the activationStatus —
+ * pending invitations (`pending_activation` / `pending_verification`) hold a slot. Deactivating
+ * (isActive = false) or removing (isDeleted = true) frees it; rows are never deleted.
+ */
+export function occupiedEmployeeSlotWhere(businessId: string) {
+  return { businessId, isDeleted: false, isActive: true } as const;
+}
+
+export async function countOccupiedEmployeeSlots(
+  businessId: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<number> {
+  return db.employee.count({ where: occupiedEmployeeSlotWhere(businessId) });
+}
+
+/**
+ * Server-side `teamManagement` gate for every path that grows a team (add, invite, redeem,
+ * reactivate). No impersonation bypass: support acting as a business gets the same answer.
+ */
+export function teamGrowthDenial(state: SubscriptionEntitlementState) {
+  if (!state.hasActiveEntitlements) return subscriptionRequiredPayload("teamManagement");
+  if (!state.capabilities.includes("teamManagement")) return planCapabilityRequiredPayload("teamManagement");
+  return null;
+}
+
+export type EmployeeSlotUsage = {
+  occupied: number;
+  /** null = no plan limit (Pro / Enterprise / unlimited sponsored profile). */
+  limit: number | null;
+  /** null when unlimited; 0 when at or over the limit. */
+  remaining: number | null;
+};
+
+export async function getEmployeeSlotUsage(businessId: string): Promise<EmployeeSlotUsage> {
+  const [state, occupied] = await Promise.all([
+    resolveSubscriptionEntitlements(businessId),
+    countOccupiedEmployeeSlots(businessId),
+  ]);
+  const limit = state.hasActiveEntitlements ? state.limits.maxActiveEmployees : 0;
+  return { occupied, limit, remaining: limit === null ? null : Math.max(0, limit - occupied) };
+}
+
+/**
+ * Must run INSIDE the transaction that creates or re-activates the employee: takes the
+ * per-business `employees` advisory lock (serializes concurrent adds/redeems/reactivations),
+ * then counts occupied slots and refuses at or over the limit (403 PLAN_LIMIT_EXCEEDED with
+ * `occupied` / `limit` for the UI). Over-limit businesses (e.g. a Pro → Basic downgrade) keep
+ * everyone; they just cannot grow until they are below the limit.
+ */
+export async function assertEmployeeSlotAvailable(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  /**
+   * Resolve with resolveSubscriptionEntitlements BEFORE opening the transaction and pass it in:
+   * resolving inside would take a second pool connection while this transaction holds one and
+   * waits on the lock, which starves the pool under concurrent adds (Prisma P2024).
+   */
+  entitlements?: SubscriptionEntitlementState,
+): Promise<{ occupied: number; limit: number | null }> {
+  const state = entitlements ?? (await resolveSubscriptionEntitlements(businessId));
+  const denied = teamGrowthDenial(state);
+  if (denied) throw new EntitlementDeniedError(403, denied);
+  const limit = state.limits.maxActiveEmployees;
+  if (limit === null) return { occupied: -1, limit: null };
+  await lockPlanResourceQuota(tx, "employees", businessId);
+  const occupied = await countOccupiedEmployeeSlots(businessId, tx);
+  if (occupied >= limit) {
+    throw new EntitlementDeniedError(403, {
+      ...planLimitExceededPayload("employees", state.subscriptionTier),
+      limit,
+      occupied,
+    });
+  }
+  return { occupied, limit };
 }
 
 export async function assertPlanLimitForBusiness(

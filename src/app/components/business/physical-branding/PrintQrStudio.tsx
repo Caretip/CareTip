@@ -32,6 +32,7 @@ import { useRequireAuth } from "../../../hooks/useRequireAuth";
 import { useSubscriptionEntitlements } from "../../../hooks/useSubscriptionEntitlements";
 import { useBusinessEntitlementsContext } from "../../../contexts/BusinessEntitlementsContext";
 import { UpgradeCta } from "@/app/components/subscription/UpgradeCta";
+import { LockedFeatureCard } from "@/app/components/subscription/LockedFeatureCard";
 import { PhysicalQrPreview, useSharedPhysicalQrDataUrl } from "./PhysicalQrPreview";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -903,6 +904,16 @@ export function PrintQrStudio() {
                 })()
               ),
             ))}
+            {/* Basic: location / area QR products are Pro — the API omits them, explain why. */}
+            {entitlements.ready && !entitlements.hasFeature("tableQr") ? (
+              <LockedFeatureCard
+                featureKey="tableQr"
+                tier={entitlements.tier}
+                subscriptionStatus={entitlements.status}
+                compact
+                className="mt-3"
+              />
+            ) : null}
           </section>
 
           <aside className="print-qr-studio__summary min-w-0">

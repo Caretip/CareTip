@@ -2312,19 +2312,31 @@ export async function validateInviteCode(code: string): Promise<{
   businessId?: string;
   businessSlug?: string;
   businessLocation?: string | null;
+  acceptingMembers?: boolean;
 }> {
   const sp = new URLSearchParams({ code: String(code ?? "").trim() });
-  return apiRequest<{
+  const result = await apiRequest<{
     ok: true;
     businessName?: string;
     businessId?: string;
     businessSlug?: string;
     businessLocation?: string | null;
+    acceptingMembers?: boolean;
   }>(apiPath(`/api/business/invite/validate?${sp.toString()}`), {
     method: "GET",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
   });
+  // Team full (or not entitled): stop before the sign-up form, with the same neutral message the
+  // server returns on a refused redemption (INVITE_TEAM_UNAVAILABLE). The server re-checks anyway.
+  if (result.acceptingMembers === false) {
+    throw new ApiRequestError(
+      "This team can't accept new members right now. Please ask your manager.",
+      409,
+      "INVITE_TEAM_UNAVAILABLE",
+    );
+  }
+  return result;
 }
 
 export async function patchMyOnboardingStatus(hasCompletedOnboarding: boolean): Promise<AuthResponse> {
@@ -5456,6 +5468,9 @@ export type PhysicalQrContextOptions = {
   employees: PhysicalQrContextOption[];
   locations: PhysicalQrContextOption[];
   tables: PhysicalQrContextOption[];
+  /** False on Basic: location / area QR products are Pro and the lists above come back empty. */
+  locationQrEnabled?: boolean;
+  tableQrEnabled?: boolean;
   primaryLocationId?: string | null;
   freeOrderAvailable?: boolean;
 };

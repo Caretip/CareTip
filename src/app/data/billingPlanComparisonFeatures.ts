@@ -2,8 +2,9 @@ import type { TFunction } from "i18next";
 import type { PricingTierKey } from "./pricingConfig";
 
 const BILLING_PLAN_FEATURE_SLOTS: Record<PricingTierKey, number> = {
-  starter: 5,
-  business: 5,
+  // Basic / Pro: 6 bullets each (incl. the team-size line: 10 on Basic, unlimited on Pro).
+  starter: 6,
+  business: 6,
   enterprise: 4,
 };
 

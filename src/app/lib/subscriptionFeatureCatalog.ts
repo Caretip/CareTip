@@ -26,7 +26,7 @@ const CATALOG: Record<FeatureKey, FeatureCatalogEntry> = {
     benefitKey: "subscription.features.locationQr.benefit",
     featureListPrefix: "subscription.features.locationQr",
     featureListCount: 3,
-    requiredTier: "basic",
+    requiredTier: "premium",
   },
   tableQr: {
     featureKey: "tableQr",
@@ -34,7 +34,7 @@ const CATALOG: Record<FeatureKey, FeatureCatalogEntry> = {
     benefitKey: "subscription.features.tableQr.benefit",
     featureListPrefix: "subscription.features.tableQr",
     featureListCount: 4,
-    requiredTier: "basic",
+    requiredTier: "premium",
   },
   teamManagement: {
     featureKey: "teamManagement",

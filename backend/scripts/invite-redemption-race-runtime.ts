@@ -49,6 +49,11 @@ async function main() {
     });
     managerUserId = manager.id;
     businessId = manager.business!.id;
+    // Team growth needs an entitled subscription (teamManagement is enforced server-side since
+    // 2026-12-02); Pro so the race below is about the invite, not the Basic team limit.
+    await prisma.subscription.create({
+      data: { businessId, planKey: "premium", status: "active", billingCycle: "monthly" },
+    });
 
     const invite = await createEmployeeInviteForManager(manager.id);
     inviteCode = invite.inviteCode;

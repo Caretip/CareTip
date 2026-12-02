@@ -21,6 +21,7 @@ import { resolveUserPreferredLocale } from "../emails/i18nEmail.js";
 import { logServerError } from "../utils/httpErrors.js";
 import { absolutizePublicMediaPath } from "../utils/publicMediaUrl.js";
 import {
+  assertEmployeeSlotAvailable,
   getSubscriptionTierForBusinessId,
   resolveSubscriptionEntitlements,
   type SubscriptionLifecycleStatus,
@@ -63,6 +64,37 @@ export async function assertJobTitleAllowedForBusiness(
   if (!entitlements.capabilities.includes("customJobTitles")) {
     throw new Error(CUSTOM_JOB_TITLE_PRO_REQUIRED);
   }
+}
+
+/**
+ * Which assignment fields a manager update would actually change. Used to gate
+ * employee-to-location/table assignment (Pro) without blocking a Basic business from
+ * editing name/role on a staff member who still carries legacy assignments.
+ * `undefined` input = field not sent (no change). Unknown employee = no change
+ * (the update itself then fails with "Employee not found").
+ */
+export async function describeStaffAssignmentChange(
+  businessId: string,
+  employeeId: string,
+  input: { locationId?: string | null; tableIds?: string[] },
+): Promise<{ locationChanged: boolean; tablesChanged: boolean }> {
+  if (input.locationId === undefined && input.tableIds === undefined) {
+    return { locationChanged: false, tablesChanged: false };
+  }
+  const emp = await prisma.employee.findFirst({
+    where: { id: employeeId, businessId, isDeleted: false },
+    select: { locationId: true, tableAssignments: { select: { tableId: true } } },
+  });
+  if (!emp) return { locationChanged: false, tablesChanged: false };
+  const locationChanged =
+    input.locationId !== undefined && (input.locationId ?? null) !== (emp.locationId ?? null);
+  let tablesChanged = false;
+  if (input.tableIds !== undefined) {
+    const next = new Set(input.tableIds.filter(Boolean));
+    const current = new Set(emp.tableAssignments.map((ta) => ta.tableId));
+    tablesChanged = next.size !== current.size || [...next].some((id) => !current.has(id));
+  }
+  return { locationChanged, tablesChanged };
 }
 
 /** Validates location/tables belong to the business; infers location from tables when unset. */
@@ -347,6 +379,13 @@ export async function updateEmployeeForBusiness(
     await assertJobTitleAllowedForBusiness(businessId, jobTitle, emp.jobTitle);
   }
 
+  // Re-activation takes a slot again. Refuse before any side effect (email change request);
+  // the authoritative check runs again under the lock inside the write transaction below.
+  const teamEntitlements = isActive === true ? await resolveSubscriptionEntitlements(businessId) : undefined;
+  if (isActive === true && !emp.isActive) {
+    await prisma.$transaction((tx) => assertEmployeeSlotAvailable(tx, businessId, teamEntitlements), { timeout: 20_000, maxWait: 10_000 });
+  }
+
   let emailChangePending = false;
   if (email !== undefined && email.trim()) {
     const trimmed = email.trim().toLowerCase();
@@ -371,6 +410,12 @@ export async function updateEmployeeForBusiness(
     name !== undefined ? name.trim() : emp.name;
 
   await prisma.$transaction(async (tx) => {
+    if (isActive === true) {
+      const current = await tx.employee.findUnique({ where: { id: employeeId }, select: { isActive: true } });
+      if (current && !current.isActive) {
+        await assertEmployeeSlotAvailable(tx, businessId, teamEntitlements);
+      }
+    }
     if (isActive !== undefined && emp.userId) {
       await tx.user.updateMany({
         where: {
@@ -404,7 +449,7 @@ export async function updateEmployeeForBusiness(
         : {}),
     },
     });
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   if (
     nameTrimmed !== undefined &&
@@ -448,13 +493,20 @@ export async function updateEmployeeActiveStatusForBusiness(
   employeeId: string,
   isActive: boolean
 ) {
+  const teamEntitlements = isActive ? await resolveSubscriptionEntitlements(businessId) : undefined;
   const { updated, linkedUserId } = await prisma.$transaction(async (tx) => {
+    // Removed employees (isDeleted) are never reachable here: switching one back on used to
+    // restore their login while they stayed removed.
     const emp = await tx.employee.findFirst({
-      where: { id: employeeId, businessId },
-      select: { id: true, userId: true },
+      where: { id: employeeId, businessId, isDeleted: false },
+      select: { id: true, userId: true, isActive: true },
     });
     if (!emp) {
       throw new Error("Employee not found");
+    }
+    // Re-activation takes a slot again (Basic limit + teamManagement); turning off is always allowed.
+    if (isActive && !emp.isActive) {
+      await assertEmployeeSlotAvailable(tx, businessId, teamEntitlements);
     }
 
     // Keep User.isActive in sync for activated employees (those with a linked user).
@@ -489,7 +541,7 @@ export async function updateEmployeeActiveStatusForBusiness(
       },
     });
     return { updated: updatedEmp, linkedUserId: emp.userId };
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   if (!isActive && linkedUserId) {
     const { terminateUserSessions } = await import("./accountAccess.service.js");
@@ -1177,7 +1229,10 @@ export async function createEmployeeWithActivation(
     ? resolveUserPreferredLocale(inviteLocaleSeed)
     : null;
 
+  const teamEntitlements = await resolveSubscriptionEntitlements(businessId);
   const employee = await prisma.$transaction(async (tx) => {
+    // teamManagement + Basic active-employee limit, under the per-business lock (pending invite = a slot).
+    await assertEmployeeSlotAvailable(tx, businessId, teamEntitlements);
     const user = await tx.user.create({
       data: {
         email: trimmedEmail,
@@ -1211,7 +1266,7 @@ export async function createEmployeeWithActivation(
       },
       include: { tableAssignments: { select: { table: { select: { id: true } } } } },
     });
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   // Generate activation token
   const activationToken = await employeeActivationService.createEmployeeActivationToken(

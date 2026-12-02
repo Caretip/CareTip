@@ -17,7 +17,7 @@ import {
 } from "../src/config/subscriptionCapabilities.js";
 import { buildNestedSubscriptionCreateData } from "../src/services/subscription.service.js";
 import {
-  PLAN_LIMIT_EXCEEDED_CODE,
+  PLAN_CAPABILITY_REQUIRED_CODE,
   getSubscriptionTierForBusinessId,
   hasFeature,
   hasFeatureForTier,
@@ -31,15 +31,16 @@ import { updateManagerBusinessProfile } from "../src/services/business.service.j
 const BASIC_CAPS: SubscriptionCapability[] = [
   "tipManagement",
   "employeeQr",
-  "locationQr",
-  "tableQr",
   "basicAnalytics",
   "qrTemplates",
   "physicalQrPrinting",
   "teamManagement",
 ];
 
+/** locationQr / tableQr moved to Pro on 2026-12-02 (venue management + area QR). */
 const PRO_ONLY_CAPS: FeatureKey[] = [
+  "locationQr",
+  "tableQr",
   "brandingCustomization",
   "advancedAnalytics",
   "csvExport",
@@ -242,33 +243,42 @@ async function testHasFeatureDbTiers(): Promise<boolean> {
   return ok;
 }
 
-async function testMultiLocationBasicCap(): Promise<boolean> {
-  const { userId } = await createTestBusiness(BusinessSubscriptionTier.basic);
-  await createLocationForBusinessUser(userId, "Primary site");
+/** Expects a Pro plan-capability denial (not subscription-required, not quota). */
+function expectPlanCapabilityDenied(err: unknown, capability: string, label: string): boolean {
+  if (!isEntitlementDeniedError(err)) {
+    const msg = err instanceof Error ? err.message : String(err);
+    fail(`${label}: expected entitlement error, got: ${msg}`);
+    return false;
+  }
+  if (err.payload.code !== PLAN_CAPABILITY_REQUIRED_CODE) {
+    fail(`${label}: expected PLAN_CAPABILITY_REQUIRED, got ${err.payload.code}`);
+    return false;
+  }
+  if ((err.payload as { capability?: string }).capability !== capability) {
+    fail(`${label}: expected capability ${capability}, got ${JSON.stringify(err.payload)}`);
+    return false;
+  }
+  if (/active subscription is required/i.test(err.payload.message)) {
+    fail(`${label}: must not use subscription-required copy`);
+    return false;
+  }
+  return true;
+}
+
+async function testBasicLocationLocked(): Promise<boolean> {
+  const { userId, businessId } = await createTestBusiness(BusinessSubscriptionTier.basic);
   try {
-    await createLocationForBusinessUser(userId, "Second site");
-    fail("basic tier should not create a second location");
+    await createLocationForBusinessUser(userId, "Primary site");
+    fail("basic tier must not create a location (locationQr is Pro)");
     return false;
   } catch (err) {
-    if (!isEntitlementDeniedError(err)) {
-      const msg = err instanceof Error ? err.message : String(err);
-      fail(`basic second location: expected quota entitlement error, got: ${msg}`);
-      return false;
-    }
-    if (err.payload.code !== PLAN_LIMIT_EXCEEDED_CODE) {
-      fail(`basic second location: expected PLAN_LIMIT_EXCEEDED, got ${err.payload.code}`);
-      return false;
-    }
-    if (!err.payload.message.includes("one location")) {
-      fail(`basic second location: unexpected message: ${err.payload.message}`);
-      return false;
-    }
-    if (/active subscription is required/i.test(err.payload.message)) {
-      fail("basic second location must not use subscription-required copy");
-      return false;
-    }
+    if (!expectPlanCapabilityDenied(err, "locationQr", "basic location create")) return false;
   }
-  pass("multi-location: basic first location allowed, second blocked as quota");
+  if ((await prisma.location.count({ where: { businessId } })) !== 0) {
+    fail("basic location create: denied request must not write a row");
+    return false;
+  }
+  pass("locations: basic create blocked with PLAN_CAPABILITY_REQUIRED (locationQr is Pro)");
   return true;
 }
 
@@ -280,13 +290,23 @@ async function testMultiLocationPremiumUnlimited(): Promise<boolean> {
   return true;
 }
 
-async function testTablesBasicUnlimited(): Promise<boolean> {
-  const { userId } = await createTestBusiness(BusinessSubscriptionTier.basic);
-  const loc = await createLocationForBusinessUser(userId, "Dining room");
-  await createTableForBusinessUser(userId, { name: "Table 1", locationId: loc.id });
-  await createTableForBusinessUser(userId, { name: "Table 2", locationId: loc.id });
-  await createTableForBusinessUser(userId, { name: "Table 3", locationId: loc.id });
-  pass("tables: basic may create multiple tables/QR codes on the single location");
+async function testTablesBasicLockedPremiumUnlimited(): Promise<boolean> {
+  // Basic business with a legacy location from an earlier plan: tables still locked.
+  const basic = await createTestBusiness(BusinessSubscriptionTier.basic);
+  const legacy = await prisma.location.create({ data: { name: "Legacy dining room", businessId: basic.businessId } });
+  try {
+    await createTableForBusinessUser(basic.userId, { name: "Table 1", locationId: legacy.id });
+    fail("basic tier must not create a table (tableQr is Pro)");
+    return false;
+  } catch (err) {
+    if (!expectPlanCapabilityDenied(err, "tableQr", "basic table create")) return false;
+  }
+  const premium = await createTestBusiness(BusinessSubscriptionTier.premium);
+  const loc = await createLocationForBusinessUser(premium.userId, "Dining room");
+  await createTableForBusinessUser(premium.userId, { name: "Table 1", locationId: loc.id });
+  await createTableForBusinessUser(premium.userId, { name: "Table 2", locationId: loc.id });
+  await createTableForBusinessUser(premium.userId, { name: "Table 3", locationId: loc.id });
+  pass("tables: basic blocked (PLAN_CAPABILITY_REQUIRED), premium may create multiple tables");
   return true;
 }
 
@@ -342,22 +362,29 @@ async function testOperationalAccessWithoutEntitlement(): Promise<boolean> {
     return false;
   }
 
-  pass("operational GET/edit/delete locations+tables do not require a subscription");
+  // Service layer only: the HTTP PATCH/DELETE routes now require locationQr (Pro); see
+  // venue-qr-pro-entitlements-runtime.ts for the route-level checks.
+  pass("service-level GET/edit/delete locations+tables need no subscription (HTTP writes gated by locationQr)");
   return true;
 }
 
-async function testBasicProfileAndLocationLifecycle(): Promise<boolean> {
-  const { userId } = await createTestBusiness(BusinessSubscriptionTier.basic);
+async function testBasicProfileAndLegacyLocations(): Promise<boolean> {
+  const { userId, businessId } = await createTestBusiness(BusinessSubscriptionTier.basic);
   await updateManagerBusinessProfile(userId, { name: "Basic profile venue" });
-  const loc = await createLocationForBusinessUser(userId, "First site");
-  const edited = await updateLocationForBusinessUser(userId, loc.id, "First site edited");
-  if (edited.name !== "First site edited") {
-    fail("basic manager must edit the existing location");
+  const legacy = await prisma.location.create({ data: { name: "Legacy site", businessId } });
+  const listed = await listLocationsForBusinessUser(userId);
+  if (!listed.some((row) => row.id === legacy.id)) {
+    fail("basic manager must still read a legacy location (data preserved)");
     return false;
   }
-  await deleteLocationForBusinessUser(userId, loc.id);
-  await createLocationForBusinessUser(userId, "Recreated site");
-  pass("basic profile edit, location edit/delete, and recreate-after-delete follow quota");
+  try {
+    await createLocationForBusinessUser(userId, "Another site");
+    fail("basic manager must not create locations");
+    return false;
+  } catch (err) {
+    if (!expectPlanCapabilityDenied(err, "locationQr", "basic second create")) return false;
+  }
+  pass("basic profile edit works; legacy location kept and readable; new locations blocked");
   return true;
 }
 
@@ -368,11 +395,11 @@ async function main() {
   ok = testMaskEmployeeGoals() && ok;
   ok = (await testMissingTierDefaultsNone()) && ok;
   ok = (await testHasFeatureDbTiers()) && ok;
-  ok = (await testMultiLocationBasicCap()) && ok;
+  ok = (await testBasicLocationLocked()) && ok;
   ok = (await testMultiLocationPremiumUnlimited()) && ok;
-  ok = (await testTablesBasicUnlimited()) && ok;
+  ok = (await testTablesBasicLockedPremiumUnlimited()) && ok;
   ok = (await testOperationalAccessWithoutEntitlement()) && ok;
-  ok = (await testBasicProfileAndLocationLifecycle()) && ok;
+  ok = (await testBasicProfileAndLegacyLocations()) && ok;
 
   if (capabilitiesForTier(BusinessSubscriptionTier.basic).length !== BASIC_CAPS.length) {
     fail("basic tier capability count mismatch");

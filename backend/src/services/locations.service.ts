@@ -2,6 +2,7 @@ import { prisma } from "../prisma.js";
 import type { Prisma } from "@prisma/client";
 import {
   EntitlementDeniedError,
+  featureAccessDeniedPayload,
   planLimitExceededPayload,
   resolveSubscriptionEntitlements,
   subscriptionRequiredPayload,
@@ -81,6 +82,10 @@ export async function createLocationForBusinessUser(
   const entitlements = await resolveSubscriptionEntitlements(business.id);
   if (!entitlements.hasActiveEntitlements) {
     throw new EntitlementDeniedError(403, subscriptionRequiredPayload("locationQr"));
+  }
+  // Same service-level guard as tables.service (route guard is requireFeature("locationQr")).
+  if (!entitlements.capabilities.includes("locationQr")) {
+    throw new EntitlementDeniedError(403, featureAccessDeniedPayload(entitlements, "locationQr"));
   }
   const desc = description?.trim();
   const loc = await prisma.$transaction(async (tx) => {

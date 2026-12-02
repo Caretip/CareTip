@@ -96,6 +96,7 @@ import {
 } from "../services/oauth/googleOAuthRedirect.service.js";
 import { OAuthTokenVerificationError, verifyGoogleIdentity } from "../services/oauth/googleVerifier.js";
 import { safeSecretEqual } from "../lib/safeCompare.js";
+import { InviteTeamUnavailableError } from "../services/employeeInvite.service.js";
 import {
   assertMfaVerifyAllowed,
   clearMfaVerifyFailures,
@@ -393,6 +394,9 @@ export async function register(req: Request, res: Response) {
   } catch (err) {
     if (err instanceof Error && err.message === AUTH_REGISTER_GENERIC_MESSAGE) {
       return respondRegisterExistingAccount(req, res);
+    }
+    if (err instanceof InviteTeamUnavailableError) {
+      return res.status(409).json({ code: err.code, message: err.message });
     }
     logServerError("auth.register", err);
     return res.status(400).json({
@@ -1446,6 +1450,9 @@ export async function oauth(req: Request, res: Response) {
         code: err.code,
         canResend: err.canResend,
       });
+    }
+    if (err instanceof InviteTeamUnavailableError) {
+      return res.status(409).json({ code: err.code, message: err.message });
     }
     if (
       err instanceof oauthAuthService.OAuthSignInFailedError ||

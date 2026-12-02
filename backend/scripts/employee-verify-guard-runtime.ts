@@ -5,6 +5,7 @@
 import "dotenv/config";
 import "../src/loadEnv.js";
 import { prisma } from "../src/prisma.js";
+import { getEmployeeSlotUsage } from "../src/services/subscriptionEntitlement.service.js";
 import * as authService from "../src/services/auth.service.js";
 import { signAuthJwt } from "../src/services/auth.service.js";
 import { EmailNotVerifiedLoginError } from "../src/utils/httpErrors.js";
@@ -39,10 +40,22 @@ async function main() {
   const pass = (msg: string) => results.push(`PASS: ${msg}`);
   const fail = (msg: string) => results.push(`FAIL: ${msg}`);
 
-  const business = await prisma.business.findFirst({
+  // Any business with an invite code that can still take a member: a team that is full or has no
+  // plan refuses invite sign-ups (Basic team limit / teamManagement, 2026-12-02).
+  const inviteCandidates = await prisma.business.findMany({
     where: { inviteCodeExpiresAt: { gt: new Date() }, inviteCode: { not: null } },
     select: { inviteCode: true, id: true },
+    orderBy: { createdAt: "desc" },
+    take: 50,
   });
+  let business: (typeof inviteCandidates)[number] | null = null;
+  for (const candidate of inviteCandidates) {
+    const usage = await getEmployeeSlotUsage(candidate.id);
+    if (usage.remaining === null || usage.remaining > 0) {
+      business = candidate;
+      break;
+    }
+  }
   if (!business?.inviteCode) {
     console.error("SKIP: No active business invite code in DB — cannot run register test.");
     process.exit(2);

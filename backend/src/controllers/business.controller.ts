@@ -16,6 +16,7 @@ import {
   getSubscriptionTierForBusinessId,
   subscriptionBypass,
   featureAccessDeniedPayloadForBusiness,
+  isEntitlementDeniedError,
 } from "../services/subscriptionEntitlement.service.js";
 import { getBusinessQrAnalytics, type QrAnalyticsTimeframe } from "../services/qr/qrAnalytics.service.js";
 import {
@@ -57,6 +58,9 @@ export async function generateInvite(req: Request, res: Response) {
     const result = await businessService.generateInviteCode(userId);
     return res.json(result);
   } catch (err) {
+    if (isEntitlementDeniedError(err)) {
+      return res.status(err.status).json(err.payload);
+    }
     logServerError("business.generateInvite", err);
     return res.status(400).json({
       message: clientSafeMessage(err, CLIENT_FALLBACK.business),
@@ -118,6 +122,7 @@ export async function validateInvite(req: Request, res: Response) {
       businessId: r.businessId,
       businessSlug: r.businessSlug,
       businessLocation: r.businessLocation ?? null,
+      acceptingMembers: r.acceptingMembers !== false,
     });
   } catch (err) {
     logServerError("business.validateInvite", err);

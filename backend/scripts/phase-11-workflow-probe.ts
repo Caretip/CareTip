@@ -49,6 +49,13 @@ async function makeManager(suffix: string, tier: "basic" | "premium" = "premium"
     },
     include: { business: true },
   });
+  // Team growth needs an entitled plan (teamManagement enforced server-side since 2026-12-02).
+  // Basic callers provision the internal Basic mirror themselves.
+  if (tier === "premium") {
+    await prisma.subscription.create({
+      data: { businessId: user.business!.id, planKey: "premium", status: "active", billingCycle: "monthly" },
+    });
+  }
   return user;
 }
 
@@ -253,10 +260,10 @@ async function probeQuotaRace() {
   const bizId = mgr.business!.id;
   await provisionInternalBasicSubscription(bizId);
 
-  const sequential1 = await locationsService.createLocationForBusinessUser(userId, `P11 loc A ${tag}`);
+  // Locations / tables are Pro since 2026-12-02: Basic gets zero, so any created row is a finding.
   let sequentialDenied = false;
   try {
-    await locationsService.createLocationForBusinessUser(userId, `P11 loc B sequential ${tag}`);
+    await locationsService.createLocationForBusinessUser(userId, `P11 loc A ${tag}`);
   } catch (e) {
     sequentialDenied = isEntitlementDeniedError(e) || (e instanceof Error && /limit|entitlement|403/i.test(e.message));
   }
@@ -264,11 +271,9 @@ async function probeQuotaRace() {
     "basic-location-sequential",
     sequentialDenied ? "PASS" : "CONFIRMED",
     sequentialDenied
-      ? "Second sequential Basic location create denied"
-      : "Second sequential Basic location create succeeded (quota not enforced)",
+      ? "Basic location create denied (locationQr is Pro)"
+      : "Basic location create succeeded (plan gate not enforced)",
   );
-
-  await prisma.location.deleteMany({ where: { businessId: bizId } });
 
   const raced = await Promise.allSettled([
     locationsService.createLocationForBusinessUser(userId, `P11 race L1 ${tag}`),
@@ -277,20 +282,12 @@ async function probeQuotaRace() {
   const locCount = await prisma.location.count({ where: { businessId: bizId } });
   rec(
     "basic-location-race",
-    locCount > 1 ? "CONFIRMED" : "PASS",
-    `Concurrent location creates: settled=${raced.map((r) => r.status).join(",")} count=${locCount} (Basic max=1)`,
+    locCount > 0 ? "CONFIRMED" : "PASS",
+    `Concurrent location creates: settled=${raced.map((r) => r.status).join(",")} count=${locCount} (Basic max=0)`,
   );
 
-  const loc =
-    locCount > 0
-      ? await prisma.location.findFirst({ where: { businessId: bizId } })
-      : sequential1;
-  if (!loc) {
-    rec("basic-table-race", "INFO", "No location to attach tables");
-    return;
-  }
-
-  await prisma.table.deleteMany({ where: { location: { businessId: bizId } } });
+  // Legacy location from an earlier plan, to probe table creation on Basic.
+  const loc = await prisma.location.create({ data: { name: `P11 legacy ${tag}`, businessId: bizId } });
   const tableRace = await Promise.allSettled([
     tablesService.createTableForBusinessUser(userId, { name: `P11 T1 ${tag}`, locationId: loc.id }),
     tablesService.createTableForBusinessUser(userId, { name: `P11 T2 ${tag}`, locationId: loc.id }),
@@ -298,16 +295,16 @@ async function probeQuotaRace() {
   const tableCount = await prisma.table.count({ where: { location: { businessId: bizId } } });
   rec(
     "basic-table-race",
-    tableCount > 1 ? "CONFIRMED" : "PASS",
-    `Concurrent table creates: settled=${tableRace.map((r) => r.status).join(",")} count=${tableCount} (Basic max=1)`,
+    tableCount > 0 ? "CONFIRMED" : "PASS",
+    `Concurrent table creates: settled=${tableRace.map((r) => r.status).join(",")} count=${tableCount} (Basic max=0, tableQr is Pro)`,
   );
 }
 
 async function probeCrossTenantAndDeletedRefs() {
   const a = await makeManager("tenA", "premium");
   const b = await makeManager("tenB", "premium");
-  await provisionInternalBasicSubscription(a.business!.id);
-  await provisionInternalBasicSubscription(b.business!.id);
+  // Both tenants are Pro (makeManager), so the cross-tenant checks below reach the ownership
+  // guard, not the plan gate (locations / tables are Pro since 2026-12-02).
   const locA = await locationsService.createLocationForBusinessUser(a.id, `P11 A loc ${tag}`);
   let tableCross = false;
   try {

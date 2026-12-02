@@ -40,18 +40,22 @@ export type EnterpriseFeatureKey =
 
 export type FeatureKey = SubscriptionCapability | EnterpriseFeatureKey;
 
-export type PlanResourceLimit = "locations" | "tables";
+export type PlanResourceLimit = "locations" | "tables" | "employees";
 
 export type PlanLimits = {
   maxLocations: number | null;
   maxTables: number | null;
+  /** Occupied team slots (not removed + switched on, pending invitations included). null = unlimited. */
+  maxActiveEmployees: number | null;
 };
 
+/** Basic team size: 10 occupied slots incl. pending invites (mirrors backend). */
+export const BASIC_MAX_ACTIVE_EMPLOYEES = 10;
+
+/** Basic: main business QR + employee QR. Location / area (table) QR and venue management are Pro. */
 const BASIC_CAPABILITIES: SubscriptionCapability[] = [
   "tipManagement",
   "employeeQr",
-  "locationQr",
-  "tableQr",
   "basicAnalytics",
   "qrTemplates",
   "physicalQrPrinting",
@@ -60,6 +64,8 @@ const BASIC_CAPABILITIES: SubscriptionCapability[] = [
 
 const PRO_CAPABILITIES: SubscriptionCapability[] = [
   ...BASIC_CAPABILITIES,
+  "locationQr",
+  "tableQr",
   "physicalQrPrintingIncluded",
   "brandingCustomization",
   "advancedAnalytics",
@@ -85,11 +91,13 @@ const TIER_CAPABILITIES: Record<BusinessSubscriptionTier, ReadonlySet<Subscripti
 };
 
 const PLAN_LIMITS: Record<BusinessSubscriptionTier, PlanLimits> = {
-  /** Basic: single location; unlimited tables/QR codes (null = unlimited). */
-  basic: { maxLocations: 1, maxTables: null },
-  premium: { maxLocations: null, maxTables: null },
-  enterprise: { maxLocations: null, maxTables: null },
+  /** Basic: no locations or tables (locationQr / tableQr are Pro). null = unlimited. */
+  basic: { maxLocations: 0, maxTables: 0, maxActiveEmployees: BASIC_MAX_ACTIVE_EMPLOYEES },
+  premium: { maxLocations: null, maxTables: null, maxActiveEmployees: null },
+  enterprise: { maxLocations: null, maxTables: null, maxActiveEmployees: null },
 };
+
+const NO_PLAN_LIMITS: PlanLimits = { maxLocations: 0, maxTables: 0, maxActiveEmployees: 0 };
 
 /** Returns null when the business has no entitled subscription — never infer Starter. */
 export function resolveSubscriptionTier(
@@ -105,8 +113,8 @@ export function isEnterpriseFeatureKey(key: FeatureKey): key is EnterpriseFeatur
 
 export function getPlanLimitsForTier(tier: BusinessSubscriptionTier | undefined | null): PlanLimits {
   const resolved = resolveSubscriptionTier(tier);
-  if (!resolved) return { maxLocations: 0, maxTables: 0 };
-  return PLAN_LIMITS[resolved] ?? { maxLocations: 0, maxTables: 0 };
+  if (!resolved) return { ...NO_PLAN_LIMITS };
+  return PLAN_LIMITS[resolved] ?? { ...NO_PLAN_LIMITS };
 }
 
 export function isWithinPlanLimit(
@@ -115,7 +123,12 @@ export function isWithinPlanLimit(
   currentCount: number,
 ): boolean {
   const limits = getPlanLimitsForTier(tier);
-  const limit = resource === "locations" ? limits.maxLocations : limits.maxTables;
+  const limit =
+    resource === "employees"
+      ? limits.maxActiveEmployees
+      : resource === "locations"
+        ? limits.maxLocations
+        : limits.maxTables;
   if (limit === null) return true;
   return currentCount < limit;
 }

@@ -9,6 +9,8 @@ import {
   BrandedQrRenderUnavailableError,
 } from "../services/qr/brandedQr.errors.js";
 import type { BrandedQrErrorDto } from "../services/qr/brandedQr.dto.js";
+import { brandedQrTargetCapability } from "../lib/brandedQrTargetUrl.js";
+import { enforceFeatureForRequest } from "../services/subscriptionEntitlement.service.js";
 
 function resolveAuthUserId(req: Request): string | null {
   return req.user?.sub ?? req.user?.userId ?? req.user?.id ?? null;
@@ -46,6 +48,12 @@ export async function getBusinessBrandedQr(req: Request, res: Response): Promise
 
     if (!targetUrl) {
       sendBrandedQrError(res, 400, "targetUrl query parameter is required", "TARGET_URL_REQUIRED");
+      return;
+    }
+
+    // Location / area (table) QR rendering is Pro; storefront + employee targets stay on Basic.
+    const capability = brandedQrTargetCapability(targetUrl);
+    if (capability && !(await enforceFeatureForRequest(req, res, capability))) {
       return;
     }
 

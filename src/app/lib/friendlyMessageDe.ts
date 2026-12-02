@@ -268,6 +268,10 @@ export const FRIENDLY_MESSAGE_DE: Record<string, string> = {
     "Für diese Funktion ist ein aktives Abonnement erforderlich.",
   "An active subscription is required to manage locations.":
     "Zum Verwalten von Standorten ist ein aktives Abonnement erforderlich.",
+  "This team can't accept new members right now. Please ask your manager.":
+    "Dieses Team kann gerade keine neuen Mitglieder aufnehmen. Bitte wenden Sie sich an Ihre Führungskraft.",
+  "Your plan allows up to 10 active team members, pending invitations included. Deactivate or remove a team member to free a place, or upgrade to Pro for an unlimited team.":
+    "Ihr Tarif erlaubt bis zu 10 aktive Teammitglieder, ausstehende Einladungen eingeschlossen. Deaktivieren oder entfernen Sie ein Teammitglied, um einen Platz freizugeben, oder wechseln Sie zu Pro für ein unbegrenztes Team.",
   "This feature is available on Pro.":
     "Diese Funktion ist im Pro-Tarif verfügbar.",
   "Your plan supports one location. Upgrade to Business for multi-location support.":

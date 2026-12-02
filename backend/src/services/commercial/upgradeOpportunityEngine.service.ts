@@ -70,14 +70,14 @@ export function computeUpgradeOpportunities(facts: BusinessFacts): UpgradeOpport
     });
   }
 
-  if (locationCount > 1) {
+  if (locationCount > 0) {
     out.push({
       id: "multi-location",
       suggestedTier: "premium",
       reasonCode: "multi_location",
       evidence: { locationCount },
       sourceKpi: "locationCount",
-      calculationPath: "locations > 1 exceeds basic cap (1)",
+      calculationPath: "locations configured — location QR requires premium (basic cap 0)",
     });
   }
 

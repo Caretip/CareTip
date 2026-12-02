@@ -10,6 +10,27 @@ import {
 import { onEmployeeInviteRedeemed } from "./push/notification.triggers.js";
 import { generateSlug, ensureUniqueSlug } from "../utils/slug.js";
 import { AUTH_REGISTER_GENERIC_MESSAGE } from "./authDisclosureMessages.js";
+import {
+  assertEmployeeSlotAvailable,
+  getEmployeeSlotUsage,
+  isEntitlementDeniedError,
+  resolveSubscriptionEntitlements,
+} from "./subscriptionEntitlement.service.js";
+
+export const INVITE_TEAM_UNAVAILABLE_CODE = "INVITE_TEAM_UNAVAILABLE" as const;
+
+/**
+ * The invited team cannot take a new member (team limit reached, or the business has no
+ * team-management entitlement). Shown to the person signing up, so it carries no plan details.
+ */
+export class InviteTeamUnavailableError extends Error {
+  readonly code = INVITE_TEAM_UNAVAILABLE_CODE;
+  constructor() {
+    super("This team can't accept new members right now. Please ask your manager.");
+    this.name = "InviteTeamUnavailableError";
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
 
 /** Readable charset — excludes 0/O, 1/I/L to reduce transcription errors. */
 const INVITE_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -74,7 +95,11 @@ export async function createEmployeeInviteForManager(userId: string): Promise<{
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + INVITE_TTL_DAYS);
 
+  const teamEntitlements = await resolveSubscriptionEntitlements(business.id);
   const result = await prisma.$transaction(async (tx) => {
+    // No new invite code while the team is full or team management is not entitled; each
+    // redemption is checked again (codes are multi-use).
+    await assertEmployeeSlotAvailable(tx, business.id, teamEntitlements);
     await tx.employeeInvite.updateMany({
       where: { businessId: business.id, status: "active" },
       data: { status: "revoked" },
@@ -101,7 +126,7 @@ export async function createEmployeeInviteForManager(userId: string): Promise<{
     });
 
     return invite;
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   void writeAuditLog({
     userId,
@@ -222,6 +247,8 @@ export async function validateEmployeeInviteCode(
   businessId?: string;
   businessSlug?: string;
   businessLocation?: string | null;
+  /** False when the team is full (or not entitled): sign-up with this code would be refused. */
+  acceptingMembers?: boolean;
 }> {
   const snapshot = await loadActiveInviteByCode(code);
   if (!snapshot) {
@@ -242,12 +269,14 @@ export async function validateEmployeeInviteCode(
     businessId: snapshot.businessId,
   });
 
+  const usage = await getEmployeeSlotUsage(snapshot.businessId);
   return {
     ok: true,
     businessName: snapshot.businessName,
     businessId: snapshot.businessId,
     businessSlug: snapshot.businessSlug,
     businessLocation: snapshot.businessLocation,
+    acceptingMembers: usage.remaining === null || usage.remaining > 0,
   };
 }
 
@@ -478,6 +507,11 @@ export async function registerEmployeeWithInvite(input: RegisterWithInviteInput)
     });
   }
 
+  // Plan resolved outside the transaction (see assertEmployeeSlotAvailable); re-resolved inside only
+  // if the locked invite turns out to belong to another business than the preview.
+  const previewEntitlements = invitePreview?.businessId
+    ? await resolveSubscriptionEntitlements(invitePreview.businessId)
+    : undefined;
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.user.findUnique({ where: { email }, select: { id: true } });
     if (existing) {
@@ -491,6 +525,19 @@ export async function registerEmployeeWithInvite(input: RegisterWithInviteInput)
     });
     if (!business) {
       throw new Error("Invalid or expired invite code");
+    }
+
+    // Same team limit + teamManagement gate as a manager add, inside this transaction, so a
+    // refusal leaves no user, employee or redemption row behind (all-or-nothing).
+    try {
+      await assertEmployeeSlotAvailable(
+        tx,
+        invite.businessId,
+        invitePreview?.businessId === invite.businessId ? previewEntitlements : undefined,
+      );
+    } catch (err) {
+      if (isEntitlementDeniedError(err)) throw new InviteTeamUnavailableError();
+      throw err;
     }
 
     const created = await tx.user.create({
@@ -544,7 +591,7 @@ export async function registerEmployeeWithInvite(input: RegisterWithInviteInput)
     });
 
     return { created, invite };
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   afterInviteRedemptionSideEffects({
     invite: result.invite,

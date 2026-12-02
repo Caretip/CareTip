@@ -730,13 +730,13 @@
           "feeNoteMonthly": "",
           "feeNoteYearly": "",
           "feeNote": "",
-          "description": "Digitale Trinkgeld-Abwicklung für einen Standort ohne monatliche Fixkosten.",
-          "f0": "1 Standort / Filiale",
-          "f1": "Unbegrenzte Tische / QR-Codes",
+          "description": "Digitale Trinkgeld-Abwicklung für einen einzelnen Betrieb ohne monatliche Fixkosten.",
+          "f0": "Haupt-QR-Code für Ihren Betrieb",
+          "f1": "Mitarbeiter-QR-Codes für Ihr Team",
           "f2": "Standard QR-Code-Design",
           "f3": "Basis-Dashboard & Trinkgeldverwaltung",
           "f4": "Team- & Mitarbeiterverwaltung",
-          "f5": "Google- & TripAdvisor-Bewertungsintegration",
+          "f5": "Bis zu 10 aktive Teammitglieder (inkl. ausstehender Einladungen)",
           "f6": "Standard-Support",
           "button": "Jetzt kostenfrei starten"
         },
@@ -751,10 +751,12 @@
           "description": "Mehrstandort-Übersicht und kostenlose Hardware.",
           "f0": "Alle Basic-Funktionen enthalten",
           "f1": "1 Hardware-Set inkl. (4 Holzaufsteller inkl. Standardversand)",
-          "f2": "Mehrere Standorte & Filialübersicht",
+          "f2": "Standorte, Tische & Bereichs-QR-Codes, Mehrstandort-Übersicht",
           "f3": "Erweiterte Statistiken & CSV-Export",
           "f4": "Trinkgeldziele des Teams verfolgen, Rangliste & Auszeichnungen",
           "f5": "Persönlicher Ansprechpartner",
+          "f6": "Google- & TripAdvisor-Bewertungsintegration pro Standort",
+          "f7": "Unbegrenzte Teammitglieder",
           "button": "Auf Pro upgraden",
           "trialButton": "30 Tage kostenlos testen",
           "subscribeButton": "30 Tage kostenlos testen"
@@ -786,7 +788,7 @@
           "sectionSubtitle": "Hotels und Logistikunternehmen nutzen CareTip für Rezeption, Housekeeping, Fahrer und Lager, ohne versteckte Plattformkosten.",
           "tiers": {
             "starter": {
-              "description": "QR-Trinkgeld für einen Standort oder Depot, ohne monatliche Plattformgebühr."
+              "description": "QR-Trinkgeld für einen einzelnen Betrieb oder ein Depot, ohne monatliche Plattformgebühr."
             },
             "business": {
               "description": "Gebrandetes Trinkgeld mit Exporten und Mehrstandort-Übersicht für wachsende Hotel- und Logistikbetriebe."
@@ -1732,6 +1734,7 @@
       "facebookRedirectStateInvalid": "Diese Facebook-Anmeldung ist abgelaufen oder ungültig. Bitte starten Sie erneut von CareTip.",
       "facebookRedirectAccountExistsTitle": "Konto existiert bereits",
       "facebookRedirectAccountExists": "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melden Sie sich mit Ihrer bisherigen Methode an und verknüpfen Sie Facebook anschließend in den Einstellungen.",
+      "facebookTeamUnavailable": "Dieses Team kann gerade keine neuen Mitglieder aufnehmen. Bitte wenden Sie sich an Ihre Führungskraft.",
       "facebookRedirectAlreadyProcessed": "Dieser Facebook-Anmeldeversuch wurde bereits verarbeitet. Bitte starten Sie den Vorgang erneut.",
       "facebookRedirectSessionFailed": "Die Facebook-Anmeldung war erfolgreich, aber Ihre CareTip-Anmeldung konnte nicht abgeschlossen werden. Bitte erneut versuchen oder eine andere Anmeldemethode nutzen.",
       "facebookRedirectBackToSignIn": "Zur Anmeldung",
@@ -2717,7 +2720,7 @@
         "f0": "QR-Codes pro Tisch",
         "f1": "Tischzuweisung für Mitarbeitende",
         "f2": "Druckfertige Tisch-Assets",
-        "f3": "Unbegrenzte Tische auf Basic"
+        "f3": "Ab Pro enthalten"
       },
       "employeeQr": {
         "title": "Mitarbeiter-QR-Codes",
@@ -2730,8 +2733,8 @@
         "title": "Standort-QR-Codes",
         "benefit": "QR-Codes auf Standortebene für flexible Einstiegspunkte.",
         "f0": "QR-Codes pro Standort",
-        "f1": "Basic enthält einen Standort",
-        "f2": "Upgrade für mehrere Standorte"
+        "f1": "Unbegrenzte Standorte mit Pro",
+        "f2": "Ab Pro enthalten"
       },
       "teamManagement": {
         "title": "Teamverwaltung",
@@ -5744,6 +5747,11 @@
       "rosterDeactivated": "Deaktiviert",
       "rosterAwaitingEmail": "E-Mail-Verifizierung ausstehend",
       "rosterPendingPassword": "Passwort-Einrichtung ausstehend",
+      "memberStatus": {
+        "joined": "Beigetreten",
+        "pending": "Ausstehend",
+        "suspended": "Gesperrt"
+      },
       "toastOwnerOnlyInvite": "Nur Inhaber können Einladungscodes erzeugen.",
       "toastInviteGenerated": "Einladungscode erstellt.",
       "toastCopied": "In die Zwischenablage kopiert!",
@@ -6766,7 +6774,16 @@
         "performance": "Performance",
         "topPerformers": "Rangliste"
       },
-      "upgradeNotice": {
+      "limitNotice": {
+          "counter": "{{occupied}} von {{limit}} Teamplätzen belegt · {{remaining}} frei (ausstehende Einladungen eingeschlossen)",
+          "dialogTitle": "Kein freier Teamplatz",
+          "dialogBody": "{{occupied}} von {{limit}} Plätzen sind belegt. Deaktivieren oder entfernen Sie zuerst ein Teammitglied oder wechseln Sie zu Pro.",
+          "eyebrow": "Team-Limit",
+          "title": "{{occupied}} von {{limit}} Teamplätzen belegt",
+          "titleOver": "{{occupied}} von {{limit}} Teamplätzen belegt — über dem Limit Ihres Tarifs",
+          "body": "Basic erlaubt bis zu {{limit}} aktive Teammitglieder, ausstehende Einladungen eingeschlossen. Deaktivieren oder entfernen Sie jemanden, um einen Platz freizugeben, oder wechseln Sie zu Pro für ein unbegrenztes Team."
+        },
+        "upgradeNotice": {
         "eyebrow": "Team erweitern",
         "title": "Mitarbeitende nach Aktivierung einladen",
         "body": "Aktivieren Sie Ihr Abo, um Mitarbeitende einzuladen und QR-Codes für Ihr Team zu erstellen.",
@@ -7738,11 +7755,11 @@
         "includedTitle": "Enthalten",
         "included": {
           "basic": {
-            "f0": "1 Standort und unbegrenzte Tische",
-            "f1": "Tisch-QR und Trinkgeldverwaltung"
+            "f0": "Haupt-QR-Code und Mitarbeiter-QR-Codes",
+            "f1": "Trinkgeld- und Teamverwaltung"
           },
           "premium": {
-            "f0": "Mehrere Standorte und Tische",
+            "f0": "Standorte, Tische und Bereichs-QR-Codes",
             "f1": "Mitarbeiterziele, Analysen und CSV-Export"
           },
           "enterprise": {
@@ -7763,18 +7780,20 @@
       },
       "planComparison": {
         "basic": {
-          "f0": "1 Standort",
-          "f1": "Unbegrenzte Tische",
-          "f2": "Tisch-QR",
+          "f0": "Haupt-QR-Code",
+          "f1": "Mitarbeiter-QR-Codes",
+          "f2": "QR-Druckbestellung",
           "f3": "Trinkgeldverwaltung",
-          "f4": "Teamverwaltung"
+          "f4": "Teamverwaltung",
+          "f5": "Bis zu 10 aktive Teammitglieder (ausstehende Einladungen eingeschlossen)"
         },
         "pro": {
-          "f0": "Mehrere Standorte",
-          "f1": "Mehrere Tische",
+          "f0": "Standorte & Bereichs-QR-Codes",
+          "f1": "Tische & Tischzuweisung für Mitarbeitende",
           "f2": "Mitarbeiterziele",
           "f3": "Erweiterte Analysen",
-          "f4": "Berichte und CSV-Export"
+          "f4": "Berichte und CSV-Export",
+          "f5": "Unbegrenzte Teammitglieder"
         },
         "premium": {
           "f0": "Alle Pro-Funktionen",
@@ -7883,20 +7902,22 @@
           "f1": "Echtzeit-Benachrichtigungen",
           "f2": "Mitarbeiter-Einladungscodes",
           "f3": "Übersichts-Dashboard",
-          "f4": "Ein Standort",
-          "f5": "Standard-Support"
+          "f4": "Haupt-QR-Code für Ihren Betrieb",
+          "f5": "Standard-Support",
+          "f6": "Bis zu 10 aktive Teammitglieder (ausstehende Einladungen eingeschlossen)"
         },
         "premium": {
           "name": "Pro",
           "tagline": "Erweiterte Tools für wachsende Betriebe",
           "f0": "Alles aus Basic",
           "f1": "Erweiterte Analysen",
-          "f2": "CSV-Export",
-          "f3": "Tisch-QR-Codes",
+          "f2": "CSV-Export & Reporting",
+          "f3": "Standort- & Bereichs-QR-Codes (Tische)",
           "f4": "Mehrere Standorte",
           "f5": "Trinkgeld-Ziele für Mitarbeiter",
           "f6": "Branding-Anpassung",
-          "f7": "Prioritäts-Support"
+          "f7": "Prioritäts-Support",
+          "f8": "Unbegrenzte Teammitglieder"
         },
         "enterprise": {
           "name": "Premium",

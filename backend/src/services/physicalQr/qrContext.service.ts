@@ -11,6 +11,59 @@ import {
   canonicalTableUrl,
 } from "../../lib/physicalQr/publicUrl.js";
 import { isPhysicalQrFreeOrderAvailable } from "./physicalQrPricing.service.js";
+import {
+  featureAccessDeniedPayload,
+  hasFeatureForEntitlements,
+  resolveSubscriptionEntitlements,
+  type SubscriptionEntitlementState,
+} from "../subscriptionEntitlement.service.js";
+
+/** Location / table (area) QR products are Pro; storefront + employee QR stay on Basic. */
+const CONTEXT_CAPABILITY = {
+  location: "locationQr",
+  table: "tableQr",
+} as const;
+
+/**
+ * Checkout / payment recheck: the first plan denial for an order's QR context types, or null.
+ * An order created before location/table QR became Pro (or before a downgrade) must not be
+ * paid or fulfilled unless the business is entitled *now*. Storefront + employee are never gated.
+ */
+export async function findPhysicalQrOrderPlanDenial(
+  businessId: string,
+  contextTypes: ReadonlyArray<string | null | undefined>,
+  entitlements?: SubscriptionEntitlementState,
+): Promise<{ code: string; message: string; capability: string } | null> {
+  const needed = [
+    ...new Set(
+      contextTypes
+        .map((t) => String(t ?? "").trim())
+        .filter((t): t is keyof typeof CONTEXT_CAPABILITY => t in CONTEXT_CAPABILITY)
+        .map((t) => CONTEXT_CAPABILITY[t]),
+    ),
+  ];
+  if (needed.length === 0) return null;
+  const state = entitlements ?? (await resolveSubscriptionEntitlements(businessId));
+  for (const capability of needed) {
+    if (!hasFeatureForEntitlements(state, capability)) {
+      const denied = featureAccessDeniedPayload(state, capability);
+      return { code: denied.code, message: denied.message, capability };
+    }
+  }
+  return null;
+}
+
+async function assertContextCapability(
+  businessId: string,
+  type: keyof typeof CONTEXT_CAPABILITY,
+  entitlements: SubscriptionEntitlementState | undefined,
+): Promise<void> {
+  const state = entitlements ?? (await resolveSubscriptionEntitlements(businessId));
+  const capability = CONTEXT_CAPABILITY[type];
+  if (hasFeatureForEntitlements(state, capability)) return;
+  const denied = featureAccessDeniedPayload(state, capability);
+  throw new PhysicalQrContextError(denied.code, denied.message, 403);
+}
 
 export class PhysicalQrContextError extends Error {
   readonly code: string;
@@ -61,6 +114,8 @@ export async function resolvePhysicalQrContext(input: {
   qrContextType: unknown;
   qrSubjectId?: unknown;
   locations?: Array<{ id: string; name: string }>;
+  /** Pre-resolved entitlements (avoids one lookup per cart line). Resolved lazily when omitted. */
+  entitlements?: SubscriptionEntitlementState;
 }): Promise<ResolvedPhysicalQrContext> {
   const type = String(input.qrContextType ?? "").trim() as PhysicalQrContextType;
   const subjectId =
@@ -140,6 +195,8 @@ export async function resolvePhysicalQrContext(input: {
         403,
       );
     }
+    // Ownership first (cross-tenant ids keep CROSS_TENANT_QR), then the Pro plan gate.
+    await assertContextCapability(input.businessId, "location", input.entitlements);
     const url = canonicalLocationUrl(location.id);
     assertNotSampleUrl(url);
     return {
@@ -172,6 +229,8 @@ export async function resolvePhysicalQrContext(input: {
         403,
       );
     }
+    // Ownership first (cross-tenant ids keep CROSS_TENANT_QR), then the Pro plan gate.
+    await assertContextCapability(input.businessId, "table", input.entitlements);
     const url = canonicalTableUrl(table.id);
     assertNotSampleUrl(url);
     return {
@@ -188,7 +247,7 @@ export async function resolvePhysicalQrContext(input: {
 }
 
 export async function listPhysicalQrContextOptions(businessId: string) {
-  const [business, employees, locations, tables, freeOrderAvailable] = await Promise.all([
+  const [business, employees, locations, tables, freeOrderAvailable, entitlements] = await Promise.all([
     prisma.business.findUnique({
       where: { id: businessId },
       select: { id: true, name: true, brandDisplayName: true, slug: true },
@@ -205,11 +264,15 @@ export async function listPhysicalQrContextOptions(businessId: string) {
       orderBy: { name: "asc" },
     }),
     isPhysicalQrFreeOrderAvailable(businessId),
+    resolveSubscriptionEntitlements(businessId),
   ]);
   if (!business) {
     throw new PhysicalQrContextError("BUSINESS_NOT_FOUND", "Business not found", 404);
   }
   const primaryLocationId = derivePrimaryLocationId(locations);
+  // Basic: hide location / area QR products (legacy rows stay in the DB, not offered for print).
+  const locationQrEnabled = hasFeatureForEntitlements(entitlements, "locationQr");
+  const tableQrEnabled = hasFeatureForEntitlements(entitlements, "tableQr");
   return {
     storefront: {
       id: business.id,
@@ -221,17 +284,19 @@ export async function listPhysicalQrContextOptions(businessId: string) {
       label: e.name,
       locationId: e.locationId || primaryLocationId,
     })),
-    locations: locations.map((l) => ({
+    locations: (locationQrEnabled ? locations : []).map((l) => ({
       id: l.id,
       label: l.name,
       locationId: l.id,
       isPrimary: l.id === primaryLocationId,
     })),
-    tables: tables.map((t) => ({
+    tables: (tableQrEnabled ? tables : []).map((t) => ({
       id: t.id,
       label: `${t.name} · ${t.location.name}`,
       locationId: t.locationId,
     })),
+    locationQrEnabled,
+    tableQrEnabled,
     primaryLocationId,
     freeOrderAvailable,
   };

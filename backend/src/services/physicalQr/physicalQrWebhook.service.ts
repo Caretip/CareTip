@@ -15,6 +15,7 @@ import {
   releasePhysicalQrMonthlyFreeOrderClaim,
   shouldReleasePhysicalQrQuotaOnExpire,
 } from "./physicalQrPricing.service.js";
+import { findPhysicalQrOrderPlanDenial } from "./qrContext.service.js";
 
 export type PhysicalQrCheckoutOutcome = {
   ok: boolean;
@@ -64,7 +65,15 @@ async function markParentOrderPaid(input: {
   const subjectKey = `qr_order:${input.orderId}`;
   const order = await prisma.physicalQrOrder.findFirst({
     where: { id: input.orderId, businessId: input.businessId },
-    select: { id: true, businessId: true, currency: true, totalAmount: true, stripeCheckoutSessionId: true },
+    select: {
+      id: true,
+      businessId: true,
+      currency: true,
+      totalAmount: true,
+      stripeCheckoutSessionId: true,
+      qrContextType: true,
+      items: { select: { qrContextType: true } },
+    },
   });
   const paymentIntentId = paymentIntentIdOf(session);
   if (!order) {
@@ -137,6 +146,13 @@ async function markParentOrderPaid(input: {
     problems.push("currency_mismatch");
   }
   if (pi.metadata?.orderId && pi.metadata.orderId !== order.id) problems.push("order_mismatch");
+  // Entitlement recheck at payment confirmation: a session opened before location/table QR became
+  // Pro (or before a downgrade) can still be paid at Stripe. Hold it (IN_REVIEW, never fulfilled).
+  const planDenial = await findPhysicalQrOrderPlanDenial(order.businessId, [
+    order.qrContextType,
+    ...order.items.map((item) => item.qrContextType),
+  ]);
+  if (planDenial) problems.push("plan_capability_required");
   const uniqueProblems = [...new Set(problems)];
 
   const now = new Date();
@@ -251,6 +267,20 @@ async function markParentOrderPaid(input: {
     return { ok: true, review: true, reason: "order_not_payable" };
   }
 
+  if (planDenial) {
+    // Own finding kind: a hold release is refused while it is open (it is not answered by the
+    // release itself), so an admin must resolve it explicitly (upgrade or refund) first.
+    await recordPaymentDiscrepancy({
+      workflow: "qr_order",
+      kind: "plan_capability_required",
+      subjectKey,
+      businessId: order.businessId,
+      physicalQrOrderId: order.id,
+      stripePaymentIntentId: paymentIntentId,
+      stripeCheckoutSessionId: session.id,
+      details: { capability: planDenial.capability, code: planDenial.code },
+    });
+  }
   await recordPaymentDiscrepancy({
     workflow: "qr_order",
     kind: "payment_needs_review",
@@ -280,9 +310,18 @@ async function markLegacyBatchPaid(input: {
 }): Promise<{ ok: boolean; reason?: string; duplicate?: boolean }> {
   const orders = await prisma.physicalQrOrder.findMany({
     where: { id: { in: input.orderIds }, businessId: input.businessId },
+    include: { items: { select: { qrContextType: true } } },
   });
   if (orders.length !== input.orderIds.length) {
     return { ok: false, reason: "order_not_found" };
+  }
+  // Same entitlement recheck as the parent-order path; the caller records it for review.
+  if (orders.some((o) => o.paymentStatus !== "PAID")) {
+    const planDenial = await findPhysicalQrOrderPlanDenial(
+      input.businessId,
+      orders.flatMap((o) => [o.qrContextType, ...o.items.map((item) => item.qrContextType)]),
+    );
+    if (planDenial) return { ok: false, reason: "plan_capability_required" };
   }
 
   const expectedTotal = orders.reduce((sum, o) => sum + o.totalAmount, 0);

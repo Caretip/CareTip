@@ -28,8 +28,6 @@ import { resolveTrialEligibilityForBusiness } from "../src/services/trialEligibi
 const BASIC_ALLOW: SubscriptionCapability[] = [
   "tipManagement",
   "employeeQr",
-  "locationQr",
-  "tableQr",
   "basicAnalytics",
   "qrTemplates",
   // Pay-per-print physical QR orders are available on Basic (175e5577).
@@ -38,6 +36,9 @@ const BASIC_ALLOW: SubscriptionCapability[] = [
 ];
 
 const PRO_ONLY: SubscriptionCapability[] = [
+  // Location QR, table (area) QR and venue management moved to Pro on 2026-12-02.
+  "locationQr",
+  "tableQr",
   // The monthly included print order is Pro-only (175e5577).
   "physicalQrPrintingIncluded",
   "brandingCustomization",
@@ -367,18 +368,17 @@ async function testBasicLocationCap(): Promise<boolean> {
   const businessId = user.business.id;
   await provisionInternalBasicSubscription(businessId, { source: "auto_heal" });
 
-  await createLocationForBusinessUser(user.id, "Primary");
   let blocked = false;
   try {
-    await createLocationForBusinessUser(user.id, "Second");
+    await createLocationForBusinessUser(user.id, "Primary");
   } catch {
     blocked = true;
   }
   if (!blocked) {
-    fail("basic: second location should be blocked");
+    fail("basic: location create should be blocked (locationQr is Pro)");
     return false;
   }
-  pass("basic: multi-location blocked at API layer");
+  pass("basic: location create blocked at API layer (locationQr is Pro)");
   return true;
 }
 

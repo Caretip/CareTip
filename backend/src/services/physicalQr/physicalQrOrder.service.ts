@@ -156,6 +156,7 @@ async function prepareLine(
     colorTokens: PhysicalQrColorTokens;
     locations: Array<{ id: string; name: string }>;
     productsById: Map<string, Awaited<ReturnType<typeof getPhysicalQrProductOrThrow>>>;
+    entitlements: Awaited<ReturnType<typeof resolveSubscriptionEntitlements>>;
   },
 ): Promise<PreparedLine> {
   const productId = String(line.productId ?? "").trim();
@@ -182,6 +183,7 @@ async function prepareLine(
     qrContextType: line.qrContextType,
     qrSubjectId: line.qrSubjectId,
     locations: shared.locations,
+    entitlements: shared.entitlements,
   });
   const addressSnapshot = parseAddressSnapshot({
     supportsAddress: product.supportsAddress,
@@ -238,9 +240,10 @@ export async function quotePhysicalQrCartForBusiness(input: {
   const lines = parseLineItems(input.lineItems);
   const locations = await listBusinessLocationsForPrint(input.businessId);
   const primaryLocationId = derivePrimaryLocationId(locations);
-  const [printingIncludedEligible, freeOrderAvailable] = await Promise.all([
+  const [printingIncludedEligible, freeOrderAvailable, entitlements] = await Promise.all([
     isPhysicalQrPrintingIncludedEligible(input.businessId),
     isPhysicalQrFreeOrderAvailable(input.businessId),
+    resolveSubscriptionEntitlements(input.businessId),
   ]);
   const resolved = await Promise.all(
     lines.map((line) =>
@@ -249,6 +252,7 @@ export async function quotePhysicalQrCartForBusiness(input: {
         qrContextType: line.qrContextType,
         qrSubjectId: line.qrSubjectId,
         locations,
+        entitlements,
       }),
     ),
   );
@@ -323,6 +327,7 @@ export async function createPhysicalQrCartOrder(input: CreatePhysicalQrCartInput
         colorTokens,
         locations,
         productsById,
+        entitlements,
       }),
     ),
   );

@@ -56,6 +56,8 @@ import { businessUi } from "@/app/components/business/businessDashboardUi";
 import { BusinessModuleWorkspaceHeader } from "../../components/business/BusinessModuleWorkspaceHeader";
 import { QR_STUDIO_BASE } from "../../components/business/businessDashboardNav";
 import { LockedFeatureCard } from "../../components/subscription/LockedFeatureCard";
+import { FeatureGate } from "../../components/subscription/FeatureGate";
+import { ProUpgradeCard } from "../../components/subscription/ProUpgradeCard";
 
 const TABLES_QR_HREF = `${QR_STUDIO_BASE}/tables`;
 
@@ -73,7 +75,29 @@ function withReviewLinkFields(loc: LocationDTO): LocationDTO {
   return { ...loc, ...coerceLocationReviewLinkFields(loc) };
 }
 
+/**
+ * Venue (location + table) management is Pro (`locationQr`). Basic businesses get the
+ * dashboard Pro upgrade card on direct URL access too; the API enforces the same gate.
+ */
 export function LocationsPage() {
+  return (
+    <FeatureGate
+      featureKey="locationQr"
+      role="business"
+      lockedFallback={
+        <div className={businessUi.modulePageShell}>
+          <div className={businessUi.modulePageContained}>
+            <ProUpgradeCard className="w-full" />
+          </div>
+        </div>
+      }
+    >
+      <LocationsPageContent />
+    </FeatureGate>
+  );
+}
+
+function LocationsPageContent() {
   const { t } = useTranslation();
   const { isBusiness } = useRequireAuth();
   const { ready, limits, hasFeature, tier } = useSubscriptionEntitlements({

@@ -730,13 +730,13 @@
           "feeNoteMonthly": "",
           "feeNoteYearly": "",
           "feeNote": "",
-          "description": "Digital tipping solution for a single location without monthly fixed platform fees.",
-          "f0": "1 Location / Branch",
-          "f1": "Unlimited Tables / QR Codes",
+          "description": "Digital tipping solution for a single venue without monthly fixed platform fees.",
+          "f0": "Main Business QR Code",
+          "f1": "Employee QR Codes for Your Team",
           "f2": "Standard QR Code Design",
           "f3": "Basic Dashboard & Tip Management",
           "f4": "Team & Employee Management",
-          "f5": "Google & TripAdvisor Reviews integration",
+          "f5": "Up to 10 Active Team Members (incl. Pending Invites)",
           "f6": "Standard Support",
           "button": "Get Started Free"
         },
@@ -751,10 +751,12 @@
           "description": "Multi-location overview, and hardware included.",
           "f0": "All Basic features included",
           "f1": "1 Hardware Starter Pack included (4 wooden displays incl. standard shipping)",
-          "f2": "Multi-location & Branch Overview",
+          "f2": "Locations, Tables & Area QR Codes, Multi-location Overview",
           "f3": "Advanced Analytics & CSV Export",
           "f4": "Team Tip Goal Tracking, Leaderboard & Awards",
           "f5": "Dedicated Account Support",
+          "f6": "Google & TripAdvisor Reviews integration per location",
+          "f7": "Unlimited Team Members",
           "button": "Upgrade to Pro",
           "trialButton": "Start 30-Day Free Trial",
           "subscribeButton": "Start 30-Day Free Trial"
@@ -1732,6 +1734,7 @@
       "facebookRedirectStateInvalid": "This Facebook sign-in session expired or was invalid. Please start again from CareTip.",
       "facebookRedirectAccountExistsTitle": "Account already exists",
       "facebookRedirectAccountExists": "An account with this email already exists. Please sign in with your original method, then link Facebook in Settings.",
+      "facebookTeamUnavailable": "This team can't accept new members right now. Please ask your manager.",
       "facebookRedirectAlreadyProcessed": "This Facebook sign-in attempt has already been processed. Please start again.",
       "facebookRedirectSessionFailed": "Your Facebook authorization was successful, but we couldn't establish your CareTip session. Please try again or use another sign-in method.",
       "facebookRedirectBackToSignIn": "Back to sign in",
@@ -2716,7 +2719,7 @@
         "f0": "Table-level QR codes",
         "f1": "Table assignment for staff",
         "f2": "Print-ready table assets",
-        "f3": "Unlimited tables on Basic"
+        "f3": "Included on Pro and above"
       },
       "employeeQr": {
         "title": "Employee QR codes",
@@ -2729,8 +2732,8 @@
         "title": "Location QR codes",
         "benefit": "Venue-level QR codes for flexible guest entry points.",
         "f0": "Per-location QR codes",
-        "f1": "Basic includes one location",
-        "f2": "Upgrade for multi-location"
+        "f1": "Unlimited locations on Pro",
+        "f2": "Included on Pro and above"
       },
       "teamManagement": {
         "title": "Team management",
@@ -5743,6 +5746,11 @@
       "rosterDeactivated": "Deactivated",
       "rosterAwaitingEmail": "Awaiting email verification",
       "rosterPendingPassword": "Pending password setup",
+      "memberStatus": {
+        "joined": "Joined",
+        "pending": "Pending",
+        "suspended": "Suspended"
+      },
       "toastOwnerOnlyInvite": "Only business owners can generate invite codes.",
       "toastInviteGenerated": "Invite code generated successfully.",
       "toastCopied": "Copied to clipboard!",
@@ -6728,7 +6736,16 @@
         "performance": "Performance",
         "topPerformers": "Leaderboard"
       },
-      "upgradeNotice": {
+      "limitNotice": {
+          "counter": "{{occupied}} of {{limit}} team places used · {{remaining}} left (pending invitations included)",
+          "dialogTitle": "No free team place",
+          "dialogBody": "{{occupied}} of {{limit}} places are in use. Deactivate or remove a team member first, or upgrade to Pro.",
+          "eyebrow": "Team limit",
+          "title": "{{occupied}} of {{limit}} team places used",
+          "titleOver": "{{occupied}} of {{limit}} team places used — above your plan limit",
+          "body": "Basic allows up to {{limit}} active team members, pending invitations included. Deactivate or remove someone to free a place, or upgrade to Pro for an unlimited team."
+        },
+        "upgradeNotice": {
         "eyebrow": "Grow your team",
         "title": "Invite staff after activation",
         "body": "Activate your subscription to invite employees and generate QR codes for your team.",
@@ -7740,11 +7757,11 @@
         "includedTitle": "Included",
         "included": {
           "basic": {
-            "f0": "1 location and unlimited tables",
-            "f1": "Table QR and core tip management"
+            "f0": "Main business QR and employee QR codes",
+            "f1": "Core tip and team management"
           },
           "premium": {
-            "f0": "Multiple locations and tables",
+            "f0": "Locations, tables and area QR codes",
             "f1": "Employee goals, analytics, and CSV export"
           },
           "enterprise": {
@@ -7765,18 +7782,20 @@
       },
       "planComparison": {
         "basic": {
-          "f0": "1 location",
-          "f1": "Unlimited tables",
-          "f2": "Table QR",
+          "f0": "Main business QR",
+          "f1": "Employee QR codes",
+          "f2": "QR print ordering",
           "f3": "Core tip management",
-          "f4": "Team management"
+          "f4": "Team management",
+          "f5": "Up to 10 active team members (pending invitations included)"
         },
         "pro": {
-          "f0": "Multiple locations",
-          "f1": "Multiple tables",
+          "f0": "Locations & area QR codes",
+          "f1": "Tables & staff table assignment",
           "f2": "Employee goals",
           "f3": "Advanced analytics",
-          "f4": "Reports and CSV export"
+          "f4": "Reports and CSV export",
+          "f5": "Unlimited team members"
         },
         "premium": {
           "f0": "All Pro capabilities",
@@ -7881,24 +7900,26 @@
         "basic": {
           "name": "Basic",
           "tagline": "Free: essential tipping for small teams",
-          "f0": "QR tipping for staff and venues",
+          "f0": "QR tipping for your team and venue",
           "f1": "Real-time tip notifications",
           "f2": "Staff invite codes",
-          "f3": "Export & reporting",
-          "f4": "Single location",
-          "f5": "Standard support"
+          "f3": "Overview dashboard",
+          "f4": "Main business QR code",
+          "f5": "Standard support",
+          "f6": "Up to 10 active team members (pending invitations included)"
         },
         "premium": {
           "name": "Pro",
           "tagline": "Advanced tools for growing venues",
           "f0": "Everything in Basic",
           "f1": "Advanced analytics",
-          "f2": "Export & reporting",
-          "f3": "Table QR codes",
+          "f2": "CSV export & reporting",
+          "f3": "Location & area (table) QR codes",
           "f4": "Multi-location",
           "f5": "Employee tip goals",
           "f6": "Branding customization",
-          "f7": "Priority support"
+          "f7": "Priority support",
+          "f8": "Unlimited team members"
         },
         "enterprise": {
           "name": "Premium",

@@ -416,6 +416,7 @@ export async function validateInviteCode(
   businessId?: string;
   businessSlug?: string;
   businessLocation?: string | null;
+  acceptingMembers?: boolean;
 }> {
   return validateEmployeeInviteCode(code, opts);
 }

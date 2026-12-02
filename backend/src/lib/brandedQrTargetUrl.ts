@@ -10,6 +10,23 @@ const CARETIP_GUEST_PATH =
 
 const CARETIP_SLUG_GUEST_PATH = /^\/[a-zA-Z0-9][a-zA-Z0-9_-]*(?:\/[a-zA-Z0-9][a-zA-Z0-9_-]*)?\/?$/;
 
+/**
+ * Plan capability needed to render a manager branded QR for this target, or null when the
+ * target is the storefront / employee journey (Basic). Location and table (area) QR are Pro.
+ * Unparseable input returns null; assertCareTipBrandedQrTargetUrl rejects it afterwards.
+ */
+export function brandedQrTargetCapability(rawUrl: string): "locationQr" | "tableQr" | null {
+  let pathname: string;
+  try {
+    pathname = new URL(rawUrl.trim()).pathname;
+  } catch {
+    return null;
+  }
+  if (/^\/qr\/location\/[^/]+/.test(pathname)) return "locationQr";
+  if (/^\/qr\/table\/[^/]+/.test(pathname) || /^\/table\/[^/]+/.test(pathname)) return "tableQr";
+  return null;
+}
+
 function collectAllowedOrigins(): Set<string> {
   const origins = new Set<string>();
   const candidates = [

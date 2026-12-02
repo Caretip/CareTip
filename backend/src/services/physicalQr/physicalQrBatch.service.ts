@@ -26,6 +26,7 @@ import {
   type PhysicalQrOrderRecord,
 } from "./physicalQrOrder.service.js";
 import { notifyPhysicalQrPaymentReceived } from "./physicalQrNotify.service.js";
+import { findPhysicalQrOrderPlanDenial } from "./qrContext.service.js";
 import {
   persistPhysicalQrAlbertinaOrderColumns,
   clearPhysicalQrOrderMonthlyFreeQuota,
@@ -233,6 +234,24 @@ async function createPhysicalQrBatchCheckoutSessionLocked(input: {
 
   if (order.paymentStatus !== "PENDING" || order.fulfillmentStatus !== "PENDING_PAYMENT") {
     throw new PhysicalQrOrderError("ORDER_NOT_CHECKOUTABLE", "This order cannot be paid.", 409);
+  }
+
+  // Entitlement recheck at the payment boundary: an unpaid order created before location/table QR
+  // became Pro (or before a downgrade) must not be paid, by Stripe or as a zero-cost order.
+  const planDenial = await findPhysicalQrOrderPlanDenial(
+    input.businessId,
+    items.map((item) => item.qrContextType),
+  );
+  if (planDenial) {
+    // Close a still-open session from an earlier attempt so it cannot be paid directly at Stripe.
+    if (order.stripeCheckoutSessionId && isStripeConfigured()) {
+      try {
+        await getStripeClient().checkout.sessions.expire(order.stripeCheckoutSessionId);
+      } catch {
+        /* already expired or completed: the webhook recheck holds a completed one for review */
+      }
+    }
+    throw new PhysicalQrOrderError(planDenial.code, planDenial.message, 403);
   }
 
   for (const item of items) {

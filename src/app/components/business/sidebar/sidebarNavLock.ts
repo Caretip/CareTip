@@ -14,12 +14,20 @@ export type SidebarNavEntitlementView = {
   hasFeature: (featureKey: FeatureKey) => boolean;
 };
 
+/**
+ * Never locked in the sidebar (their pages show their own access panels). QR Studio is
+ * listed per section: Area QR Codes (`/tables`, tableQr) and Locations (`/locations`,
+ * locationQr) are Pro and lock through their featureKey. `/dashboard/locations`
+ * (venue management) is Pro too and is no longer always open.
+ */
 const ALWAYS_OPEN_PREFIXES = [
   "/dashboard/billing",
   "/dashboard/stripe",
   "/dashboard/settings",
-  "/dashboard/qr-studio",
-  "/dashboard/locations",
+  "/dashboard/qr-studio/business",
+  "/dashboard/qr-studio/employees",
+  "/dashboard/qr-studio/print",
+  "/dashboard/qr-studio/orders",
 ] as const;
 
 const GROUP_MODULE_FEATURE: Record<string, FeatureKey> = {

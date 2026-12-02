@@ -54,18 +54,69 @@ function SidebarLink({
   entry,
   pathname,
   navPending,
+  entitlements,
   onNavigate,
+  onLockedClick,
 }: {
   entry: Extract<BusinessSidebarNavEntry, { type: "link" }>;
   pathname: string;
   navPending: boolean;
+  entitlements: ReturnType<typeof useSidebarEntitlements>;
   onNavigate?: () => void;
+  onLockedClick: (state: LockedDialogState) => void;
 }) {
   const { t } = useTranslation();
   const isActive =
     entry.href === "/dashboard"
       ? pathname === "/dashboard"
       : pathname === entry.href || pathname.startsWith(`${entry.href}/`);
+
+  // Only plan-gated links (featureKey) can lock; plain links keep their previous behaviour.
+  const lock = entry.featureKey
+    ? resolveSidebarNavLock(entry.href, entry.featureKey, undefined, entitlements)
+    : null;
+
+  if (lock?.locked) {
+    const catalog = getFeatureCatalog(lock.dialogFeatureKey);
+    const planLabel = t(planLabelKeyForFeature(lock.dialogFeatureKey));
+    return (
+      <li>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                "business-dash-nav-link flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm font-medium",
+                "cursor-pointer text-sidebar-foreground/55 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground/75",
+              )}
+              onClick={() => {
+                onLockedClick({ featureKey: lock.dialogFeatureKey, reason: lock.reason });
+              }}
+            >
+              <span className="business-dash-nav-icon opacity-60" aria-hidden>
+                <CareIcon name={entry.icon} size="nav" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate tracking-tight">{t(entry.labelKey)}</span>
+                  <Lock className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden />
+                </span>
+                <span className="mt-0.5 block text-[11px] font-normal leading-snug text-muted-foreground">
+                  {t("dashboardNav.business.locked.includedInPlan", { plan: planLabel })}
+                </span>
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right" className="max-w-[240px] text-left">
+            <p className="font-semibold">{t(catalog.titleKey)}</p>
+            <p className="mt-1 text-primary-foreground/90">
+              {t("dashboardNav.business.locked.tooltipUpgrade", { plan: planLabel })}
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      </li>
+    );
+  }
 
   return (
     <li>
@@ -323,7 +374,9 @@ export function BusinessSidebarNavShell({
                   entry={entry}
                   pathname={pathname}
                   navPending={navPending}
+                  entitlements={entitlements}
                   onNavigate={onNavigate}
+                  onLockedClick={openLockedDialog}
                 />
               );
             }

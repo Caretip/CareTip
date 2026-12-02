@@ -94,13 +94,13 @@ if (
 const tableQuota = planLimitExceededPayload("tables", BusinessSubscriptionTier.basic);
 if (
   tableQuota.code === PLAN_LIMIT_EXCEEDED_CODE &&
-  tableQuota.limit === null &&
+  tableQuota.limit === 0 &&
   /table limit/i.test(tableQuota.message) &&
   !/active subscription is required/i.test(tableQuota.message) &&
   !/multi-location/i.test(tableQuota.message) &&
   assertFriendlyMessage("table quota", tableQuota.message)
 ) {
-  pass("table quota payload remains PLAN_LIMIT_EXCEEDED (Basic maxTables null; defensive message)");
+  pass("table quota payload remains PLAN_LIMIT_EXCEEDED (Basic maxTables 0 — tableQr is Pro; defensive message)");
 } else {
   fail(`table quota payload: ${JSON.stringify(tableQuota)}`);
   ok = false;
@@ -109,7 +109,8 @@ if (
 const locationQuota = planLimitExceededPayload("locations", BusinessSubscriptionTier.basic);
 if (
   locationQuota.code === PLAN_LIMIT_EXCEEDED_CODE &&
-  /one location/i.test(locationQuota.message) &&
+  /location limit/i.test(locationQuota.message) &&
+  !/one location/i.test(locationQuota.message) &&
   !/active subscription is required/i.test(locationQuota.message) &&
   assertFriendlyMessage("location quota", locationQuota.message)
 ) {
@@ -121,8 +122,8 @@ if (
 
 const basicLimits = getPlanLimitsForTier(BusinessSubscriptionTier.basic);
 const proLimits = getPlanLimitsForTier(BusinessSubscriptionTier.premium);
-if (basicLimits.maxLocations === 1 && basicLimits.maxTables === null) {
-  pass("Basic limits: 1 location / unlimited tables");
+if (basicLimits.maxLocations === 0 && basicLimits.maxTables === 0) {
+  pass("Basic limits: 0 locations / 0 tables (venue management is Pro)");
 } else {
   fail(`Basic limits drifted: ${JSON.stringify(basicLimits)}`);
   ok = false;
@@ -135,8 +136,17 @@ if (proLimits.maxLocations == null && proLimits.maxTables == null) {
 }
 
 const basicCaps = capabilitiesForTier(BusinessSubscriptionTier.basic);
-if (basicCaps.includes("tableQr") && !basicCaps.includes("multiLocation") && !basicCaps.includes("employeeGoals")) {
-  pass("Basic has tableQr; multiLocation and employeeGoals remain Pro");
+const proCaps = capabilitiesForTier(BusinessSubscriptionTier.premium);
+if (
+  !basicCaps.includes("tableQr") &&
+  !basicCaps.includes("locationQr") &&
+  basicCaps.includes("employeeQr") &&
+  proCaps.includes("tableQr") &&
+  proCaps.includes("locationQr") &&
+  !basicCaps.includes("multiLocation") &&
+  !basicCaps.includes("employeeGoals")
+) {
+  pass("Basic keeps employeeQr; tableQr, locationQr, multiLocation and employeeGoals are Pro");
 } else {
   fail("Basic capability matrix drifted");
   ok = false;

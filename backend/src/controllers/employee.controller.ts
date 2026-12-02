@@ -12,6 +12,7 @@ import {
 } from "../config/businessVerificationCapabilities.js";
 import {
   enforceFeatureForRequest,
+  isEntitlementDeniedError,
 } from "../services/subscriptionEntitlement.service.js";
 import { uploadEmployeeAvatarImage } from "../services/upload.service.js";
 import { removeUploadedObjectByPublicUrlIfPossible } from "../lib/supabaseStorageClient.js";
@@ -348,8 +349,23 @@ export async function updateEmployee(req: Request, res: Response) {
       tableIds === undefined
         ? []
         : (tableIds as unknown[]).map((x) => String(x).trim()).filter((id) => id.length > 0);
-    if (tableIdList.length > 0) {
-      if (!(await enforceFeatureForRequest(req, res, "tableQr"))) {
+    const normalizedLocationId: string | null | undefined =
+      locationId === undefined
+        ? undefined
+        : locationId === null
+          ? null
+          : String(locationId).trim() || null;
+    // Employee-to-location/table assignment is Pro. Gate any real change (assign, move or
+    // clear); resending the current assignment is a no-op and stays allowed on Basic.
+    if (normalizedLocationId !== undefined || tableIds !== undefined) {
+      const change = await employeeService.describeStaffAssignmentChange(business.id, employeeId.trim(), {
+        locationId: normalizedLocationId,
+        tableIds: tableIds === undefined ? undefined : tableIdList,
+      });
+      if (change.tablesChanged && !(await enforceFeatureForRequest(req, res, "tableQr"))) {
+        return;
+      }
+      if (change.locationChanged && !(await enforceFeatureForRequest(req, res, "locationQr"))) {
         return;
       }
     }
@@ -359,17 +375,7 @@ export async function updateEmployee(req: Request, res: Response) {
       jobTitle: role ?? jobTitle,
       isActive,
       email,
-      ...(locationId !== undefined
-        ? {
-            locationId:
-              locationId === null
-                ? null
-                : (() => {
-                    const s = String(locationId).trim();
-                    return s === "" ? null : s;
-                  })(),
-          }
-        : {}),
+      ...(normalizedLocationId !== undefined ? { locationId: normalizedLocationId } : {}),
       ...(tableIds !== undefined
         ? {
             tableIds: tableIdList,
@@ -378,6 +384,10 @@ export async function updateEmployee(req: Request, res: Response) {
     });
     return res.json(updated);
   } catch (err) {
+    // Plan denials (team limit, teamManagement) keep their structured 403 body for the upgrade prompt.
+    if (isEntitlementDeniedError(err)) {
+      return res.status(err.status).json(err.payload);
+    }
     logServerError("employee.updateEmployee", err);
     const msg = err instanceof Error ? err.message : "";
     const status = msg === "Employee not found" ? 404 : 400;
@@ -413,6 +423,10 @@ export async function patchEmployeeStatus(req: Request, res: Response) {
     );
     return res.json(updated);
   } catch (err) {
+    // Plan denials (team limit, teamManagement) keep their structured 403 body for the upgrade prompt.
+    if (isEntitlementDeniedError(err)) {
+      return res.status(err.status).json(err.payload);
+    }
     logServerError("employee.patchEmployeeStatus", err);
     const msg = err instanceof Error ? err.message : "";
     const status = msg === "Employee not found" ? 404 : 400;
@@ -565,6 +579,12 @@ export async function createEmployee(req: Request, res: Response) {
         return;
       }
     }
+    // Assigning a new employee to a location is Pro (locationQr); "not set" stays allowed.
+    if (parseLocationIdFromBody(req.body)) {
+      if (!(await enforceFeatureForRequest(req, res, "locationQr"))) {
+        return;
+      }
+    }
     const jobTitle = role ?? req.body.jobTitle;
     const explicitLocale =
       typeof req.body.locale === "string" && req.body.locale.trim()
@@ -588,6 +608,10 @@ export async function createEmployee(req: Request, res: Response) {
     const { activationToken: _token, ...safe } = employee;
     return res.status(201).json(safe);
   } catch (err) {
+    // Plan denials (team limit, teamManagement) keep their structured 403 body for the upgrade prompt.
+    if (isEntitlementDeniedError(err)) {
+      return res.status(err.status).json(err.payload);
+    }
     logServerError("employee.createEmployee", err);
     return res.status(400).json({
       message: clientSafeMessage(err, CLIENT_FALLBACK.employee),

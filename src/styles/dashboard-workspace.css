@@ -838,15 +838,15 @@
   }
 }
 
-/* —— Compact locked feature cards (module gates) —— */
-.caretip-dashboard-shell .locked-feature-card {
+/* —— Compact locked feature cards (module gates; also inside portalled dialogs, e.g. staff edit) —— */
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card {
   border: 1px solid hsl(var(--border) / 0.85);
   border-radius: var(--dash-card-radius, 0.75rem);
   background: hsl(var(--card));
   box-shadow: var(--dash-card-shadow, 0 1px 2px rgb(0 0 0 / 0.04));
 }
 
-.caretip-dashboard-shell .locked-feature-card__inner {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__inner {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -856,7 +856,7 @@
   text-align: left;
 }
 
-.caretip-dashboard-shell .locked-feature-card__cta--compact {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__cta--compact {
   flex-shrink: 0;
   min-width: 7.5rem;
   width: auto;
@@ -871,7 +871,7 @@
   box-shadow: none !important;
 }
 
-.caretip-dashboard-shell .locked-feature-card__compact-copy {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__compact-copy {
   display: flex;
   align-items: flex-start;
   gap: 0.625rem;
@@ -879,11 +879,11 @@
   flex: 1;
 }
 
-.caretip-dashboard-shell .locked-feature-card__compact-text {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__compact-text {
   min-width: 0;
 }
 
-.caretip-dashboard-shell .locked-feature-card__icon {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__icon {
   width: 0.875rem;
   height: 0.875rem;
   margin-top: 0.2rem;
@@ -891,14 +891,14 @@
   color: hsl(var(--muted-foreground) / 0.55);
 }
 
-.caretip-dashboard-shell .locked-feature-card__title--compact {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__title--compact {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.3;
   color: hsl(var(--foreground));
 }
 
-.caretip-dashboard-shell .locked-feature-card__subtitle--compact {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__subtitle--compact {
   margin-top: 0.125rem;
   font-size: 0.8125rem;
   line-height: 1.4;
@@ -909,17 +909,17 @@
   overflow: hidden;
 }
 
-.caretip-dashboard-shell .locked-feature-card__cta--compact:hover {
+:is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__cta--compact:hover {
   background: hsl(var(--muted) / 0.5) !important;
 }
 
 @media (max-width: 639px) {
-  .caretip-dashboard-shell .locked-feature-card__inner {
+  :is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__inner {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .caretip-dashboard-shell .locked-feature-card__cta--compact {
+  :is(.caretip-dashboard-shell, [role="dialog"]) .locked-feature-card__cta--compact {
     width: 100%;
     min-width: 0;
   }

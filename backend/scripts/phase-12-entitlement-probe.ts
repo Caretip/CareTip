@@ -163,7 +163,8 @@ async function main() {
       basicState.hasActiveEntitlements &&
         basicState.plan === "basic" &&
         basicState.accessSource === "subscription" &&
-        basicState.capabilities.includes("tableQr") &&
+        !basicState.capabilities.includes("tableQr") &&
+        !basicState.capabilities.includes("locationQr") &&
         !basicState.capabilities.includes("employeeGoals")
         ? "PASS"
         : "FAIL",
@@ -182,18 +183,37 @@ async function main() {
 
     rec(
       "basic-tableQr",
-      (await hasFeature(basicId, "tableQr")) === true ? "PASS" : "FAIL",
-      "tableQr entitled on Basic",
+      (await hasFeature(basicId, "tableQr")) === false && (await hasFeature(basicId, "locationQr")) === false
+        ? "PASS"
+        : "FAIL",
+      "tableQr / locationQr are Pro (not entitled on Basic)",
     );
 
-    const loc1 = await createLocationForBusinessUser(basic.id, `P12 basic loc ${tag}`);
-    rec("basic-first-location", loc1?.id ? "PASS" : "FAIL", "First Basic location created");
+    const planDenied = (e: unknown, capability: string) =>
+      isEntitlementDeniedError(e) &&
+      e.payload.code === PLAN_CAPABILITY_REQUIRED_CODE &&
+      (e.payload as { capability?: string }).capability === capability;
 
-    const table1 = await tablesService.createTableForBusinessUser(basic.id, {
-      name: `P12 t1 ${tag}`,
-      locationId: loc1.id,
-    });
-    rec("basic-first-table", table1?.id ? "PASS" : "FAIL", "First Basic table created (tableQr)");
+    const basicLocDenied = await (async () => {
+      try {
+        await createLocationForBusinessUser(basic.id, `P12 basic loc ${tag}`);
+        return false;
+      } catch (e) {
+        return planDenied(e, "locationQr");
+      }
+    })();
+    rec("basic-first-location", basicLocDenied ? "PASS" : "FAIL", "Basic location create → PLAN_CAPABILITY_REQUIRED (locationQr)");
+
+    const legacyLoc = await prisma.location.create({ data: { name: `P12 legacy ${tag}`, businessId: basicId } });
+    const basicTableDenied = await (async () => {
+      try {
+        await tablesService.createTableForBusinessUser(basic.id, { name: `P12 t1 ${tag}`, locationId: legacyLoc.id });
+        return false;
+      } catch (e) {
+        return planDenied(e, "tableQr");
+      }
+    })();
+    rec("basic-first-table", basicTableDenied ? "PASS" : "FAIL", "Basic table create → PLAN_CAPABILITY_REQUIRED (tableQr), even with a legacy location");
 
     const proState = await resolveSubscriptionEntitlements(proId);
     rec(
@@ -327,11 +347,13 @@ async function main() {
 
     rec(
       "fe-be-basic-caps",
-      capabilitiesForTier("basic").includes("tableQr") &&
+      !capabilitiesForTier("basic").includes("tableQr") &&
+        !capabilitiesForTier("basic").includes("locationQr") &&
+        capabilitiesForTier("basic").includes("employeeQr") &&
         !capabilitiesForTier("basic").includes("employeeGoals")
         ? "PASS"
         : "FAIL",
-      "Backend Basic matrix: tableQr yes, employeeGoals no (frontend file reviewed statically — same lists)",
+      "Backend Basic matrix: employeeQr yes; tableQr, locationQr, employeeGoals no (frontend file reviewed statically — same lists)",
     );
 
     rec(
@@ -345,8 +367,12 @@ async function main() {
 
     rec(
       "fe-be-tableQr-basic",
-      hasSubscriptionCapability("basic", "tableQr") ? "PASS" : "FAIL",
-      "tableQr entitled on Basic (backend)",
+      !hasSubscriptionCapability("basic", "tableQr") &&
+        hasSubscriptionCapability("premium", "tableQr") &&
+        hasSubscriptionCapability("enterprise", "locationQr")
+        ? "PASS"
+        : "FAIL",
+      "tableQr / locationQr are Pro+ (backend)",
     );
 
     const grant = await prisma.sponsoredAccessGrant.create({
