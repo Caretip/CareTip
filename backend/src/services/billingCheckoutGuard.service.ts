@@ -6,6 +6,7 @@ import {
   type OwnedStripeSubscriptionListOutcome,
 } from "./billingLifecycleIntegrity.service.js";
 import { findActiveSponsoredGrantForBusiness } from "./sponsoredAccess.service.js";
+import { resolveSponsoredCapabilityProfile } from "../config/sponsoredAccess.config.js";
 import { isSubscriptionMirrorEntitled } from "../lib/subscription/subscriptionMirrorEntitlement.js";
 import { isInternalBasicSubscription } from "./subscription.service.js";
 
@@ -80,7 +81,11 @@ export function evaluateStripeListOutcomeForCheckout(
  */
 export async function assertSelfServeBillingCheckoutAllowed(businessId: string): Promise<void> {
   const sponsored = await findActiveSponsoredGrantForBusiness(businessId);
-  if (sponsored) {
+  // Only a sponsorship at Pro or above blocks a paid checkout (a starter profile may upgrade).
+  const sponsoredTier = sponsored
+    ? resolveSponsoredCapabilityProfile(sponsored.programmeKey, sponsored.capabilityProfileKey)?.subscriptionTier
+    : null;
+  if (sponsored && sponsoredTier !== "basic") {
     throw new BillingCheckoutBlockedError(
       "Checkout is not available while sponsored access is active.",
       false,

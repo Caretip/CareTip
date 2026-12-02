@@ -1,6 +1,8 @@
 import { Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { ProfileAvatar } from "../../components/ui/profile-avatar";
 import { customerFlowUi as cf } from "./customerFlowUi";
+import { formatStaffRoleLabel } from "../../lib/staffRoleLabel";
 
 export type CustomerTeamPickerEmployee = {
   id: string;
@@ -35,6 +37,7 @@ export function CustomerTeamPicker<T extends CustomerTeamPickerEmployee>({
   employees,
   onPick,
 }: CustomerTeamPickerProps<T>) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-5">
       <div>
@@ -78,7 +81,7 @@ export function CustomerTeamPicker<T extends CustomerTeamPickerEmployee>({
                 </span>
                 {emp.jobTitle ? (
                   <span className="mt-0.5 w-full truncate text-xs leading-snug text-muted-foreground">
-                    {emp.jobTitle}
+                    {formatStaffRoleLabel(emp.jobTitle, t)}
                   </span>
                 ) : null}
                 <button

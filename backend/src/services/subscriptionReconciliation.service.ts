@@ -10,6 +10,8 @@ import {
 import { mapPlanKeyToBusinessTier } from "../lib/subscription/mapSubscriptionPlanKey.js";
 import { STRIPE_BILLING_AUDIT_TYPES } from "../lib/subscription/subscriptionAuditTypes.js";
 import { tryActivateSubscriptionFromStripeForBusiness } from "./subscriptionActivation.service.js";
+import { failClosedForUnknownStripePrice } from "./subscriptionUnknownPrice.service.js";
+import { isUnknownStripePriceError } from "../lib/subscription/mapStripePriceToPlanKey.js";
 
 export type SubscriptionDriftRow = {
   subscriptionId: string;
@@ -117,7 +119,22 @@ export async function reconcileOneSubscription(subscriptionId: string): Promise<
 
   const stripe = getStripeClient();
   const sub = await stripe.subscriptions.retrieve(row.stripeSubscriptionId);
-  const snapshot = buildMirrorSnapshotFromStripeSubscription(sub);
+  let snapshot: ReturnType<typeof buildMirrorSnapshotFromStripeSubscription>;
+  try {
+    snapshot = buildMirrorSnapshotFromStripeSubscription(sub);
+  } catch (err) {
+    if (!isUnknownStripePriceError(err)) throw err;
+    // Audit F6: an unrecognised price is flagged for review and never applied as a plan.
+    const outcome = await failClosedForUnknownStripePrice({
+      businessId: row.businessId,
+      sub,
+      priceId: err.priceId,
+      source: "reconciliation",
+      auditType: STRIPE_BILLING_AUDIT_TYPES.reconciliationRepair,
+      stripeEventId: `internal_reconciliation_${randomUUID()}`,
+    });
+    return outcome === "mirror_removed";
+  }
 
   await applyStripeMirrorTransactional({
     subscriptionRowId: row.id,

@@ -33,6 +33,8 @@ const BASIC_ALLOW: SubscriptionCapability[] = [
   // Pay-per-print physical QR orders are available on Basic (175e5577).
   "physicalQrPrinting",
   "teamManagement",
+  // 02.12 update (Fanny): custom job titles are included on Basic.
+  "customJobTitles",
 ];
 
 const PRO_ONLY: SubscriptionCapability[] = [
@@ -47,8 +49,6 @@ const PRO_ONLY: SubscriptionCapability[] = [
   "multiLocation",
   "employeeGoals",
   "customerFeedback",
-  // Pro-only custom job titles (see git log -S customJobTitles on subscriptionCapabilities.ts).
-  "customJobTitles",
 ];
 
 const results: string[] = [];

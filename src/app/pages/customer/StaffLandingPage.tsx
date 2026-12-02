@@ -26,6 +26,7 @@ import { tippingVenueFromEmployeeAssignment, applyGuestTipVenueSearchParams } fr
 import { rememberGuestTipEmployee } from "../../lib/resolveCustomerEmployeeContext";
 import { navFlashLog } from "../../lib/navigationFlashAudit";
 import { usePublicHtmlBootHandoff } from "../../lib/usePublicHtmlBootHandoff";
+import { formatStaffRoleLabel } from "../../lib/staffRoleLabel";
 
 /**
  * /staff/:slug — Individual QR (Path A).
@@ -238,7 +239,7 @@ export function StaffLandingPage() {
           </div>
           <h2 className="text-balance text-2xl font-semibold tracking-tight text-foreground">{staff.name}</h2>
           {staff.jobTitle ? (
-            <p className="mt-1.5 text-sm font-medium text-muted-foreground">{staff.jobTitle}</p>
+            <p className="mt-1.5 text-sm font-medium text-muted-foreground">{formatStaffRoleLabel(staff.jobTitle, t)}</p>
           ) : null}
 
           {staff.bio ? <p className="mt-5 text-left text-sm leading-relaxed text-muted-foreground">{staff.bio}</p> : null}

@@ -60,6 +60,8 @@ const BASIC_CAPABILITIES: SubscriptionCapability[] = [
   "qrTemplates",
   "physicalQrPrinting",
   "teamManagement",
+  // 02.12 update (Fanny): "inkl. individueller Rollenbezeichnung" on Basic.
+  "customJobTitles",
 ];
 
 const PRO_CAPABILITIES: SubscriptionCapability[] = [
@@ -73,7 +75,6 @@ const PRO_CAPABILITIES: SubscriptionCapability[] = [
   "multiLocation",
   "employeeGoals",
   "customerFeedback",
-  "customJobTitles",
 ];
 
 const ENTERPRISE_FEATURES: EnterpriseFeatureKey[] = [

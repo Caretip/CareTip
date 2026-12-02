@@ -188,7 +188,9 @@ export async function postMyBillingCheckout(req: Request, res: Response) {
     businessId = ctx.businessId;
 
     const entitlements = await resolveSubscriptionEntitlements(ctx.businessId);
-    if (entitlements.accessSource === "sponsored") {
+    // A sponsorship that already grants Pro or more makes a paid checkout pointless; a lower
+    // sponsored profile (starter = Basic) must still be able to buy Pro (audit F1).
+    if (entitlements.accessSource === "sponsored" && entitlements.subscriptionTier !== "basic") {
       return res.status(403).json({
         message: "Checkout is not available while sponsored access is active.",
       });

@@ -1,6 +1,7 @@
 import { SubscriptionEventProcessingResult } from "@prisma/client";
 import type Stripe from "stripe";
-import { mapStripePriceToPlanKey } from "../lib/subscription/mapStripePriceToPlanKey.js";
+import { isUnknownStripePriceError, mapStripePriceToPlanKey } from "../lib/subscription/mapStripePriceToPlanKey.js";
+import { failClosedForUnknownStripePrice } from "./subscriptionUnknownPrice.service.js";
 import type { SubscriptionPlanKey } from "@prisma/client";
 import { STRIPE_BILLING_AUDIT_TYPES, BILLING_CHECKOUT_METADATA_KEYS } from "../lib/subscription/subscriptionAuditTypes.js";
 import { checkoutSessionBoundToBusiness } from "../lib/subscription/checkoutSessionOwnership.js";
@@ -66,11 +67,8 @@ function subscriptionIdFromStripeObject(
   return typeof sub === "string" ? sub : sub.id;
 }
 
+/** Plan from the catalog price only (audit F6) — subscription metadata is not trusted for plans. */
 function planKeyFromStripeSubscription(sub: Stripe.Subscription): SubscriptionPlanKey | null {
-  const fromMeta = metadataLookup(sub.metadata).caretipPlanKey;
-  if (fromMeta === "basic" || fromMeta === "premium" || fromMeta === "enterprise") {
-    return fromMeta;
-  }
   const price = sub.items?.data?.[0]?.price;
   if (!price) return null;
   try {
@@ -212,7 +210,24 @@ async function activateSubscriptionMirrorLocked(params: {
     subscriptionMetadata: sub.metadata ?? {},
   });
 
-  const snapshot = buildMirrorSnapshotFromStripeSubscription(sub);
+  let snapshot: ReturnType<typeof buildMirrorSnapshotFromStripeSubscription>;
+  try {
+    snapshot = buildMirrorSnapshotFromStripeSubscription(sub);
+  } catch (err) {
+    if (!isUnknownStripePriceError(err)) throw err;
+    // Audit F6: an unrecognised price never grants a plan (metadata is not trusted).
+    const meta = metadataLookup(sub.metadata);
+    if (meta.caretipBusinessId && meta.caretipBusinessId !== params.businessId) return "ignored";
+    return failClosedForUnknownStripePrice({
+      businessId: params.businessId,
+      sub,
+      priceId: err.priceId,
+      source,
+      auditType,
+      stripeEventId,
+      billingWebhookClaimToken: params.billingWebhookClaimToken,
+    });
+  }
   const auditPayload = {
     source,
     stripeSubscriptionId: sub.id,

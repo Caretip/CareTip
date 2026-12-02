@@ -27,6 +27,7 @@ import {
 import { createLocationForBusinessUser, deleteLocationForBusinessUser, listLocationsForBusinessUser, updateLocationForBusinessUser } from "../src/services/locations.service.js";
 import { createTableForBusinessUser, listTablesForBusinessUser } from "../src/services/tables.service.js";
 import { updateManagerBusinessProfile } from "../src/services/business.service.js";
+import { assertJobTitleAllowedForBusiness } from "../src/services/employee.service.js";
 
 const BASIC_CAPS: SubscriptionCapability[] = [
   "tipManagement",
@@ -35,6 +36,8 @@ const BASIC_CAPS: SubscriptionCapability[] = [
   "qrTemplates",
   "physicalQrPrinting",
   "teamManagement",
+  // Fanny 02.12 update: individual role designations (custom job titles) are included on Basic.
+  "customJobTitles",
 ];
 
 /** locationQr / tableQr moved to Pro on 2026-12-02 (venue management + area QR). */
@@ -388,8 +391,34 @@ async function testBasicProfileAndLegacyLocations(): Promise<boolean> {
   return true;
 }
 
+/** Custom job titles are a Basic capability (02.12 update); a plan without entitlements is refused. */
+async function testCustomJobTitlesOnBasic(): Promise<boolean> {
+  const basic = await createTestBusiness(BusinessSubscriptionTier.basic);
+  try {
+    await assertJobTitleAllowedForBusiness(basic.businessId, "Rezeption Nachtschicht");
+  } catch (err) {
+    fail(`basic must allow a custom job title: ${String(err)}`);
+    return false;
+  }
+  const none = await createUnentitledTestBusiness();
+  let refused = false;
+  try {
+    await assertJobTitleAllowedForBusiness(none.businessId, "Rezeption Nachtschicht");
+  } catch {
+    refused = true;
+  }
+  if (!refused) {
+    fail("a business without a plan must not create custom job titles");
+    return false;
+  }
+  await assertJobTitleAllowedForBusiness(none.businessId, "Waiter");
+  pass("custom job titles: allowed on Basic; refused without a plan; standard titles always allowed");
+  return true;
+}
+
 async function main() {
   let ok = true;
+  ok = (await testCustomJobTitlesOnBasic()) && ok;
   ok = testTierMatrix() && ok;
   ok = testTipsQueryHelpers() && ok;
   ok = testMaskEmployeeGoals() && ok;

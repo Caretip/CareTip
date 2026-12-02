@@ -32,6 +32,8 @@ import {
   logBillingReconciliationCursorCasStale,
 } from "./subscriptionBillingReconciliationCursor.service.js";
 import { withSubscriptionSyncLease } from "./subscriptionStripeSync.js";
+import { failClosedForUnknownStripePrice } from "./subscriptionUnknownPrice.service.js";
+import { isUnknownStripePriceError } from "../lib/subscription/mapStripePriceToPlanKey.js";
 
 export const BILLING_RECONCILIATION_BATCH_SIZE = resolveBillingReconciliationBatchSize();
 export const BILLING_RECONCILIATION_MAX_SUBS_PER_CUSTOMER = 10;
@@ -227,7 +229,22 @@ async function safeRepairMirrorFromStripe(params: {
     if (fresh === "missing" || fresh === "api_failed") return false;
     const freshMeta = metadataBusinessId(fresh.metadata);
     if (freshMeta && freshMeta !== params.businessId) return false;
-    const snapshot = buildMirrorSnapshotFromStripeSubscription(fresh);
+    let snapshot: ReturnType<typeof buildMirrorSnapshotFromStripeSubscription>;
+    try {
+      snapshot = buildMirrorSnapshotFromStripeSubscription(fresh);
+    } catch (err) {
+      if (!isUnknownStripePriceError(err)) throw err;
+      // Audit F6: never repair a mirror into a plan from an unrecognised price.
+      const outcome = await failClosedForUnknownStripePrice({
+        businessId: params.businessId,
+        sub: fresh,
+        priceId: err.priceId,
+        source: "billing_reconciliation",
+        auditType: STRIPE_BILLING_AUDIT_TYPES.reconciliationRepair,
+        stripeEventId,
+      });
+      return outcome === "mirror_removed";
+    }
     await applyStripeMirrorTransactional({
       subscriptionRowId: params.subscriptionRowId,
       businessId: params.businessId,

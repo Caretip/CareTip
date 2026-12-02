@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { formatStaffRoleLabel } from "../../../lib/staffRoleLabel";
 import { Medal, TrendingUp } from "lucide-react";
 import type { BusinessDashboardStats } from "../../../lib/api";
 import { formatEur } from "../../../lib/formatEur";
@@ -77,7 +78,7 @@ export function TeamLeaderboard({ employees, goals, loading }: TeamLeaderboardPr
                   <EmployeeProfilePhoto src={row.avatar} displayName={row.name} className="h-10 w-10" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-foreground">{row.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{row.jobTitle}</p>
+                    <p className="truncate text-xs text-muted-foreground">{formatStaffRoleLabel(row.jobTitle, t)}</p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="font-semibold tabular-nums text-foreground">{formatEur(row.tipsTotal)}</p>

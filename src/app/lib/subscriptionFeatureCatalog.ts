@@ -130,7 +130,7 @@ const CATALOG: Record<FeatureKey, FeatureCatalogEntry> = {
     benefitKey: "subscription.features.customJobTitles.benefit",
     featureListPrefix: "subscription.features.customJobTitles",
     featureListCount: 3,
-    requiredTier: "premium",
+    requiredTier: "basic",
   },
   brandingCustomization: {
     featureKey: "brandingCustomization",

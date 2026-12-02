@@ -116,32 +116,30 @@ export async function resolveSubscriptionEntitlements(
     },
   });
 
-  if (!row?.subscription) {
-    const sponsoredGrant = await findActiveSponsoredGrantForBusiness(businessId);
-    if (sponsoredGrant) {
-      const sponsored = buildSponsoredState(
-        sponsoredGrant.programmeKey,
-        sponsoredGrant.capabilityProfileKey,
-      );
-      if (sponsored) return sponsored;
-    }
-    return EMPTY_SUBSCRIPTION_ENTITLEMENTS;
+  // Precedence (audit F1, 2026-12-02):
+  //   1. an entitled plan above Basic (paid Stripe Pro, admin-assigned Pro / Enterprise);
+  //   2. an active, unexpired sponsored grant of this business;
+  //   3. the entitled Basic row (the internal Basic default every signup receives);
+  //   4. nothing.
+  // Every signup gets an internal Basic row; sponsorship used to be checked only when no
+  // entitled row existed, so grants never applied to real businesses.
+  const sub = row?.subscription ?? null;
+  const entitledRow = sub && isMirrorRowEntitled(sub) ? sub : null;
+  if (entitledRow && entitledRow.planKey !== "basic") {
+    return buildEntitledState(entitledRow.status, entitledRow.planKey);
   }
 
-  const sub = row.subscription;
-  if (!isMirrorRowEntitled(sub)) {
-    const sponsoredGrant = await findActiveSponsoredGrantForBusiness(businessId);
-    if (sponsoredGrant) {
-      const sponsored = buildSponsoredState(
-        sponsoredGrant.programmeKey,
-        sponsoredGrant.capabilityProfileKey,
-      );
-      if (sponsored) return sponsored;
-    }
-    return EMPTY_SUBSCRIPTION_ENTITLEMENTS;
+  const sponsoredGrant = await findActiveSponsoredGrantForBusiness(businessId);
+  if (sponsoredGrant) {
+    const sponsored = buildSponsoredState(
+      sponsoredGrant.programmeKey,
+      sponsoredGrant.capabilityProfileKey,
+    );
+    if (sponsored) return sponsored;
   }
 
-  return buildEntitledState(sub.status, sub.planKey);
+  if (entitledRow) return buildEntitledState(entitledRow.status, entitledRow.planKey);
+  return EMPTY_SUBSCRIPTION_ENTITLEMENTS;
 }
 
 /** @deprecated Use resolveSubscriptionEntitlements — returns null when no entitled subscription. */
@@ -389,6 +387,44 @@ export async function assertPlanLimitForBusiness(
     return { ok: true };
   }
   return { ok: false, reason: "quota", tier: state.subscriptionTier };
+}
+
+/**
+ * Business stats (`GET /api/business/me/stats`, every scope): strip Pro-only per-employee data a
+ * plan does not include (audit F3, 2026-12-02). Guest-feedback ratings need `customerFeedback`;
+ * monthly goals and goal tracking need `employeeGoals`. Tip totals / counts stay (Basic tip
+ * management). The cached stats object is never mutated — a masked copy is returned.
+ */
+export function maskProOnlyEmployeeStats<T>(
+  stats: T,
+  capabilities: readonly SubscriptionCapability[],
+): T {
+  const hideRatings = !capabilities.includes("customerFeedback");
+  const hideGoals = !capabilities.includes("employeeGoals");
+  if ((!hideRatings && !hideGoals) || !stats || typeof stats !== "object") return stats;
+  const src = stats as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...src };
+  if (Array.isArray(src.employees)) {
+    out.employees = src.employees.map((row) => {
+      if (!row || typeof row !== "object") return row;
+      const e = { ...(row as Record<string, unknown>) };
+      if (hideRatings && "rating" in e) e.rating = null;
+      if (hideGoals && "monthlyGoal" in e) e.monthlyGoal = null;
+      return e;
+    });
+  }
+  if (hideGoals) {
+    if ("employeeGoals" in out) out.employeeGoals = [];
+    const pulse = src.operationalPulse;
+    if (pulse && typeof pulse === "object") {
+      out.operationalPulse = {
+        ...(pulse as Record<string, unknown>),
+        ...("goalsTracked" in (pulse as object) ? { goalsTracked: 0 } : {}),
+        ...("goalsOnTrackOrBetter" in (pulse as object) ? { goalsOnTrackOrBetter: 0 } : {}),
+      };
+    }
+  }
+  return out as T;
 }
 
 export function maskEmployeeGoalsInResponse<T extends Record<string, unknown>>(

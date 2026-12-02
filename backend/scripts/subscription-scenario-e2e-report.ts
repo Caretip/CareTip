@@ -36,8 +36,10 @@ for (const [k, v] of [
   ["SUBSCRIPTION_BILLING_ENABLED", "true"],
   ["SUBSCRIPTION_TRIAL_ENABLED", "true"],
   ["STRIPE_PRICE_PREMIUM_MONTHLY", "price_scenario_premium_monthly"],
-  ["STRIPE_PRICE_BASIC_MONTHLY", "price_scenario_basic_monthly"],
-  ["STRIPE_PRICE_ENTERPRISE_MONTHLY", "price_scenario_enterprise_monthly"],
+  // Basic / Enterprise only resolve through the price catalog (audit F6), so the scenarios use the
+  // real catalog IDs; Pro uses the env checkout price, which the catalog honours.
+  ["STRIPE_PRICE_BASIC_MONTHLY", "price_1TlEhC66w930Tx0ALNcoCaui"],
+  ["STRIPE_PRICE_ENTERPRISE_MONTHLY", "price_1TlEaN66w930Tx0AEenHAABm"],
 ] as const) {
   if (!process.env[k]?.trim()) process.env[k] = v;
 }
@@ -212,6 +214,8 @@ const BASIC_CAPS: SubscriptionCapability[] = [
   // Pay-per-print physical QR orders are available on Basic (175e5577).
   "physicalQrPrinting",
   "teamManagement",
+  // 02.12 update (Fanny): custom job titles are included on Basic.
+  "customJobTitles",
 ];
 
 const PRO_ONLY_CAPS: SubscriptionCapability[] = [
@@ -226,8 +230,6 @@ const PRO_ONLY_CAPS: SubscriptionCapability[] = [
   "multiLocation",
   "employeeGoals",
   "customerFeedback",
-  // Pro-only custom job titles (see git log -S customJobTitles on subscriptionCapabilities.ts).
-  "customJobTitles",
 ];
 
 function assertCapabilityMatrix(tier: BusinessSubscriptionTier | null, label: string): string | null {

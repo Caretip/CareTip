@@ -14,6 +14,7 @@ import type { TipSuccessEmployeeProfile } from "./useTipSuccessEmployeeProfile";
 import { customerFlowUi as cf } from "./customerFlowUi";
 import { usePublicHtmlBootHandoff } from "../../lib/usePublicHtmlBootHandoff";
 import { cn } from "@/lib/utils";
+import { formatStaffRoleLabel } from "../../lib/staffRoleLabel";
 
 export type TipSuccessExperienceProps = {
   venue: CustomerJourneyVenueBrand;
@@ -201,7 +202,9 @@ export function TipSuccessExperience({
               <span className="tip-thanks__label">{t("tipFlow.success.recipientLabel")}</span>
               <span className="tip-thanks__value">
                 <span className="truncate">{employee.name}</span>
-                {employee.role ? <span className="tip-thanks__role truncate">{employee.role}</span> : null}
+                {employee.role ? (
+                  <span className="tip-thanks__role truncate">{formatStaffRoleLabel(employee.role, t)}</span>
+                ) : null}
               </span>
             </div>
             {tipAmount != null && tipAmount > 0 ? (

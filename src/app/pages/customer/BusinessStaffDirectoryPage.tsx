@@ -23,6 +23,7 @@ import { venueBrandFromBusiness } from "./customerJourneyBrand";
 import { headerSelectTeamMember } from "./customerJourneyHeaderCopy";
 import { CustomerTeamPicker } from "./CustomerTeamPicker";
 import { usePublicHtmlBootHandoff } from "../../lib/usePublicHtmlBootHandoff";
+import { staffRoleMatchesQuery } from "../../lib/staffRoleLabel";
 
 /**
  * Path B: `/{businessSlug}` (legacy redirect from `/business/:businessSlug`) — Business QR (staff directory).
@@ -92,9 +93,9 @@ export function BusinessStaffDirectoryPage() {
     const q = query.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
-      (e) => e.name.toLowerCase().includes(q) || e.jobTitle.toLowerCase().includes(q)
+      (e) => e.name.toLowerCase().includes(q) || staffRoleMatchesQuery(e.jobTitle, q, t)
     );
-  }, [data?.employees, query]);
+  }, [data?.employees, query, t]);
 
   const pickEmployee = (emp: BusinessDirectoryEmployee) => {
     if (!data) return;

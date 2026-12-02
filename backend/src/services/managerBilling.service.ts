@@ -310,7 +310,7 @@ export async function createManagerCheckoutSession(params: {
   checkoutFlow?: SubscriptionCheckoutFlow;
 }): Promise<{ sessionId: string; url: string | null }> {
   const entitlements = await resolveSubscriptionEntitlements(params.businessId);
-  if (entitlements.accessSource === "sponsored") {
+  if (entitlements.accessSource === "sponsored" && entitlements.subscriptionTier !== "basic") {
     throw new Error("Checkout is not available while sponsored access is active");
   }
 

@@ -731,13 +731,12 @@
           "feeNoteYearly": "",
           "feeNote": "",
           "description": "Digitale Trinkgeld-Abwicklung für einen einzelnen Betrieb ohne monatliche Fixkosten.",
-          "f0": "Haupt-QR-Code für Ihren Betrieb",
-          "f1": "Mitarbeiter-QR-Codes für Ihr Team",
-          "f2": "Standard QR-Code-Design",
+          "f0": "1 Betrieb mit Haupt-QR-Code & Mitarbeiter-QR-Codes",
+          "f1": "Bis zu 10 aktive Mitarbeiter (inkl. offener Einladungen) mit individueller Rollenbezeichnung",
+          "f2": "Standard QR-Code-Design (ohne Standort-, Tisch- oder Bereichsaufteilung)",
           "f3": "Basis-Dashboard & Trinkgeldverwaltung",
-          "f4": "Team- & Mitarbeiterverwaltung",
-          "f5": "Bis zu 10 aktive Teammitglieder (inkl. ausstehender Einladungen)",
-          "f6": "Standard-Support",
+          "f4": "Gedruckte QR-Codes bestellbar (Berechnung pro Bestellung)",
+          "f5": "Standard-Support",
           "button": "Jetzt kostenfrei starten"
         },
         "business": {
@@ -748,15 +747,16 @@
           "feeNoteMonthly": "bei jährlicher Zahlung (278,40 €/Jahr)",
           "feeNoteYearly": "oder 29 €/Monat",
           "feeNote": "bei jährlicher Zahlung (278,40 €/Jahr)",
-          "description": "Mehrstandort-Übersicht und kostenlose Hardware.",
+          "description": "Mehrstandort-Übersicht, Tisch-QR-Codes und monatlich eine kostenlose Druckbestellung.",
           "f0": "Alle Basic-Funktionen enthalten",
-          "f1": "1 Hardware-Set inkl. (4 Holzaufsteller inkl. Standardversand)",
-          "f2": "Standorte, Tische & Bereichs-QR-Codes, Mehrstandort-Übersicht",
-          "f3": "Erweiterte Statistiken & CSV-Export",
-          "f4": "Trinkgeldziele des Teams verfolgen, Rangliste & Auszeichnungen",
-          "f5": "Persönlicher Ansprechpartner",
-          "f6": "Google- & TripAdvisor-Bewertungsintegration pro Standort",
-          "f7": "Unbegrenzte Teammitglieder",
+          "f1": "Unbegrenzte Mitarbeiter",
+          "f2": "Mehrere Standorte & Filialübersicht",
+          "f3": "Standort-, Tisch- & Bereichs-QR-Codes mit Mitarbeiterzuweisung",
+          "f4": "Google- & TripAdvisor-Bewertungsintegration pro Standort",
+          "f5": "Monatlich 1 kostenlose Druckbestellung (bis zu 8 QR-Drucke inkl. Standardversand)",
+          "f6": "Erweiterte Statistiken & CSV-Export",
+          "f7": "Trinkgeldziele des Teams verfolgen, Rangliste & Auszeichnungen",
+          "f8": "Persönlicher Ansprechpartner",
           "button": "Auf Pro upgraden",
           "trialButton": "30 Tage kostenlos testen",
           "subscribeButton": "30 Tage kostenlos testen"
@@ -769,11 +769,11 @@
           "feeNoteMonthly": "Individuelle Vertragskonditionen",
           "feeNoteYearly": "Individuelle Vertragskonditionen",
           "feeNote": "Individuelle Vertragskonditionen",
-          "description": "Maßgeschneiderte Anbindungen, Multi-Account-Strukturen und dedizierter API-Support für Hotelketten und Filialnetze.",
+          "description": "Maßgeschneidertes Setup und Multi-Account-Strukturen für Hotelketten und Filialnetze. Schnittstellen-Anbindungen auf Anfrage, nach Vereinbarung.",
           "f0": "Alle Pro-Funktionen enthalten",
           "f1": "Unbegrenzte Standorte & Enterprise-Netzwerk",
           "f2": "Vollständiges Custom Design",
-          "f3": "Schnittstellen-Anbindung (API, POS/Kassensysteme, PMS)",
+          "f3": "Schnittstellen-Anbindung (API, POS/Kassensysteme, PMS) auf Anfrage, nach Vereinbarung",
           "f4": "Individuelle Reportings & Exporte",
           "f5": "Dedizierter Key Account Manager & Onboarding",
           "button": "Vertrieb kontaktieren"
@@ -853,7 +853,7 @@
               "description": "Gebrandetes Trinkgeld, CSV-Export und Mehrstandort-Reporting für wachsende Logistikbetriebe."
             },
             "enterprise": {
-              "description": "Individuelle Integrationen und Auszahlungsabläufe für Logistiknetzwerke."
+              "description": "Individuelle Auszahlungsabläufe für Logistiknetzwerke. Integrationen auf Anfrage, nach Vereinbarung."
             }
           }
         },
@@ -1393,8 +1393,8 @@
           "a": "Ja, und das ist unser Kernversprechen. Jede Zahlung wird direkt dem Mitarbeiterprofil zugeordnet, das mit dem QR-Code verknüpft ist. Betreiber und Mitarbeiter können Einnahmen jederzeit transparent im Dashboard einsehen. Kein Trinkgeld geht verloren."
         },
         {
-          "q": "Kann ich meine Einnahmen sofort auszahlen lassen?",
-          "a": "Berechtigte Betriebe können in CareTip eine Sofortauszahlung aus dem verfügbaren Guthaben anfordern. Die Verfügbarkeit hängt von der Stripe-Berechtigung und dem hinterlegten Auszahlungsziel ab. Sofortauszahlungen erfolgen nicht automatisch und stehen nicht jedem Konto zur Verfügung."
+          "q": "Wann und wie werden meine Einnahmen regulär ausgezahlt?",
+          "a": "Die Auszahlungen erfolgen automatisch und gebührenfrei über unseren Zahlungsdienstleister Stripe direkt auf Ihr hinterlegtes Bankkonto. Im regulären Betrieb werden eingegangene Trinkgelder nach 3 Werktagen zur Auszahlung freigegeben (zzgl. üblicher Banklaufzeit). Bei neu registrierten Konten behält Stripe die allererste Auszahlung aus Sicherheitsgründen einmalig für ca. 7 Tage zur Kontoprüfung ein."
         },
         {
           "q": "Wo sehe ich detaillierte Auszahlungsinformationen?",
@@ -2712,7 +2712,7 @@
         "benefit": "Erstelle und nutze eigene Rollen zusätzlich zu den CareTip-Standardtiteln.",
         "f0": "Eigene Rollen für dein Lokal anlegen",
         "f1": "Titel im Team wiederverwenden",
-        "f2": "Enthalten ab Pro"
+        "f2": "Enthalten ab Basic"
       },
       "tableQr": {
         "title": "Tisch-QR-Codes",
@@ -2801,11 +2801,11 @@
         "f2": "Einheitlicher Auftritt für Gäste"
       },
       "apiAccess": {
-        "title": "API-Zugang",
-        "benefit": "CareTip mit Ihren internen Systemen per Enterprise-API verbinden.",
-        "f0": "REST-API-Zugang",
-        "f1": "Integrations-Support",
-        "f2": "Individuelle Automatisierung"
+        "title": "API- & Systemanbindungen (auf Anfrage)",
+        "benefit": "Anbindungen an Ihre internen Systeme (API, POS/Kassensysteme, PMS) sind auf Anfrage und nach gesonderter Vereinbarung möglich.",
+        "f0": "API-Zugang auf Anfrage",
+        "f1": "Integrations-Support auf Anfrage",
+        "f2": "Umfang und Zeitplan individuell vereinbart"
       },
       "multiBrand": {
         "title": "Multi-Marken-Verwaltung",
@@ -6240,8 +6240,8 @@
         "title": "Physische QR-Displays",
         "subtitle": "A5 CareTip Druck mit Ihrem Live-QR bestellen.",
         "loadError": "Physische Branding-Produkte konnten nicht geladen werden.",
-        "basicLockedTitle": "Physischer Druck erfordert Premium",
-        "basicLockedBody": "Basic-Tarife können keine physischen CareTip Flyer bestellen. Für Print auf Premium oder Enterprise upgraden.",
+        "basicLockedTitle": "Druckoptionen je Tarif",
+        "basicLockedBody": "Basic: Gedruckte Haupt- und Mitarbeiter-QR-Codes unter „Aufsteller & Drucke“ bestellen, Berechnung pro Bestellung. Pro bietet zusätzlich individuell gebrandete Druckdesigns, Standort-, Tisch- und Bereichs-QR-Drucke sowie monatlich eine kostenlose Druckbestellung (bis zu 8 Drucke).",
         "chooseProduct": "Drucklayout wählen",
         "chooseProductHint": "Die Adresse wird nur beim Adress-Layout gedruckt.",
         "withAddress": "Mit gedruckter Adresse",
@@ -7563,7 +7563,7 @@
           "title": "Auszahlungsrhythmus",
           "lead": "Legen Sie fest, wie oft verfügbares Guthaben auf Ihr Bankkonto überwiesen wird.",
           "speedNote": "Dies betrifft die Häufigkeit der Auszahlung, nicht wie schnell Kartenzahlungen in Stripe verfügbar werden.",
-          "settlementNote": "Kartenzahlungen werden bei Stripe abgerechnet, bevor sie ausgezahlt werden können. Wie lange das dauert, legt Stripe fest; bei jedem ausstehenden Betrag steht das Datum, ab dem er verfügbar ist. Die Bankbearbeitung kann zusätzliche Zeit benötigen. Dies ist keine Garantie für den Bankgutschriftstermin.",
+          "settlementNote": "Stripe stellt Guthaben in der Regel nach etwa 3 Werktagen für Auszahlungen bereit (Abrechnung). Hinweis: Bei neu registrierten Konten behält Stripe die allererste Auszahlung aus Sicherheitsgründen einmalig für ca. 7 Tage ein. Die Bankbearbeitung kann zusätzliche Zeit benötigen. Dies ist keine Garantie für den Bankgutschriftstermin.",
           "settlementStripeSupport": "CareTip konnte Ihre Stripe-Abrechnungseinstellungen nicht bestätigen. Ausstehende Beträge zeigen weiterhin das Datum, an dem Stripe sie verfügbar macht. Wenden Sie sich an den CareTip-Support, wenn Auszahlungen weiterhin verzögert wirken.",
           "policyPartialSuccess": "Auszahlungsrhythmus: {{schedule}}. Abrechnungskonfiguration: {{settlement}}.",
           "firstPayoutHoldNote": "Stripe kann zusätzlich zur normalen Abrechnungszeit eine separate Wartezeit für die erste Auszahlung oder eine Risikoprüfung anwenden.",
@@ -7928,7 +7928,7 @@
           "f3": "SLA & Compliance",
           "f4": "Mengenpreise",
           "f5": "Multi-Brand-Rollout",
-          "f6": "API- & Integrations-Support",
+          "f6": "API & Integrationen auf Anfrage, nach Vereinbarung",
           "f7": "Rechnungs- & Einkaufsabrechnung"
         }
       },

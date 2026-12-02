@@ -88,7 +88,17 @@ assert(en.includes("€29 / month"), "EN monthly net display");
 assert(en.includes("€278.40 / year"), "EN annual net display");
 assert(en.includes("gridLegalNote"), "EN grid legal note key");
 assert(en.includes("billed annually (€278.40/yr)"), "EN Pro annual billing hint");
-assert(en.includes("Unlimited Tables / QR Codes"), "EN Basic unlimited tables copy");
+// Pricing cards follow the plan matrix (2026-12-02): table / location QR are Pro, so the Basic card
+// must not promise them and the Pro card must (was "Basic: Unlimited Tables / QR Codes" before 9d56edc2).
+const cardBullets = (json: string, tier: "starter" | "business") => {
+  const t = (JSON.parse(json) as { staticPages: { pricing: { tiers: Record<string, Record<string, string>> } } })
+    .staticPages.pricing.tiers[tier];
+  return Object.keys(t).filter((k) => /^f\d+$/.test(k)).map((k) => t[k]).join(" | ");
+};
+assert(!/unlimited tables|tables \/ qr|\btable QR\b|\blocations?\b/i.test(cardBullets(en, "starter").replace(/no location, table or area distribution/i, "")), "EN Basic card must not promise tables or locations");
+assert(!/unbegrenzte tische|\bstandorte\b/i.test(cardBullets(de, "starter")), "DE Basic card must not promise tables or locations");
+assert(/table/i.test(cardBullets(en, "business")) && /location/i.test(cardBullets(en, "business")), "EN Pro card promises location + table QR");
+assert(/tisch/i.test(cardBullets(de, "business")) && /standort/i.test(cardBullets(de, "business")), "DE Pro card promises Standort + Tisch QR");
 assert(!en.includes("€290"), "EN must not advertise €290");
 assert(de.includes("29 € / Monat"), "DE monthly net display");
 assert(de.includes("278,40 € / Jahr"), "DE annual net display");

@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Check, Home } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { BusinessLogoMark } from "../../components/business/BusinessLogoMark";
 import { ProfileAvatar } from "../../components/ui/profile-avatar";
 import { customerFlowUi as cf } from "./customerFlowUi";
 import type { CustomerJourneyEmployeeIdentity, CustomerJourneyVenueBrand } from "./customerJourneyBrand";
 import { CustomerJourneyLanguageSwitcher } from "./CustomerJourneyLanguageSwitcher";
+import { formatStaffRoleLabel } from "../../lib/staffRoleLabel";
 
 export type CustomerJourneyHeaderProps = {
   leading?: ReactNode;
@@ -116,10 +118,11 @@ export function CustomerJourneyHeader({
   variant = "venue",
   className,
 }: CustomerJourneyHeaderProps) {
+  const { t } = useTranslation();
   const employeeLine =
     variant === "venue" && employee
       ? employee.role?.trim()
-        ? `${employee.name} · ${employee.role.trim()}`
+        ? `${employee.name} · ${formatStaffRoleLabel(employee.role, t)}`
         : employee.name
       : null;
 

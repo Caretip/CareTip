@@ -731,13 +731,12 @@
           "feeNoteYearly": "",
           "feeNote": "",
           "description": "Digital tipping solution for a single venue without monthly fixed platform fees.",
-          "f0": "Main Business QR Code",
-          "f1": "Employee QR Codes for Your Team",
-          "f2": "Standard QR Code Design",
+          "f0": "1 venue with main QR code & employee QR codes",
+          "f1": "Up to 10 active employees (pending invites included) with custom role titles",
+          "f2": "Standard QR Code Design (no location, table or area distribution)",
           "f3": "Basic Dashboard & Tip Management",
-          "f4": "Team & Employee Management",
-          "f5": "Up to 10 Active Team Members (incl. Pending Invites)",
-          "f6": "Standard Support",
+          "f4": "Printed QR codes available to order (charged per order)",
+          "f5": "Standard Support",
           "button": "Get Started Free"
         },
         "business": {
@@ -748,15 +747,16 @@
           "feeNoteMonthly": "billed annually (€278.40/yr)",
           "feeNoteYearly": "or €29/month",
           "feeNote": "billed annually (€278.40/yr)",
-          "description": "Multi-location overview, and hardware included.",
+          "description": "Multi-location overview, table QR codes and a free print order every month.",
           "f0": "All Basic features included",
-          "f1": "1 Hardware Starter Pack included (4 wooden displays incl. standard shipping)",
-          "f2": "Locations, Tables & Area QR Codes, Multi-location Overview",
-          "f3": "Advanced Analytics & CSV Export",
-          "f4": "Team Tip Goal Tracking, Leaderboard & Awards",
-          "f5": "Dedicated Account Support",
-          "f6": "Google & TripAdvisor Reviews integration per location",
-          "f7": "Unlimited Team Members",
+          "f1": "Unlimited employees",
+          "f2": "Multi-location & Branch Overview",
+          "f3": "Location, table & area QR codes with staff assignment",
+          "f4": "Google & TripAdvisor Reviews integration per location",
+          "f5": "1 free print order every month (up to 8 QR prints incl. standard shipping)",
+          "f6": "Advanced Analytics & CSV Export",
+          "f7": "Team Tip Goal Tracking, Leaderboard & Awards",
+          "f8": "Dedicated Account Support",
           "button": "Upgrade to Pro",
           "trialButton": "Start 30-Day Free Trial",
           "subscribeButton": "Start 30-Day Free Trial"
@@ -769,11 +769,11 @@
           "feeNoteMonthly": "Custom contract terms",
           "feeNoteYearly": "Custom contract terms",
           "feeNote": "Custom contract terms",
-          "description": "Tailored integrations, multi-account structures, and dedicated API support for hotel groups and franchise networks.",
+          "description": "Tailored setup and multi-account structures for hotel groups and franchise networks. System integrations available on request, subject to agreement.",
           "f0": "All Pro features included",
           "f1": "Unlimited Locations & Enterprise Network",
           "f2": "Full Custom Design",
-          "f3": "System Integrations (API, POS, PMS)",
+          "f3": "System integrations (API, POS, PMS) on request, subject to agreement",
           "f4": "Custom Reporting & Automated Exports",
           "f5": "Dedicated Key Account Manager & Onboarding",
           "button": "Contact Sales"
@@ -853,7 +853,7 @@
               "description": "Branded tipping, CSV exports, and multi-site reporting for growing logistics operations."
             },
             "enterprise": {
-              "description": "Custom integrations and payout flows for logistics networks."
+              "description": "Custom payout flows for logistics networks. Integrations available on request, subject to agreement."
             }
           }
         },
@@ -1393,8 +1393,8 @@
           "a": "Yes, and that is our core promise. Every payment is directly assigned to the employee profile linked to the QR code. Business owners and employees can track earnings transparently in the dashboard at any time. No tip is ever lost."
         },
         {
-          "q": "Can I receive my earnings instantly?",
-          "a": "Eligible businesses can request an Instant Payout from their available balance in CareTip. Availability depends on Stripe eligibility and the connected payout destination. Instant Payout is not automatic and is not available to every account."
+          "q": "When and how are my earnings regularly paid out?",
+          "a": "Payouts are processed automatically and free of charge via our payment provider Stripe directly to your linked bank account. During regular operation, received tips are cleared for payout after 3 business days (plus standard bank processing times). For newly registered accounts, Stripe holds the very first payout once for approx. 7 days for security and account verification purposes."
         },
         {
           "q": "Where can I see detailed payout information?",
@@ -2711,7 +2711,7 @@
         "benefit": "Create and reuse your own roles alongside CareTip’s standard job titles.",
         "f0": "Add custom roles for your venue",
         "f1": "Reuse titles across your team",
-        "f2": "Included on Pro and above"
+        "f2": "Included on Basic and above"
       },
       "tableQr": {
         "title": "Table QR codes",
@@ -2800,11 +2800,11 @@
         "f2": "Welcome & thank-you messaging"
       },
       "apiAccess": {
-        "title": "API access",
-        "benefit": "Connect CareTip to your internal systems with enterprise API support.",
-        "f0": "REST API access",
-        "f1": "Integration support",
-        "f2": "Custom automation hooks"
+        "title": "API & system integrations (on request)",
+        "benefit": "Connections to your internal systems (API, POS, PMS) can be arranged on request, subject to a separate agreement.",
+        "f0": "API access on request",
+        "f1": "Integration support on request",
+        "f2": "Scope and timeline agreed individually"
       },
       "multiBrand": {
         "title": "Multi-brand management",
@@ -6127,8 +6127,8 @@
         "title": "Physical QR Displays",
         "subtitle": "Order A5 CareTip print with your live QR.",
         "loadError": "Could not load physical Branding products.",
-        "basicLockedTitle": "Physical print requires Premium",
-        "basicLockedBody": "Basic plans cannot order physical CareTip flyers. Upgrade to Premium or Enterprise to order print.",
+        "basicLockedTitle": "Print options by plan",
+        "basicLockedBody": "Basic: order printed main and employee QR codes under Order Print Materials, charged per order. Pro adds custom-branded print designs, location, table and area QR prints, and one free print order every month (up to 8 prints).",
         "chooseProduct": "Choose a print layout",
         "chooseProductHint": "Address is printed only on the address layout.",
         "withAddress": "Includes printed address",
@@ -7562,10 +7562,10 @@
           }
         },
         "schedule": {
-          "title": "Payout schedule",
-          "lead": "Choose how often available funds are sent to your bank account.",
-          "speedNote": "This controls payout frequency, not how quickly card payments become available in Stripe.",
-          "settlementNote": "Card payments settle in Stripe before they can be paid out. Stripe sets how long this takes, and each pending amount shows the date it becomes available. Bank processing may add more time, so this is not a guarantee of when money arrives in your bank.",
+          "title": "Payout Schedule",
+          "lead": "Set how often available balances are transferred to your bank account.",
+          "speedNote": "This affects the frequency of payouts, not how quickly card payments become available in Stripe.",
+          "settlementNote": "Stripe typically makes card funds available for payout after about 3 business days (settlement). Note: For newly registered accounts, Stripe holds the very first payout once for approx. 7 days for security verification. Bank processing may require additional time. This is not a guarantee of the bank credit date.",
           "settlementStripeSupport": "CareTip could not confirm your Stripe settlement settings. Pending amounts still show the date Stripe makes them available. Contact CareTip support if payouts still look delayed.",
           "policyPartialSuccess": "Payout schedule update: {{schedule}}. Settlement configuration: {{settlement}}.",
           "firstPayoutHoldNote": "Stripe may apply a separate first-payout or risk review period in addition to normal settlement timing.",
@@ -7930,7 +7930,7 @@
           "f3": "SLA & compliance options",
           "f4": "Volume pricing",
           "f5": "Multi-brand rollout",
-          "f6": "API & integration support",
+          "f6": "API & integrations on request, subject to agreement",
           "f7": "Invoice & procurement billing"
         }
       },

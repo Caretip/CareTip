@@ -1,4 +1,9 @@
-import type { TFunction } from "i18next";
+import {
+  STAFF_ROLE_OTHER_VALUE,
+  STANDARD_STAFF_ROLE_OPTIONS,
+  formatStaffRoleLabel,
+  isPresetStaffRole,
+} from "./staffRoleLabel";
 import { CARETIP_INDUSTRY_DEFINITIONS } from "../data/caretipIndustries";
 
 /** Canonical business type values (stored on Business.businessType). */
@@ -13,51 +18,14 @@ export const BUSINESS_TYPE_I18N: Record<string, string> = Object.fromEntries(
   BUSINESS_TYPE_OPTIONS.map((opt) => [opt.value, opt.labelKey]),
 );
 
-/** Select value for a custom staff job title (stored as free text on Employee.jobTitle). */
-export const STAFF_ROLE_OTHER_VALUE = "__other__";
-
-/**
- * Standard CareTip job titles (Basic plan: select-only).
- * Keep value list in sync with backend `staffRolePresets.ts`.
- */
-export const STANDARD_STAFF_ROLE_OPTIONS = [
-  { value: "Waiter", labelKey: "business.staffPage.roleWaiter" },
-  { value: "Waitress", labelKey: "business.staffPage.roleWaitress" },
-  { value: "Server", labelKey: "business.staffPage.roleServer" },
-  { value: "Bartender", labelKey: "business.staffPage.roleBartender" },
-  { value: "Barista", labelKey: "business.staffPage.roleBarista" },
-  { value: "Chef", labelKey: "business.staffPage.roleChef" },
-  { value: "Host", labelKey: "business.staffPage.roleHost" },
-  { value: "Manager", labelKey: "business.staffPage.roleManager" },
-  { value: "Receptionist", labelKey: "business.staffPage.roleReceptionist" },
-  { value: "Housekeeper", labelKey: "business.staffPage.roleHousekeeper" },
-  { value: "Cleaner", labelKey: "business.staffPage.roleCleaner" },
-  { value: "Barber", labelKey: "business.staffPage.roleBarber" },
-  { value: "Stylist", labelKey: "business.staffPage.roleStylist" },
-  { value: "Nurse", labelKey: "business.staffPage.roleNurse" },
-  { value: "Doctor", labelKey: "business.staffPage.roleDoctor" },
-  { value: "Caregiver", labelKey: "business.staffPage.roleCaregiver" },
-  { value: "Therapist", labelKey: "business.staffPage.roleTherapist" },
-  { value: "Orderly", labelKey: "business.staffPage.roleOrderly" },
-  { value: "Freelancer", labelKey: "business.staffPage.roleFreelancer" },
-  { value: "Driver", labelKey: "business.staffPage.roleDriver" },
-  { value: "Tour Guide", labelKey: "business.staffPage.roleTourGuide" },
-  { value: "Technician", labelKey: "business.staffPage.roleTechnician" },
-] as const;
+/** Role presets and labels live in ./staffRoleLabel (also used by guest pages); re-exported here. */
+export { STAFF_ROLE_OTHER_VALUE, STANDARD_STAFF_ROLE_OPTIONS, formatStaffRoleLabel, isPresetStaffRole };
 
 /** @deprecated Prefer STANDARD_STAFF_ROLE_OPTIONS + optional Other for Pro+. */
 export const STAFF_ROLE_OPTIONS = [
   ...STANDARD_STAFF_ROLE_OPTIONS,
   { value: STAFF_ROLE_OTHER_VALUE, labelKey: "business.staffPage.roleOther" },
 ] as const;
-
-const PRESET_ROLE_VALUES = new Set<string>(
-  STANDARD_STAFF_ROLE_OPTIONS.map((opt) => opt.value),
-);
-
-export function isPresetStaffRole(role: string): boolean {
-  return PRESET_ROLE_VALUES.has(role.trim());
-}
 
 /** Distinct non-preset job titles already used by the team (reusable on Pro+). */
 export function collectCustomStaffRoles(storedRoles: Iterable<string>): string[] {
@@ -92,13 +60,4 @@ export function resolveStaffRoleForSave(role: string, customRole: string): strin
     return customRole.trim();
   }
   return role.trim();
-}
-
-export function formatStaffRoleLabel(role: string, t: TFunction): string {
-  const trimmed = role.trim();
-  if (!trimmed) return "";
-  const preset = STANDARD_STAFF_ROLE_OPTIONS.find((opt) => opt.value === trimmed);
-  if (preset) return t(preset.labelKey);
-  if (trimmed === STAFF_ROLE_OTHER_VALUE) return t("business.staffPage.roleOther");
-  return trimmed;
 }

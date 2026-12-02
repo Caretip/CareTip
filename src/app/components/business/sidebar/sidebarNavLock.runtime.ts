@@ -9,6 +9,7 @@ import {
   getPlanLimitsForTier as backendPlanLimits,
 } from "../../../../../backend/src/config/subscriptionCapabilities";
 import {
+  capabilitiesForTier as frontendCapabilitiesForTier,
   getPlanLimitsForTier,
   hasFeature,
   minimumTierForFeature,
@@ -48,6 +49,18 @@ for (const tier of ["basic", "premium", "enterprise"] as const) {
   }
   assert.deepEqual(getPlanLimitsForTier(tier), backendPlanLimits(tier), `limits drift: ${tier}`);
 }
+// Full matrix: the frontend mirror lists exactly the backend capabilities per tier (no drift).
+for (const tier of ["basic", "premium", "enterprise"] as const) {
+  assert.deepEqual(
+    [...frontendCapabilitiesForTier(tier)].sort(),
+    [...backendCapabilitiesForTier(tier)].sort(),
+    `full capability drift: ${tier}`,
+  );
+}
+// Custom job titles are a Basic capability (02.12 update) on both sides.
+assert.equal(hasFeature("basic", "customJobTitles"), true);
+assert.ok(backendCapabilitiesForTier("basic").includes("customJobTitles"));
+assert.equal(getFeatureCatalog("customJobTitles").requiredTier, "basic");
 assert.equal(hasFeature("basic", "locationQr"), false);
 assert.equal(hasFeature("basic", "tableQr"), false);
 assert.equal(hasFeature("basic", "employeeQr"), true);

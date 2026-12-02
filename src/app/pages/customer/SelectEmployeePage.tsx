@@ -15,6 +15,7 @@ import { CustomerJourneyBackButton } from "./CustomerJourneyHeader";
 import { useCustomerVenueBrand } from "./customerJourneyBrand";
 import { headerSelectTeamMember } from "./customerJourneyHeaderCopy";
 import { CustomerJourneyPrivacyNotice } from "./CustomerJourneyPrivacyNotice";
+import { formatStaffRoleLabel } from "../../lib/staffRoleLabel";
 
 export function SelectEmployeePage() {
   const { t } = useTranslation();
@@ -172,7 +173,7 @@ export function SelectEmployeePage() {
                 <div className="space-y-2 p-3">
                   <div>
                     <h3 className="text-left text-sm font-semibold text-foreground">{employee.name}</h3>
-                    <p className="text-left text-xs text-muted-foreground">{employee.role}</p>
+                    <p className="text-left text-xs text-muted-foreground">{formatStaffRoleLabel(employee.role, t)}</p>
                   </div>
 
                 </div>

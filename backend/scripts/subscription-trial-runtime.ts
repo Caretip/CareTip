@@ -94,8 +94,9 @@ function testIsTrialFlagOnSnapshot(): boolean {
       data: [
         {
           price: {
-            id: "price_premium_monthly",
-            metadata: { caretipPlanKey: "premium" },
+            // Real catalog Pro price (audit F6: plans come from the catalog, never from metadata).
+            id: "price_1TqZcI66w930Tx0AUQL29FY4",
+            metadata: {},
             recurring: { interval: "month" },
           },
         },
@@ -111,6 +112,7 @@ function testIsTrialFlagOnSnapshot(): boolean {
   return true;
 }
 
+/** Audit F6: a catalog price resolves without env; subscription metadata is not consulted. */
 function testPlanKeyFromSubscriptionMetadataFallback(): boolean {
   const sub = {
     id: "sub_meta_fallback",
@@ -140,13 +142,13 @@ function testPlanKeyFromSubscriptionMetadataFallback(): boolean {
   try {
     const snapshot = buildMirrorSnapshotFromStripeSubscription(sub as never);
     if (snapshot.planKey !== SubscriptionPlanKey.premium) {
-      fail(`subscription metadata fallback expected premium, got ${snapshot.planKey}`);
+      fail(`catalog price expected premium, got ${snapshot.planKey}`);
       return false;
     }
-    pass("planKey resolves from subscription metadata when price env map misses");
+    pass("planKey resolves from the catalog price when the env map misses (metadata not used)");
     return true;
   } catch (e) {
-    fail(`subscription metadata fallback threw: ${e instanceof Error ? e.message : String(e)}`);
+    fail(`catalog price resolution threw: ${e instanceof Error ? e.message : String(e)}`);
     return false;
   } finally {
     if (prev !== undefined) process.env.STRIPE_PRICE_PREMIUM_MONTHLY = prev;

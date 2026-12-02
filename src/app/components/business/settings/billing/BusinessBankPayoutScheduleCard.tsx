@@ -80,7 +80,8 @@ export function BusinessBankPayoutScheduleCard({ disabled }: { disabled?: boolea
           <p className="mt-1 text-xs text-muted-foreground">
             {t("business.billing.payouts.schedule.speedNote")}
           </p>
-          {/* No day count here: Stripe's settings can disagree with the available_on it applies. */}
+          {/* Typical timing as worded by product (02.12 update); exact dates per pending amount
+              still come from Stripe's available_on in Payout History. */}
           {data ? (
             <p className="mt-1 text-xs text-muted-foreground">
               {t("business.billing.payouts.schedule.settlementNote")}

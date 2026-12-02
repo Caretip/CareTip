@@ -25,6 +25,7 @@ import { CustomerTeamPicker } from "./CustomerTeamPicker";
 import { CustomerRepeatTipPrompt } from "./CustomerRepeatTipPrompt";
 import { applyGuestTipVenueSearchParams } from "../../lib/guestEmployeeTippingVenue";
 import { usePublicHtmlBootHandoff } from "../../lib/usePublicHtmlBootHandoff";
+import { staffRoleMatchesQuery } from "../../lib/staffRoleLabel";
 
 /**
  * /qr/location/:locationId — Venue QR: business team list in context of one location.
@@ -93,9 +94,9 @@ export function LocationQrLandingPage() {
     return list.filter(
       (e) =>
         e.name.toLowerCase().includes(q) ||
-        e.jobTitle.toLowerCase().includes(q)
+        staffRoleMatchesQuery(e.jobTitle, q, t)
     );
-  }, [data?.employees, query]);
+  }, [data?.employees, query, t]);
 
   const pickEmployee = (emp: BusinessDirectoryEmployee) => {
     if (!data) return;

@@ -17,6 +17,8 @@ import {
   subscriptionBypass,
   featureAccessDeniedPayloadForBusiness,
   isEntitlementDeniedError,
+  maskProOnlyEmployeeStats,
+  resolveSubscriptionEntitlements,
 } from "../services/subscriptionEntitlement.service.js";
 import { getBusinessQrAnalytics, type QrAnalyticsTimeframe } from "../services/qr/qrAnalytics.service.js";
 import {
@@ -527,18 +529,18 @@ export async function getMyStats(req: Request, res: Response) {
       timeframe,
       scope,
     });
-    if (!subscriptionBypass(req)) {
-      const tier = await getSubscriptionTierForBusinessId(business.id);
-      if (!isStatsScopeAllowedForTier(tier, scope)) {
-        return res.status(403).json(await featureAccessDeniedPayloadForBusiness(business.id, "advancedAnalytics"));
-      }
+    const bypass = subscriptionBypass(req);
+    const entitlements = bypass ? null : await resolveSubscriptionEntitlements(business.id);
+    if (entitlements && !isStatsScopeAllowedForTier(entitlements.subscriptionTier, scope)) {
+      return res.status(403).json(await featureAccessDeniedPayloadForBusiness(business.id, "advancedAnalytics"));
     }
     const stats = await logDashboardTiming(
       `business.myStats.${scope}`,
       { businessId: business.id, timeframe, scope },
       () => businessService.getBusinessStats(business.id, timeframe, scope),
     );
-    return res.json(stats);
+    // Audit F3: ratings (customerFeedback) and goals (employeeGoals) only for plans that include them.
+    return res.json(entitlements ? maskProOnlyEmployeeStats(stats, entitlements.capabilities) : stats);
   } catch (err) {
     const businessRow = userId
       ? await businessService.getBusinessIdForManagerUser(userId).catch(() => null)

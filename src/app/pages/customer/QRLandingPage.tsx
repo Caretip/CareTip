@@ -32,6 +32,7 @@ import { formatEur } from "../../lib/formatEur";
 import { getRepeatTipDataForBusiness } from "../../lib/repeatTip";
 import { customerFlowUi as cf } from "./customerFlowUi";
 import { usePublicHtmlBootHandoff } from "../../lib/usePublicHtmlBootHandoff";
+import { staffRoleMatchesQuery } from "../../lib/staffRoleLabel";
 
 export function QRLandingPage() {
   const { t } = useTranslation();
@@ -247,9 +248,9 @@ export function QRLandingPage() {
     const q = poolQuery.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
-      (e) => e.name.toLowerCase().includes(q) || e.jobTitle.toLowerCase().includes(q)
+      (e) => e.name.toLowerCase().includes(q) || staffRoleMatchesQuery(e.jobTitle, q, t)
     );
-  }, [poolEmployees, poolQuery]);
+  }, [poolEmployees, poolQuery, t]);
 
   useEffect(() => {
     if (employeeIdParam && selectedEmployee) {

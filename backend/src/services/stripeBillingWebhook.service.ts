@@ -13,6 +13,8 @@ import {
   findSubscriptionForStripeBilling,
 } from "./subscription.service.js";
 import { activateSubscriptionMirrorFromStripeSubscription } from "./subscriptionActivation.service.js";
+import { failClosedForUnknownStripePrice } from "./subscriptionUnknownPrice.service.js";
+import { isUnknownStripePriceError } from "../lib/subscription/mapStripePriceToPlanKey.js";
 import { BillingWebhookConcurrentDeliveryError } from "./billingWebhookIdempotency.service.js";
 import {
   acquireBillingWebhookProcessingClaim,
@@ -283,7 +285,28 @@ async function handleInvoicePaymentFailed(
     return false;
   }
 
-  const snapshot = buildMirrorSnapshotFromStripeSubscription(sub);
+  let snapshot: ReturnType<typeof buildMirrorSnapshotFromStripeSubscription>;
+  try {
+    snapshot = buildMirrorSnapshotFromStripeSubscription(sub);
+  } catch (err) {
+    if (!isUnknownStripePriceError(err)) throw err;
+    // Audit F6: unknown price → discrepancy for review; may only end access, never grant it.
+    await failClosedForUnknownStripePrice({
+      businessId: row.businessId,
+      sub,
+      priceId: err.priceId,
+      source: "webhook_invoice_payment_failed",
+      auditType: STRIPE_BILLING_AUDIT_TYPES.invoicePaymentFailed,
+      stripeEventId: event.id,
+      billingWebhookClaimToken: ctx.claimToken,
+    });
+    await recordIgnoredBillingEvent({
+      ctx,
+      auditType: STRIPE_BILLING_AUDIT_TYPES.invoicePaymentFailed,
+      payload: { reason: "unknown_stripe_price", stripeSubscriptionId: subId, priceId: err.priceId },
+    });
+    return false;
+  }
   const mapped = mapStripeSubscriptionStatus(sub.status);
   snapshot.status = mapped.status;
 

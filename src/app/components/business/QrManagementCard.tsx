@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { MapPin, User, LayoutGrid, Store } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { formatStaffRoleLabel } from "../../lib/staffRoleLabel";
 import { EmployeeProfilePhoto } from "../ui/profile-avatar";
 import { formatVenueDateTime, resolveBusinessTimezone } from "../../lib/businessVenueTime";
 import { businessUi } from "@/app/components/business/businessDashboardUi";
@@ -189,7 +190,7 @@ export const QrManagementCard = memo(function QrManagementCard({
                 <div className="min-w-0">
                   <h3 className="truncate font-semibold text-foreground">{item.name}</h3>
                   {item.role ? (
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.role}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{formatStaffRoleLabel(item.role, t)}</p>
                   ) : null}
                 </div>
               </div>
@@ -258,7 +259,7 @@ export const QrManagementCard = memo(function QrManagementCard({
                   <div className="min-w-0">
                     <h3 className="qr-studio-asset-card__title !mt-0">{item.name}</h3>
                     {item.role ? (
-                      <p className="text-sm text-muted-foreground">{item.role}</p>
+                      <p className="text-sm text-muted-foreground">{formatStaffRoleLabel(item.role, t)}</p>
                     ) : null}
                   </div>
                 </div>

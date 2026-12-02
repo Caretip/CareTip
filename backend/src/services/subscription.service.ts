@@ -432,15 +432,8 @@ export function buildMirrorSnapshotFromStripeSubscription(
   });
   let planKey: SubscriptionPlanKey;
   try {
-    const resolved = resolvePlanKeyForStripeSubscription(sub, price ?? rawPrice);
-    planKey = resolved.planKey;
-    if (resolved.source === "subscription_metadata") {
-      logTrialSync("mirror.build_snapshot.plan_key_from_subscription_metadata", {
-        stripeSubscriptionId: sub.id,
-        priceId: rawPriceId,
-        planKey,
-      });
-    }
+    // Catalog prices only (audit F6): an unknown price throws UnknownStripePriceError.
+    planKey = resolvePlanKeyForStripeSubscription(sub, price ?? rawPrice).planKey;
   } catch (err) {
     logTrialSync("mirror.build_snapshot.price_map_failed", {
       stripeSubscriptionId: sub.id,

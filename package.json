@@ -26,6 +26,7 @@
     "test:sidebar-nav-lock-venue-qr": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/components/business/sidebar/sidebarNavLock.runtime.ts",
     "test:pricing-plan-copy": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/data/pricingPlanCopy.runtime.ts",
     "test:staff-quota-ui": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/lib/staffQuotaUi.runtime.ts",
+    "test:staff-role-label": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/lib/staffRoleLabel.runtime.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix --report-unused-disable-directives",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{ts,json}\" \"vite.config.ts\"",

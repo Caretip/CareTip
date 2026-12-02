@@ -25,6 +25,7 @@ import { CustomerTeamPicker } from "./CustomerTeamPicker";
 import { CustomerRepeatTipPrompt } from "./CustomerRepeatTipPrompt";
 import { applyGuestTipVenueSearchParams } from "../../lib/guestEmployeeTippingVenue";
 import { usePublicHtmlBootHandoff } from "../../lib/usePublicHtmlBootHandoff";
+import { staffRoleMatchesQuery } from "../../lib/staffRoleLabel";
 
 /**
  * /qr/table/:tableId — Table QR by id: venue + table context, then same team selection as directory.
@@ -99,9 +100,9 @@ export function TableQrLandingPage() {
     return list.filter(
       (e) =>
         e.name.toLowerCase().includes(q) ||
-        e.jobTitle.toLowerCase().includes(q)
+        staffRoleMatchesQuery(e.jobTitle, q, t)
     );
-  }, [data?.employees, query]);
+  }, [data?.employees, query, t]);
 
   const pickEmployee = (emp: BusinessDirectoryEmployee) => {
     if (!data) return;
