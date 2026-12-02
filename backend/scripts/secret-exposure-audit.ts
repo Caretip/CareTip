@@ -69,6 +69,10 @@ const ALLOW_LINE_REGEXES: RegExp[] = [
   /PROJECT_REF:PASSWORD/i,
   /postgres\.PROJECT_REF:PASSWORD/i,
   /PASSWORD@aws-/i,
+  // live-reset rehearsal guard fixtures: user "a", password "b", on loopback or the RFC 5737
+  // documentation address (never routable). Kept out of rehearsal.mjs on purpose: editing that file
+  // changes the reset tool's code hash and invalidates recorded rehearsals / dry runs.
+  /postgresql:\/\/a:b@(?:127\.0\.0\.1|192\.0\.2\.1)[:/]/,
   /placeholder/i,
   /example\.com/i,
   /onboarding@resend\.dev/i,
