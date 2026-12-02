@@ -355,10 +355,11 @@
     "qs": "6.17.1",
     "tar": "7.5.22",
     "protobufjs": "7.6.5",
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "esbuild": "0.28.1",
     "uuid": "11.1.1",
-    "websocket-driver": "0.7.5",
+    "websocket-driver": "0.8.3",
+    "cross-spawn": "7.1.2",
     "socket.io-parser": "4.2.7",
     "nanoid": "3.3.18",
     "deepmerge-ts": "8.0.1"
