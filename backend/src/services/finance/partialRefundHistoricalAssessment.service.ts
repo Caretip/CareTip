@@ -81,7 +81,7 @@ type Row = {
 /** Database phase: one READ ONLY transaction (PostgreSQL rejects writes inside it). */
 async function readRefundedPayables(limit: number): Promise<Row[]> {
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
     return tx.$queryRaw<Row[]>(Prisma.sql`
       WITH refunds AS (
         -- Distinct succeeded guest refunds per tip, matched by tip id or (before the tip existed) by
