@@ -73,11 +73,19 @@
 .caretip-features-page .caretip-features-hero-wise__title,
 .caretip-features-page h1.text-section-title,
 .caretip-pricing-page .caretip-pricing-hero-wise__title,
-.caretip-industry-page .caretip-industry-page__headline,
 .caretip-about-page .caretip-about-split__headline {
   font-size: clamp(2.7rem, 5vw, 4.75rem) !important;
   letter-spacing: -0.03em !important;
   line-height: 1.08 !important;
+}
+
+/* Industry page heroes — moderated: their headlines are full sentences, so the landing scale
+   (72px, 4–5 lines on a laptop) overpowered the hero. ~52px on 1440px, 36px on tablets.
+   Phones (≤767px) keep caretip-marketing-mobile-headline.css sizing. Wording unchanged. */
+.caretip-industry-page .caretip-industry-page__headline {
+  font-size: clamp(2.25rem, 3.6vw, 3.25rem) !important;
+  letter-spacing: -0.025em !important;
+  line-height: 1.1 !important;
 }
 
 /* FAQ + Contact — slightly smaller, two controlled lines */
