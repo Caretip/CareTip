@@ -17,31 +17,24 @@ How a CareTip platform administrator comes into existence and gets platform acce
 
 ## A. First platform administrator (operator provisioning)
 
-**Command** (from `backend/`, on a trusted machine):
-
-```
-ADMIN_SEED_SECRET=<operator value ≥ 8 chars> \
-ADMIN_SEED_TARGET_HOST=<exact hostname in DATABASE_URL>   # only for a non-local database
-NODE_ENV=production ALLOW_ADMIN_SEED_IN_PRODUCTION=true \  # only when NODE_ENV=production
-ADMIN_SEED_OPERATOR="<your name>" ADMIN_SEED_REASON="<why / ticket>" \
-npm run admin:create -- first.admin@example.com
-```
+**Command**: `npm run admin:create -- <email>` from `backend/` (`admin:create:extra` for every later one). Exact procedure, variables and recovery: **[add-platform-admin.md](add-platform-admin.md)**.
 
 `scripts/createAdmin.js`, step by step:
 
 | Check | Behaviour |
 |---|---|
-| `ADMIN_SEED_SECRET` missing / < 8 chars | refuses (proves the run is deliberate) |
-| `NODE_ENV=production` without `ALLOW_ADMIN_SEED_IN_PRODUCTION=true` | refuses |
-| production without `ADMIN_SEED_OPERATOR` + `ADMIN_SEED_REASON`, or password given as a command argument | refuses |
-| Database target (`src/lib/seedDatabaseTarget.ts`) | decided from the **actual connection**: a local database is accepted; any other database only when `ADMIN_SEED_TARGET_HOST` equals its exact hostname (`true`/`1` refused). A refused non-local URL is never even connected to. |
+| Environment source | `ADMIN_SEED_ENV_SOURCE=shell` reads no `.env` file; otherwise a `.env` file that would replace a shell value is refused, and non-local databases are refused. Keys that Prisma's import fills in from `.env` are refused too. |
+| `ADMIN_SEED_CONFIRM_EMAIL` differs from the address | refuses (typo guard, not authentication) |
+| password given as a command argument | always refused |
+| non-local database **or** `NODE_ENV=production` without `ALLOW_ADMIN_SEED_IN_PRODUCTION=true`, `ADMIN_SEED_OPERATOR`, `ADMIN_SEED_REASON` | refuses |
+| Database target (`src/lib/seedDatabaseTarget.ts`) | local: URL and connected server must both be loopback. Non-local, checked **before connecting**: exact hostname (`ADMIN_SEED_TARGET_HOST`) **and** exact Supabase project (`ADMIN_SEED_PROJECT_REF`, from the pooler user name `postgres.<ref>` or a `db.<ref>.supabase.co` host). |
 | Another `SUPER_ADMIN` already exists | refuses unless `ALLOW_MULTIPLE_SUPER_ADMINS=true` (`admin:create:extra` sets it) |
 | Email already used by a non-admin | refuses — never promotes an account |
 | Email already an admin | refuses unless `ALLOW_ADMIN_PASSWORD_RESET=true` (then: new one-time password, `password_change_required`, all sessions revoked) |
 
-**Initial password.** If `ADMIN_INITIAL_PASSWORD` (≥ 12 chars, from the environment, never an argument) is not set, the script generates a random 24-character password that satisfies the password policy (`generateInitialAdminPassword`, crypto RNG) and prints it **once**. Only its bcrypt hash is stored.
+**Initial password.** Generated (24 characters, crypto RNG, all character classes) and printed **once**, only after the database transaction committed. `ADMIN_INITIAL_PASSWORD` (≥ 12 chars) is accepted for local databases only. Only the bcrypt hash is stored.
 
-**What is written.** `User` (`SUPER_ADMIN`, `is_platform_admin = true`, `is_active = true`, `email_verified = true`, **`password_change_required = true`**, MFA not enrolled) and an audit row `platform.admin.created_by_script` with operator and reason.
+**What is written, in one transaction.** `User` (`SUPER_ADMIN`, `is_platform_admin = true`, `is_active = true`, `email_verified = true`, **`password_change_required = true`**, MFA not enrolled), its `user_settings` row, and the audit row `platform.admin.created_by_script` with operator and reason. If any part fails, none of it exists.
 
 **Delivery.** Give the one-time password to its owner over a separate channel (in person, password manager share) — never the same channel as the email address. Until the owner has signed in, the password alone can enrol MFA, so they should sign in straight away.
 

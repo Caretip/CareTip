@@ -255,6 +255,7 @@
     "test:security-hardening-unit": "tsx scripts/security-hardening-unit-runtime.ts",
     "test:account-security-remediation": "tsx scripts/account-security-remediation-runtime.ts",
     "test:admin-security-phase1": "tsx scripts/lib/runWithIsolatedPostgres.ts scripts/admin-security-phase1-runtime.ts",
+    "test:admin-provisioning-safety": "tsx scripts/lib/runWithIsolatedPostgres.ts scripts/admin-provisioning-safety-runtime.ts",
     "test:admin-security-phase2": "tsx scripts/lib/runWithIsolatedPostgres.ts scripts/admin-security-phase2-runtime.ts",
     "test:account-recovery": "tsx scripts/account-recovery-runtime.ts",
     "test:mfa-key-compatibility": "tsx scripts/mfa-key-compatibility-runtime.ts",

@@ -1,157 +1,144 @@
 /**
- * Create or update a Super Admin user (role SUPER_ADMIN, isPlatformAdmin true, isActive true).
- * Does not use the public register API — run on a secure machine with DATABASE_URL set.
+ * Create one platform administrator (role SUPER_ADMIN, isPlatformAdmin, active, verified email,
+ * password change required, MFA enrolled at first sign-in). Runbook: docs/ops/add-platform-admin.md.
  *
- * Requirements:
- * - `ADMIN_SEED_SECRET` must be set in the environment (proves intentional, scripted access).
- * - In production (`NODE_ENV=production`), set `ALLOW_ADMIN_SEED_IN_PRODUCTION=true` or the script exits.
- * - By default only one SUPER_ADMIN may exist; set `ALLOW_MULTIPLE_SUPER_ADMINS=true` to allow more.
+ *   cd backend
+ *   npm run admin:create:extra -- <email>      (when a SUPER_ADMIN already exists)
+ *   npm run admin:create -- <email>            (the very first administrator)
  *
- * - An account that is not already a platform admin is refused: this script never promotes one.
- * - An existing admin's password is left alone unless ALLOW_ADMIN_PASSWORD_RESET=true.
- * - In production, ADMIN_SEED_OPERATOR and ADMIN_SEED_REASON are required for the audit record.
+ * Environment (decided explicitly, see src/lib/adminSeedEnvironment.ts):
+ *   ADMIN_SEED_ENV_SOURCE=shell   only the shell environment is used, no .env file is read.
+ *                                 Required for any non-local database.
+ *   ADMIN_SEED_CONFIRM_EMAIL      must repeat the email address (mistyped-target guard; NOT authentication).
+ * Non-local database, in addition (checked before any connection is opened):
+ *   ALLOW_ADMIN_SEED_IN_PRODUCTION=true, ADMIN_SEED_TARGET_HOST=<exact hostname>,
+ *   ADMIN_SEED_PROJECT_REF=<20-character Supabase project reference>,
+ *   ADMIN_SEED_OPERATOR, ADMIN_SEED_REASON.
  *
- * Usage (from backend directory). Prefer the env var: arguments end up in shell history.
- *   ADMIN_INITIAL_PASSWORD=... node scripts/createAdmin.js <email>
+ * The account, its settings row and the audit record are written in one transaction; the generated
+ * one-time password is printed once, only after that transaction has committed. Passwords are
+ * never accepted on the command line, and never printed anywhere else.
  *
- * Or with npm from repo root:
- *   cd backend && ADMIN_INITIAL_PASSWORD=... npm run admin:create -- admin@example.com
- *
- * The new admin must enrol MFA at first sign-in, then replace the initial password before any
- * platform access (passwordChangeRequired). Without ADMIN_INITIAL_PASSWORD a random one-time
- * password is generated and printed once.
- * Non-local database: ADMIN_SEED_TARGET_HOST must name the exact hostname of DATABASE_URL.
- * See docs/ops/super-admin-procedures.md.
+ * Authorization: running this requires the target database's credentials (DATABASE_URL). Whoever
+ * holds them can already write to the database directly, so no value checked by this script can
+ * authenticate the operator. Access control is: who holds the production database credentials and
+ * who can open a Render Shell. Every run is recorded in audit_logs with operator and reason.
  */
-import "dotenv/config";
-import "../src/loadEnv.js";
-import bcrypt from "bcrypt";
 import { randomBytes } from "node:crypto";
-import { prisma } from "../src/prisma.js";
-import { assertAdminSeedTarget, generateInitialAdminPassword } from "../src/lib/seedDatabaseTarget.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import bcrypt from "bcrypt";
+import {
+  guardedKeysChanged,
+  readAdminSeedEnvFiles,
+  redactDatabaseUrls,
+  resolveAdminSeedEnvironment,
+  validateAdminSeedRequest,
+} from "../src/lib/adminSeedEnvironment.js";
+import {
+  assertAdminSeedTarget,
+  assertNonLocalAdminSeedIdentity,
+  databaseUrlHost,
+  generateInitialAdminPassword,
+  SeedTargetRefusedError,
+  supabaseProjectRefFromUrl,
+} from "../src/lib/seedDatabaseTarget.js";
 
-const email = process.argv[2]?.trim().toLowerCase();
-const suppliedPassword = process.env.ADMIN_INITIAL_PASSWORD ?? process.argv[3];
-const password = suppliedPassword || generateInitialAdminPassword(randomBytes);
-const production = process.env.NODE_ENV === "production";
-const operator = process.env.ADMIN_SEED_OPERATOR?.trim();
-const reason = process.env.ADMIN_SEED_REASON?.trim();
+const backendRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const seedSecret = process.env.ADMIN_SEED_SECRET?.trim();
-if (!seedSecret || seedSecret.length < 8) {
-  console.error(
-    "Refusing to run: set ADMIN_SEED_SECRET in your environment (at least 8 characters).",
-  );
-  console.error("Add it to backend/.env or export it before running this script.");
-  process.exit(1);
-}
-
-if (process.env.NODE_ENV === "production" && process.env.ALLOW_ADMIN_SEED_IN_PRODUCTION !== "true") {
-  console.error(
-    "Refusing to run in production. Set ALLOW_ADMIN_SEED_IN_PRODUCTION=true only when you intentionally seed an admin on a server.",
-  );
-  process.exit(1);
-}
-
-if (!email) {
-  console.error("Usage: [ADMIN_INITIAL_PASSWORD=...] node scripts/createAdmin.js <email>");
-  process.exit(1);
-}
-
-if (password.length < 12) {
-  console.error("Refusing to run: the password must be at least 12 characters.");
-  process.exit(1);
-}
-
-if (production && (process.argv[3] || !operator || !reason)) {
-  console.error("Refusing to run in production: use ADMIN_INITIAL_PASSWORD, and set ADMIN_SEED_OPERATOR and ADMIN_SEED_REASON.");
-  process.exit(1);
-}
+class Refused extends Error {}
 
 async function main() {
-  // Where this writes is decided from the actual connection, not NODE_ENV.
-  await assertAdminSeedTarget(prisma);
-  const allowMultiple = process.env.ALLOW_MULTIPLE_SUPER_ADMINS === "true";
-  if (!allowMultiple) {
-    const other = await prisma.user.findFirst({
-      where: {
-        role: "SUPER_ADMIN",
-        email: { not: email },
-      },
-      select: { id: true, email: true },
-    });
-    if (other) {
-      console.error(
-        "Another SUPER_ADMIN already exists. Set ALLOW_MULTIPLE_SUPER_ADMINS=true to create additional platform admins.",
-      );
-      process.exit(1);
+  // 1. Environment: snapshot first, then decide explicitly (no implicit .env loading).
+  const shellSnapshot = { ...process.env };
+  const shellOnly = shellSnapshot.ADMIN_SEED_ENV_SOURCE?.trim().toLowerCase() === "shell";
+  const files = shellOnly
+    ? {}
+    : readAdminSeedEnvFiles({ root: path.join(backendRoot, "..", ".env"), backend: path.join(backendRoot, ".env") });
+  const { env, source } = resolveAdminSeedEnvironment(shellSnapshot, files);
+
+  // 2. Request and target identity: all checks that need no connection.
+  const request = validateAdminSeedRequest(env, process.argv.slice(2));
+  if (!request.local) assertNonLocalAdminSeedIdentity(env);
+
+  // 3. Load Prisma. Its client fills process.env from backend/.env on import (never overriding):
+  //    a target-deciding key must not appear or change because of that.
+  const { PrismaClient } = await import("@prisma/client");
+  const changed = guardedKeysChanged(shellSnapshot, process.env, { strict: source === "shell" });
+  if (changed.length > 0) {
+    throw new Refused(
+      `Refusing to run: loading modules changed ${changed.join(", ")} (a .env file supplied it). ` +
+        "Remove it from the .env file or run from a directory without one.",
+    );
+  }
+
+  // 4. The exact URL the client will use, re-checked after normalization.
+  let url = env.DATABASE_URL.trim();
+  if (!request.local) {
+    const { getDatabaseUrlForPrisma } = await import("../src/databaseUrl.js");
+    url = getDatabaseUrlForPrisma();
+    if (
+      databaseUrlHost(url) !== databaseUrlHost(env.DATABASE_URL) ||
+      supabaseProjectRefFromUrl(url) !== supabaseProjectRefFromUrl(env.DATABASE_URL)
+    ) {
+      throw new Refused("Refusing to run: the normalized database URL no longer matches the verified target.");
     }
   }
 
-  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true, role: true, isPlatformAdmin: true } });
-  if (existing && (existing.role !== "SUPER_ADMIN" || !existing.isPlatformAdmin)) {
-    console.error("Refusing to run: this email belongs to a non-admin account. Admins must be separate accounts.");
-    process.exit(1);
-  }
-  if (existing && process.env.ALLOW_ADMIN_PASSWORD_RESET !== "true") {
-    console.error("Refusing to run: this admin already exists. Set ALLOW_ADMIN_PASSWORD_RESET=true to change the password.");
-    process.exit(1);
-  }
+  const db = new PrismaClient({ datasources: { db: { url } }, log: ["error"] });
+  try {
+    // Local: proves the server itself is local (tunnel check). Non-local: identity again, no query.
+    await assertAdminSeedTarget(db, env);
+    console.log(
+      request.local
+        ? "Target: local database (verified)."
+        : "Target: non-local database; hostname matches ADMIN_SEED_TARGET_HOST and project matches ADMIN_SEED_PROJECT_REF.",
+    );
 
-  const passwordHash = await bcrypt.hash(password, 10);
-  const saved = existing
-    ? await prisma.user.update({
-        where: { id: existing.id },
-        data: { passwordHash, passwordChangeRequired: true, authTokenVersion: { increment: 1 } },
-        select: { id: true },
-      })
-    : await prisma.user.create({
-        data: {
-          email,
-          passwordHash,
-          role: "SUPER_ADMIN",
-          isPlatformAdmin: true,
-          isActive: true,
-          emailVerified: true,
-          passwordChangeRequired: true,
-        },
-        select: { id: true },
-      });
-  if (existing) {
-    await prisma.refreshToken.updateMany({ where: { userId: saved.id, revokedAt: null }, data: { revokedAt: new Date() } });
-  }
-  await prisma.auditLog.create({
-    data: {
-      userId: saved.id,
-      action: existing ? "platform.admin.password_reset_by_script" : "platform.admin.created_by_script",
-      metadata: JSON.stringify({ operator: operator ?? null, reason: reason ?? null }),
-    },
-  });
-  console.log("Super Admin user saved. At first sign-in: enrol MFA, then set a new password.");
-  if (!suppliedPassword) {
-    console.log(`One-time initial password (shown once): ${password}`);
+    const password = request.suppliedPassword ?? generateInitialAdminPassword(randomBytes);
+    const passwordHash = await bcrypt.hash(password, 12);
+    const { provisionPlatformAdminAccount } = await import("../src/services/adminProvisioning.service.js");
+    const result = await provisionPlatformAdminAccount(db, {
+      email: request.email,
+      passwordHash,
+      operator: request.operator,
+      reason: request.reason,
+      allowMultipleSuperAdmins: request.allowMultipleSuperAdmins,
+      allowPasswordReset: request.allowPasswordReset,
+    });
+
+    // Only reached after the transaction committed.
+    console.log(
+      result.created
+        ? "Platform administrator created (account, settings and audit record in one transaction)."
+        : "New one-time password issued; all sessions of this administrator were ended.",
+    );
+    console.log("At first sign-in: enrol MFA, then set a new password.");
+    if (!request.suppliedPassword) {
+      console.log(`One-time initial password (shown once): ${password}`);
+    }
+  } finally {
+    await db.$disconnect().catch(() => {});
   }
 }
 
-main()
-  .catch((e) => {
-    const msg = String(e?.message ?? e);
-    if (
-      msg.includes("invalid input value for enum") &&
-      msg.includes("SUPER_ADMIN")
-    ) {
-      console.error(msg);
-      console.error(
-        "\nThe database Role enum is missing SUPER_ADMIN. Fix by applying migrations:\n" +
-          "  cd backend && npm run db:migrate:deploy\n" +
-          "Or run in Supabase → SQL Editor:\n" +
-          '  ALTER TYPE "Role" ADD VALUE IF NOT EXISTS \'SUPER_ADMIN\';\n',
-      );
-      process.exit(1);
-    }
-    console.error(e);
+main().catch((e) => {
+  const name = e?.name ?? "";
+  if (e instanceof Refused || e instanceof SeedTargetRefusedError || name === "AdminProvisioningRefusedError") {
+    console.error(e.message);
+    console.error("Nothing was written.");
     process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  }
+  const msg = redactDatabaseUrls(String(e?.message ?? e));
+  if (msg.includes("invalid input value for enum") && msg.includes("SUPER_ADMIN")) {
+    console.error("The database Role enum is missing SUPER_ADMIN: the migrations are not applied (npm run db:migrate:deploy).");
+    process.exit(1);
+  }
+  console.error(`Failed${e?.code ? ` (${e.code})` : ""}: ${msg}`);
+  console.error(
+    "Account and audit record are written in one transaction, so normally nothing was written: fix the cause and run the same command again.\n" +
+      "If the rerun says the administrator already exists, the connection dropped after the commit: run again with " +
+      "ALLOW_ADMIN_PASSWORD_RESET=true to issue a new one-time password (the old one was never shown).",
+  );
+  process.exit(1);
+});

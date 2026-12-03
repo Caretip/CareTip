@@ -52,18 +52,13 @@ Needs a named person, a reason, and sign-off from the business owner.
 
 1. Use a **new, dedicated email** for that person. The script refuses any address that already has a non-admin account. Admin accounts must never double as manager or employee accounts.
 2. Leave `ADMIN_INITIAL_PASSWORD` unset: the script then generates a random one-time password and prints it once. (If you supply one, pass it through the environment, never as an argument.)
-3. Run from a secure machine. The script decides where it writes from the **actual database connection**, not from `NODE_ENV`: a local database is fine; any other database needs `ADMIN_SEED_TARGET_HOST` set to the **exact hostname** in `DATABASE_URL` (a plain `true` is refused).
+3. Follow **[add-platform-admin.md](add-platform-admin.md)** step by step. In short:
+   - `npm run admin:create:extra -- <email>` from `backend/`, preferably in a Render Shell;
+   - `ADMIN_SEED_ENV_SOURCE=shell`, so no `.env` file is read;
+   - `ADMIN_SEED_TARGET_HOST` (exact hostname) **and** `ADMIN_SEED_PROJECT_REF` (the Supabase project), both checked before connecting;
+   - `ALLOW_ADMIN_SEED_IN_PRODUCTION=true`, `ADMIN_SEED_OPERATOR`, `ADMIN_SEED_REASON`, and `ADMIN_SEED_CONFIRM_EMAIL` repeating the address.
 
-```
-cd backend
-ALLOW_MULTIPLE_SUPER_ADMINS=true \
-ALLOW_ADMIN_SEED_IN_PRODUCTION=true \
-ADMIN_SEED_TARGET_HOST=<exact database hostname> \
-ADMIN_SEED_SECRET=<operator value> \
-ADMIN_SEED_OPERATOR="<who is running this>" \
-ADMIN_SEED_REASON="<why, with ticket reference>" \
-npm run admin:create -- new.admin@example.com
-```
+   Account and audit record are written in one transaction, and the password is printed only after the commit.
 
 4. Hand the one-time password to that person over a separate channel. They sign in at `/platform-admin/login`, enrol their authenticator, and are then asked to **set their own password**. The platform stays locked (the API answers `PASSWORD_CHANGE_REQUIRED`) until they do; afterwards they sign in again with the new password and their code.
 5. Run `npm run admin:posture` again.

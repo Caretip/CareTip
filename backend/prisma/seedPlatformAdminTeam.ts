@@ -61,7 +61,7 @@ export type SeedPlatformAdminTeamResult = {
  * Admin security phase 1 (2026-12-03):
  * - each created/reset admin gets its own random initial password (no shared SEED_ADMIN_PASSWORD);
  * - `passwordChangeRequired` blocks platform access until the admin sets their own password;
- * - the database target is checked (local, or the exact host in ADMIN_SEED_TARGET_HOST);
+ * - the database target is checked (local, or the exact host in ADMIN_SEED_TARGET_HOST plus the Supabase project in ADMIN_SEED_PROJECT_REF);
  * - every provisioning step leaves an audit row.
  */
 export async function seedPlatformAdminTeam(

@@ -121,12 +121,13 @@ await check("G4 NODE_ENV is irrelevant: development + hosted URL is still refuse
   await assert.rejects(() => guard.assertDemoSeedTarget(neverDb, env));
   await assert.rejects(() => guard.assertAdminSeedTarget(neverDb, env));
 });
-await check("G5 admin seed on a non-local database needs ADMIN_SEED_TARGET_HOST = exact hostname", async () => {
-  const url = "postgresql://aws-0-eu-central-1.pooler.supabase.com:6543/postgres";
+await check("G5 admin seed on a non-local database needs ADMIN_SEED_TARGET_HOST = exact hostname (and the project reference)", async () => {
+  const url = "postgresql://postgres.aaaabbbbccccddddeeee@aws-0-eu-central-1.pooler.supabase.com:6543/postgres";
   for (const ack of [undefined, "1", "true", "yes", "other.host.example"]) {
-    await assert.rejects(() => guard.assertAdminSeedTarget(neverDb, { DATABASE_URL: url, ADMIN_SEED_TARGET_HOST: ack }), `ack=${ack}`);
+    await assert.rejects(() => guard.assertAdminSeedTarget(neverDb, { DATABASE_URL: url, ADMIN_SEED_TARGET_HOST: ack, ADMIN_SEED_PROJECT_REF: "aaaabbbbccccddddeeee" }), `ack=${ack}`);
   }
-  const ok = await guard.assertAdminSeedTarget(neverDb, { DATABASE_URL: url, ADMIN_SEED_TARGET_HOST: "AWS-0-eu-central-1.pooler.supabase.com" });
+  await assert.rejects(() => guard.assertAdminSeedTarget(neverDb, { DATABASE_URL: url, ADMIN_SEED_TARGET_HOST: "aws-0-eu-central-1.pooler.supabase.com" }), /ADMIN_SEED_PROJECT_REF/);
+  const ok = await guard.assertAdminSeedTarget(neverDb, { DATABASE_URL: url, ADMIN_SEED_TARGET_HOST: "AWS-0-eu-central-1.pooler.supabase.com", ADMIN_SEED_PROJECT_REF: "aaaabbbbccccddddeeee" });
   assert.equal(ok.isLocal, false);
 });
 await check("G6 production DB seed rejection end to end: seedDemoEnvironment with a hosted URL writes nothing", async () => {
