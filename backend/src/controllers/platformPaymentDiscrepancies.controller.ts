@@ -152,6 +152,22 @@ export async function postDiscrepancyAction(req: Request, res: Response) {
   }
 }
 
+/**
+ * GET /platform/business-distribution-integrity — live read-only scan of every business's
+ * distribution ledger, grouped per business. Detection only; never changes money or ledger rows.
+ */
+export async function getBusinessDistributionIntegrity(_req: Request, res: Response) {
+  try {
+    const { buildBusinessDistributionIntegrityReport } = await import(
+      "../services/businessDistributionIntegrityReport.service.js"
+    );
+    return res.json(await buildBusinessDistributionIntegrityReport());
+  } catch (err) {
+    logServerError("platform.getBusinessDistributionIntegrity", err);
+    return res.status(500).json({ message: clientSafeMessage(err, "The integrity check is unavailable") });
+  }
+}
+
 /** GET /platform/internal-jobs/health — last successful run per job from the audit trail. */
 export async function getInternalJobsHealth(_req: Request, res: Response) {
   try {

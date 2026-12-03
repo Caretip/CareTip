@@ -19,6 +19,7 @@ import {
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { PaymentDiscrepancyDetailPanel } from "../../../components/platform/PaymentDiscrepancyDetailPanel";
 import { InternalJobHealthPanel } from "../../../components/platform/InternalJobHealthPanel";
+import { DistributionIntegrityPanel } from "../../../components/platform/DistributionIntegrityPanel";
 import {
   Dialog,
   DialogContent,
@@ -146,6 +147,8 @@ export function PlatformPaymentDiscrepanciesPage() {
       ) : null}
 
       <InternalJobHealthPanel />
+
+      <DistributionIntegrityPanel />
 
       <div className="ac-card flex flex-col gap-3 p-3 sm:flex-row sm:flex-wrap sm:items-end">
         <label className="flex flex-col gap-1 text-xs">

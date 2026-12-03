@@ -349,6 +349,51 @@ await check("J3 in-process jobs need no cron: judged by their own signals, never
   assert.equal(incident.financial, false);
 });
 
+await check("J4 distribution integrity report: live scan grouped per business, named, read-only", async () => {
+  const { buildBusinessDistributionIntegrityReport, groupIntegrityIssues, INTEGRITY_REPORT_ISSUES_PER_BUSINESS } = await import(
+    "../src/services/businessDistributionIntegrityReport.service.js"
+  );
+  // A successful tip for an employee with no payout record is a real finding of the scan.
+  const tip = await prisma.transaction.create({ data: { amount: 7, status: "success", businessId: business.id, employeeId: active.id, stripePaymentIntentId: `pi_j4_${sfx}` } });
+  const ledgerBefore = await prisma.employeeTipPayable.count();
+  const report = await buildBusinessDistributionIntegrityReport();
+  assert.equal(await prisma.employeeTipPayable.count(), ledgerBefore, "the report never writes ledger rows");
+  const mine = report.businesses.find((b) => b.businessId === business.id);
+  assert.ok(mine, "the business with a finding is listed");
+  assert.equal(mine.businessName, business.name, "listed by name");
+  assert.ok((mine.codes.success_transaction_missing_payable ?? 0) >= 1);
+  assert.ok(mine.issues.some((i) => i.transactionId === tip.id), "the exact tip is identified");
+  assert.equal(report.issueCount, report.businesses.reduce((n, b) => n + b.issueCount, 0), "totals add up");
+  assert.ok(typeof report.coverage.complete === "boolean");
+
+  // Grouping: worst business first, issue list capped while counts stay exact.
+  const many = Array.from({ length: INTEGRITY_REPORT_ISSUES_PER_BUSINESS + 5 }, (_, i) => ({
+    code: "aged_held_business" as const, businessId: "b1", employeeId: null, paymentIntentId: null, transactionId: `t${i}`, payableId: null, message: "m",
+  }));
+  const grouped = groupIntegrityIssues(
+    [...many, { ...many[0], businessId: "b2", code: "employee_business_mismatch" as const }],
+    { successWithoutPayableExamined: 0, successWithoutPayableTruncated: false, businessDistributionPayablesExamined: 0, businessDistributionPayablesTruncated: false, allocationAnomaliesTruncated: false, complete: true },
+    new Map([["b1", "One"], ["b2", "Two"]]),
+  );
+  assert.deepEqual(grouped.businesses.map((b) => b.businessName), ["One", "Two"]);
+  assert.equal(grouped.businesses[0].issueCount, INTEGRITY_REPORT_ISSUES_PER_BUSINESS + 5);
+  assert.equal(grouped.businesses[0].issues.length, INTEGRITY_REPORT_ISSUES_PER_BUSINESS);
+  assert.deepEqual(grouped.codes, { aged_held_business: INTEGRITY_REPORT_ISSUES_PER_BUSINESS + 5, employee_business_mismatch: 1 });
+});
+
+await check("J5 integrity alert: once per UTC day across calls; silent when clean; incomplete scans alert", async () => {
+  const { alertOnBusinessDistributionIntegrity } = await import("../src/services/businessDistributionIntegrityReport.service.js");
+  await prisma.paymentOperationLease.deleteMany({ where: { key: { startsWith: "distribution_integrity_alert:2031-" } } });
+  const complete = { successWithoutPayableExamined: 1, successWithoutPayableTruncated: false, businessDistributionPayablesExamined: 1, businessDistributionPayablesTruncated: false, allocationAnomaliesTruncated: false, complete: true };
+  const issue = { code: "aged_held_business" as const, businessId: business.id, employeeId: null, paymentIntentId: null, transactionId: null, payableId: null, message: "m" };
+  const day1 = new Date("2031-02-01T04:45:00Z");
+  assert.equal(await alertOnBusinessDistributionIntegrity([], complete, day1), false, "clean scan: no alert");
+  assert.equal(await alertOnBusinessDistributionIntegrity([issue], complete, day1), true, "first finding of the day alerts");
+  assert.equal(await alertOnBusinessDistributionIntegrity([issue], complete, new Date(day1.getTime() + 3_600_000)), false, "same day: no second alert");
+  const day2 = new Date("2031-02-02T04:45:00Z");
+  assert.equal(await alertOnBusinessDistributionIntegrity([], { ...complete, complete: false }, day2), true, "an incomplete scan alerts even with no findings");
+});
+
 __setReconciliationSessionRetrieveFnForTests(null);
 __setReconciliationSessionsListFnForTests(null);
 __setPaymentIntentsRetrieveFnForTests(null);

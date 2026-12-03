@@ -8943,6 +8943,38 @@
         "handled_outside_caretip": "Außerhalb von CareTip geklärt",
         "reversal_rejected": "Rückbuchung abgelehnt"
       },
+      "distributionIntegrity": {
+        "title": "Integrität der Trinkgeldverteilung",
+        "subtitle": "Live-Prüfung der Verteilungsdaten, nur lesend (dieselbe Prüfung wie der tägliche Integritäts-Job). Sie meldet nur Unstimmigkeiten und ändert nichts. Findet der tägliche Job welche, wird Sentry einmal pro Tag benachrichtigt.",
+        "recheck": "Erneut prüfen",
+        "checking": "Prüfe…",
+        "loadError": "Die Integritätsprüfung konnte nicht geladen werden.",
+        "statusClean": "Keine Unstimmigkeiten",
+        "statusIssues_one": "{{count}} Unstimmigkeit in {{businesses}} Unternehmen",
+        "statusIssues_other": "{{count}} Unstimmigkeiten in {{businesses}} Unternehmen",
+        "statusIncomplete": "Unvollständig: zu viele Einträge für einen Durchlauf",
+        "checkedAt": "Geprüft {{time}}",
+        "byType": "Unstimmigkeiten nach Art",
+        "colBusiness": "Unternehmen",
+        "colTypes": "Arten",
+        "colIssues": "Anzahl",
+        "noBusiness": "Kein Unternehmen zugeordnet",
+        "show": "Details",
+        "hide": "Ausblenden",
+        "more_one": "{{count}} weitere Unstimmigkeit nicht aufgeführt",
+        "more_other": "{{count}} weitere Unstimmigkeiten nicht aufgeführt",
+        "codes": {
+          "orphan_captured_payment_intent": "Zahlung ohne Trinkgeld-Eintrag",
+          "success_transaction_missing_payable": "Trinkgeld ohne Auszahlungseintrag",
+          "payable_charge_model_mismatch": "Auszahlungseintrag: falsches Abrechnungsmodell",
+          "payable_destination_mismatch": "Auszahlungseintrag: falsches Zielkonto",
+          "employee_business_mismatch": "Mitarbeiter gehört zu einem anderen Unternehmen",
+          "anomalous_platform_hold_business_distribution": "Unerwarteter Plattform-Rückhalt",
+          "aged_held_business": "Über 30 Tage für das Unternehmen gehalten",
+          "distribution_allocation_exceeds_payable": "Mehr zugeteilt als geschuldet",
+          "distribution_allocation_tenant_mismatch": "Zuteilung an ein anderes Unternehmen"
+        }
+      },
       "jobHealth": {
         "title": "Status der geplanten Jobs",
         "subtitle": "Letzter erfolgreicher Lauf je überwachtem Job laut Audit-Protokoll (letzte {{days}} Tage). Ein Render-Cron-Job, der nie erscheint, ist nicht gelaufen oder sein Cron-Secret ist falsch. Jobs mit „Webdienst“ brauchen keinen Cron-Dienst: Ihr Status ergibt sich aus der Arbeit selbst.",

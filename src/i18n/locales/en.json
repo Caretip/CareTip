@@ -8945,6 +8945,38 @@
         "handled_outside_caretip": "Handled outside CareTip",
         "reversal_rejected": "Reversal rejected"
       },
+      "distributionIntegrity": {
+        "title": "Distribution integrity",
+        "subtitle": "Live read-only check of tip distribution records (the same check the daily integrity job runs). It only reports inconsistencies; nothing is changed. Sentry is alerted once a day when the daily job finds any.",
+        "recheck": "Check again",
+        "checking": "Checking…",
+        "loadError": "The integrity check could not be loaded.",
+        "statusClean": "No issues found",
+        "statusIssues_one": "{{count}} issue in {{businesses}} business(es)",
+        "statusIssues_other": "{{count}} issues in {{businesses}} business(es)",
+        "statusIncomplete": "Incomplete: too many rows to check in one run",
+        "checkedAt": "Checked {{time}}",
+        "byType": "Issues by type",
+        "colBusiness": "Business",
+        "colTypes": "Issue types",
+        "colIssues": "Issues",
+        "noBusiness": "No business linked",
+        "show": "Details",
+        "hide": "Hide",
+        "more_one": "{{count}} more issue not listed",
+        "more_other": "{{count}} more issues not listed",
+        "codes": {
+          "orphan_captured_payment_intent": "Payment without a tip record",
+          "success_transaction_missing_payable": "Tip without a payout record",
+          "payable_charge_model_mismatch": "Payout record: wrong charge model",
+          "payable_destination_mismatch": "Payout record: wrong destination account",
+          "employee_business_mismatch": "Employee belongs to another business",
+          "anomalous_platform_hold_business_distribution": "Unexpected platform hold",
+          "aged_held_business": "Held for the business over 30 days",
+          "distribution_allocation_exceeds_payable": "Allocated more than is owed",
+          "distribution_allocation_tenant_mismatch": "Allocation to another business"
+        }
+      },
       "jobHealth": {
         "title": "Scheduled job health",
         "subtitle": "Last successful run of each monitored job, from the audit trail (last {{days}} days). A Render cron job that never appears has not run, or its cron secret is wrong. Jobs marked \"Web service\" need no cron service: their status comes from the work itself.",

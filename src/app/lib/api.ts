@@ -6840,6 +6840,49 @@ export type PlatformInternalJobHealth = {
   }>;
 };
 
+export type BusinessDistributionIntegrityIssueCode =
+  | "orphan_captured_payment_intent"
+  | "success_transaction_missing_payable"
+  | "payable_charge_model_mismatch"
+  | "payable_destination_mismatch"
+  | "employee_business_mismatch"
+  | "anomalous_platform_hold_business_distribution"
+  | "aged_held_business"
+  | "distribution_allocation_exceeds_payable"
+  | "distribution_allocation_tenant_mismatch";
+
+export type BusinessDistributionIntegrityIssue = {
+  code: BusinessDistributionIntegrityIssueCode;
+  businessId: string | null;
+  employeeId: string | null;
+  paymentIntentId: string | null;
+  transactionId: string | null;
+  payableId: string | null;
+  message: string;
+};
+
+/** GET /api/platform/business-distribution-integrity — live read-only scan, grouped per business. */
+export type PlatformBusinessDistributionIntegrity = {
+  generatedAt: string;
+  issueCount: number;
+  codes: Partial<Record<BusinessDistributionIntegrityIssueCode, number>>;
+  coverage: { complete: boolean };
+  businesses: Array<{
+    businessId: string | null;
+    businessName: string | null;
+    issueCount: number;
+    codes: Partial<Record<BusinessDistributionIntegrityIssueCode, number>>;
+    issues: BusinessDistributionIntegrityIssue[];
+  }>;
+};
+
+export async function fetchPlatformBusinessDistributionIntegrity(): Promise<PlatformBusinessDistributionIntegrity> {
+  return apiRequest(apiPath("/api/platform/business-distribution-integrity"), {
+    headers: getHeaders(),
+    credentials: "include",
+  });
+}
+
 export async function fetchPlatformInternalJobHealth(): Promise<PlatformInternalJobHealth> {
   return apiRequest(apiPath("/api/platform/internal-jobs/health"), {
     headers: getHeaders(),

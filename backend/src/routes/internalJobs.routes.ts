@@ -272,6 +272,17 @@ router.post("/business-distribution-integrity-scan", async (req, res) => {
       codes: [...new Set(issues.map((row) => row.code))],
       complete: coverage.complete,
     });
+    // Full (all-business) scans alert once per day; a single-business manual check never does.
+    if (!businessId) {
+      try {
+        const { alertOnBusinessDistributionIntegrity } = await import(
+          "../services/businessDistributionIntegrityReport.service.js"
+        );
+        await alertOnBusinessDistributionIntegrity(issues, coverage);
+      } catch (err) {
+        console.error("[businessDistributionIntegrity.scan] alert failed", err instanceof Error ? err.message : "unknown");
+      }
+    }
   }
   return res.json({ ok: true, issueCount: issues.length, issues, coverage });
 });

@@ -56,6 +56,10 @@ router.post(
   platformPaymentDiscrepanciesController.postDiscrepancyAction,
 );
 router.get("/internal-jobs/health", platformPaymentDiscrepanciesController.getInternalJobsHealth);
+router.get(
+  "/business-distribution-integrity",
+  platformPaymentDiscrepanciesController.getBusinessDistributionIntegrity,
+);
 router.get("/disputes", platformDisputesController.listDisputes);
 router.get("/disputes/summary", platformDisputesController.getDisputeSummary);
 router.get("/disputes/:id", platformDisputesController.getDispute);
