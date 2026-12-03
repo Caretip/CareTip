@@ -81,8 +81,7 @@
 /* Page heroes — match landing section scale */
 .caretip-features-page .caretip-features-hero-wise__title,
 .caretip-features-page h1.text-section-title,
-.caretip-pricing-page .caretip-pricing-hero-wise__title,
-.caretip-about-page .caretip-about-split__headline {
+.caretip-pricing-page .caretip-pricing-hero-wise__title {
   font-size: clamp(2.7rem, 5vw, 4.75rem) !important;
   letter-spacing: -0.03em !important;
   line-height: 1.08 !important;
@@ -100,6 +99,7 @@
 /* FAQ + Contact — slightly smaller, two controlled lines */
 .caretip-faq-page .caretip-faq-hero-wise__title,
 .caretip-contact-page .caretip-contact-headline,
+.caretip-about-page .caretip-about-split__headline,
 .caretip-faq-help .caretip-faq-help-hero__title,
 .caretip-features-story .caretip-features-hero__title,
 .caretip-cookies-page .caretip-cookies-hero__title {
@@ -168,13 +168,13 @@
   .caretip-features-page .caretip-features-hero-wise__title,
   .caretip-features-page h1.text-section-title,
   .caretip-pricing-page .caretip-pricing-hero-wise__title,
-  .caretip-industry-page .caretip-industry-page__headline,
-  .caretip-about-page .caretip-about-split__headline {
+  .caretip-industry-page .caretip-industry-page__headline {
     font-size: clamp(2.65rem, 13vw, 4rem) !important;
   }
 
   .caretip-faq-page .caretip-faq-hero-wise__title,
   .caretip-contact-page .caretip-contact-headline,
+  .caretip-about-page .caretip-about-split__headline,
   .caretip-faq-help .caretip-faq-help-hero__title,
   .caretip-features-story .caretip-features-hero__title,
   .caretip-cookies-page .caretip-cookies-hero__title {

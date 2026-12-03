@@ -93,7 +93,18 @@ html.dark .caretip-faq-help-hero__subtitle { color: rgb(163 163 163); }
 /* —— Body: topic rail + grouped questions —— */
 .caretip-faq-help-body { padding-block: 2.5rem 4rem; }
 @media (min-width: 960px) { .caretip-faq-help-body { padding-block: 4rem 5rem; } }
-.caretip-faq-help-body__grid { display: grid; gap: 1.75rem; }
+/* minmax(0, 1fr) + min-width: 0 let the column shrink to the screen; without them the non-wrapping
+   topic row (min-content ≈ 700px) widened the whole grid and clipped the questions on phones. */
+.caretip-faq-help-body__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+.caretip-faq-help-body__grid > * { min-width: 0; }
+.caretip-faq-help-topics ul { scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+.caretip-faq-help-topics ul::-webkit-scrollbar { display: none; }
+.caretip-faq-help-topics li { flex-shrink: 0; scroll-snap-align: start; }
+@media (max-width: 959px) {
+  /* Comfortable touch targets on phones and tablets. */
+  .caretip-faq-help-topic,
+  .caretip-faq-help-chip { min-height: 2.75rem; }
+}
 @media (min-width: 960px) {
   .caretip-faq-help-body__grid { grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; align-items: start; }
 }
