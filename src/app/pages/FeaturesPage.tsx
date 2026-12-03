@@ -1,133 +1,185 @@
-import { useMemo } from "react";
-import { Activity, BarChart3, History, QrCode, Star, Wallet } from "lucide-react";
-import { Trans, useTranslation } from "react-i18next";
+import { useId, useState, type KeyboardEvent } from "react";
+import { Link } from "react-router";
+import {
+  ArrowRight,
+  BarChart3,
+  BellRing,
+  LayoutDashboard,
+  MapPin,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
 import "@/styles/bundles/marketing-pages.css";
-import "@/styles/bundles/features-landing-shared.css";
+import "@/styles/caretip-features-story.css";
 import { PublicPageShell } from "@/components/public/PublicPageShell";
-import { FeaturesPageFinalCta } from "@/components/public/features/FeaturesPageFinalCta";
-import { LandingReveal } from "@/components/landing/LandingReveal";
-import { LandingSectionAccent, type LandingAccentVariant } from "@/components/landing/LandingSectionAccent";
-import { landingHeadlineComponents } from "@/components/landing/landingRichText";
-import { landingCopyVisible, landingUi } from "@/components/landing/landingUi";
-import { landingType } from "@/components/landing/landingTypography";
-import { landingStaggerDelay } from "@/lib/landingMotion";
+import { PublicPageBackLink } from "@/components/public/PublicPageBackLink";
+import { publicPagesBrandUi } from "@/components/public/publicPagesBrandUi";
 import { usePublicMountProbe } from "@/lib/publicMountProbe";
 import { cn } from "@/lib/utils";
 
-const FEATURE_ICONS = [QrCode, Activity, BarChart3, History, Wallet, Star] as const;
-
-const featureAccentVariants: LandingAccentVariant[] = [
-  "spark",
-  "trend",
-  "arrow",
-  "line",
-  "spark",
-  "trend",
+/** staticPages.features.f1…f6 — multi-location (f6) is a Pro capability. */
+const FEATURES: { n: 1 | 2 | 3 | 4 | 5 | 6; icon: LucideIcon; pro?: boolean }[] = [
+  { n: 1, icon: QrCode },
+  { n: 2, icon: LayoutDashboard },
+  { n: 3, icon: BarChart3 },
+  { n: 4, icon: ShieldCheck },
+  { n: 5, icon: BellRing },
+  { n: 6, icon: MapPin, pro: true },
 ];
 
-const cardClassName = cn(
-  "caretip-landing-card caretip-landing-feature-card group relative flex h-full flex-col overflow-hidden rounded-lg",
-  "border border-border/80 bg-card/95",
-);
+type MomentKey = "qr" | "employee" | "analytics" | "payouts";
+const MOMENTS: { key: MomentKey; icon: LucideIcon }[] = [
+  { key: "qr", icon: Smartphone },
+  { key: "employee", icon: Users },
+  { key: "analytics", icon: BarChart3 },
+  { key: "payouts", icon: Wallet },
+];
+
+function AudienceSwitcher() {
+  const { t } = useTranslation();
+  const [active, setActive] = useState<MomentKey>("qr");
+  const baseId = useId();
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const next = MOMENTS[(index + (e.key === "ArrowRight" ? 1 : MOMENTS.length - 1)) % MOMENTS.length];
+    setActive(next.key);
+    document.getElementById(`${baseId}-tab-${next.key}`)?.focus();
+  };
+  const Icon = MOMENTS.find((m) => m.key === active)!.icon;
+  const subtitle = t(`staticPages.features.moments.${active}.subtitle`);
+  return (
+    <div className="caretip-features-audience__switcher">
+      <div role="tablist" aria-label={t("staticPages.features.momentsTitle")} className="caretip-features-audience__tabs">
+        {MOMENTS.map(({ key, icon: TabIcon }, index) => (
+          <button
+            key={key}
+            id={`${baseId}-tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={active === key}
+            aria-controls={`${baseId}-panel`}
+            tabIndex={active === key ? 0 : -1}
+            className={cn("caretip-features-audience__tab", active === key && "is-active")}
+            onClick={() => setActive(key)}
+            onKeyDown={(e) => onKeyDown(e, index)}
+          >
+            <TabIcon className="h-4 w-4" aria-hidden="true" />
+            {t(`staticPages.features.page.tabs.${key}`)}
+          </button>
+        ))}
+      </div>
+      <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-tab-${active}`} className="caretip-features-audience__panel">
+        <span className="caretip-features-audience__icon" aria-hidden="true">
+          <Icon className="h-6 w-6" />
+        </span>
+        <div>
+          <h3>{t(`staticPages.features.moments.${active}.title`)}</h3>
+          {subtitle ? <p className="caretip-features-audience__subtitle">{subtitle}</p> : null}
+          <p className="caretip-features-audience__body">{t(`staticPages.features.moments.${active}.body`)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
- * Features / Funktionen page — text + cards only (no product imagery).
+ * Features page: centred hero (same scale as Pricing / Contact), the six features as one ordered
+ * list beside a sticky intro, an audience switcher, and a light closing card.
  */
 export function FeaturesPage() {
   usePublicMountProbe("FeaturesPage");
-  const { t, i18n } = useTranslation();
-  const sectionSubtitle = t("landing.features.subtitle");
-
-  const items = useMemo(
-    () =>
-      ([1, 2, 3, 4, 5, 6] as const).map((n, idx) => ({
-        key: `i${n}`,
-        Icon: FEATURE_ICONS[idx]!,
-        title: t(`landing.features.i${n}Title`),
-        text: t(`landing.features.i${n}Text`),
-        tag: t(`landing.features.i${n}Tag`),
-      })),
-    [t, i18n.language],
-  );
+  const { t } = useTranslation();
 
   return (
     <PublicPageShell maxWidth="full" contentClassName="pb-0" className="bg-background">
-      <main
-        id="features"
-        className="caretip-features-page caretip-features-page--wise caretip-landing caretip-landing--premium"
-        aria-label={t("nav.features")}
-      >
-        <section
-          className={cn(
-            landingUi.section,
-            landingUi.landingSurface,
-            "caretip-landing-features-section relative overflow-hidden",
-          )}
-        >
-          <div className="caretip-features-optical-rail relative mx-auto px-4 sm:px-6 lg:px-8">
-            <div className={landingUi.sectionIntro}>
-              {landingCopyVisible(t("landing.features.eyebrow")) ? (
-                <div className={landingUi.sectionAccentRow}>
-                  <LandingSectionAccent variant="spark">
-                    {t("landing.features.eyebrow")}
-                  </LandingSectionAccent>
-                </div>
-              ) : null}
-              <h1 className={cn(landingUi.sectionTitle, "caretip-landing-scroll-reveal--visible")}>
-                <Trans
-                  i18nKey="landing.features.title"
-                  components={landingHeadlineComponents}
-                />
+      <main id="features" className="caretip-features-story" aria-label={t("nav.features")}>
+        <section className="caretip-features-hero" aria-labelledby="features-hero-title">
+          <div className="caretip-features-shell">
+            <PublicPageBackLink className="caretip-features-hero__back" />
+            <div className="caretip-features-hero__inner">
+              <p className="caretip-features-eyebrow">{t("staticPages.features.page.eyebrow")}</p>
+              <h1 id="features-hero-title" className="caretip-features-hero__title">
+                {t("staticPages.features.title")}
               </h1>
-              {landingCopyVisible(sectionSubtitle) ? (
-                <p className={cn(landingUi.sectionSubtitle, "caretip-landing-scroll-reveal--visible")}>
-                  {sectionSubtitle}
-                </p>
-              ) : null}
+              <p className="caretip-features-hero__subtitle">
+                <strong>{t("staticPages.features.subtitleLead")}</strong> {t("staticPages.features.subtitleBody")}
+              </p>
+              <div className="caretip-features-hero__actions">
+                <Link to="/signup" className={publicPagesBrandUi.ctaButtonPrimary}>
+                  {t("staticPages.features.ctaButton")}
+                  <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link to="/pricing" className={publicPagesBrandUi.ctaButtonSecondary}>
+                  {t("staticPages.features.page.pricingLink")}
+                </Link>
+              </div>
             </div>
-
-            <ul className="caretip-landing-features-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((item, idx) => {
-                const Icon = item.Icon;
-                return (
-                  <LandingReveal
-                    key={item.key}
-                    as="li"
-                    delay={landingStaggerDelay(idx, 0.07)}
-                    className="h-full"
-                  >
-                    <article className={cardClassName}>
-                      <div className="flex flex-1 flex-col p-4 sm:p-5">
-                        <LandingSectionAccent
-                          compact
-                          variant={featureAccentVariants[idx % featureAccentVariants.length]}
-                          className="caretip-landing-feature-accent mb-2.5 sm:mb-3"
-                        >
-                          {item.title}
-                        </LandingSectionAccent>
-                        <div className="mb-2 flex items-center gap-2">
-                          <Icon
-                            className="h-4 w-4 shrink-0 text-primary"
-                            strokeWidth={2.25}
-                            aria-hidden
-                          />
-                          {landingCopyVisible(item.tag) ? (
-                            <h2 className={cn(landingType.cardTitle, "tracking-tight text-foreground")}>
-                              {item.tag}
-                            </h2>
-                          ) : null}
-                        </div>
-                        <p className={cn(landingUi.cardFeatureBody, "flex-1")}>{item.text}</p>
-                      </div>
-                    </article>
-                  </LandingReveal>
-                );
-              })}
-            </ul>
           </div>
         </section>
 
-        <FeaturesPageFinalCta />
+        <section className="caretip-features-list" aria-labelledby="features-list-title">
+          <div className="caretip-features-shell caretip-features-list__grid">
+            <div className="caretip-features-head caretip-features-list__intro">
+              <h2 id="features-list-title">{t("staticPages.features.page.featuresTitle")}</h2>
+              <p>{t("staticPages.features.page.featuresLead")}</p>
+            </div>
+            <ol className="caretip-features-list__items">
+              {FEATURES.map(({ n, icon: Icon, pro }) => (
+                <li key={n} className="caretip-features-row">
+                  <span className="caretip-features-row__num" aria-hidden="true">
+                    {String(n).padStart(2, "0")}
+                  </span>
+                  <span className="caretip-features-row__icon" aria-hidden="true">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <div className="caretip-features-row__copy">
+                    <div className="caretip-features-row__head">
+                      <h3>{t(`staticPages.features.f${n}Title`)}</h3>
+                      <span className="caretip-features-row__tag">{t(`staticPages.features.f${n}Tag`)}</span>
+                      {pro ? <span className="caretip-features-row__pro">{t("staticPages.features.page.proBadge")}</span> : null}
+                    </div>
+                    <p>{t(`staticPages.features.f${n}Desc`)}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="caretip-features-audience" aria-labelledby="features-audience-title">
+          <div className="caretip-features-shell">
+            <div className="caretip-features-head caretip-features-head--center">
+              <h2 id="features-audience-title">{t("staticPages.features.momentsTitle")}</h2>
+              <p>{t("staticPages.features.momentsSubtitle")}</p>
+            </div>
+            <AudienceSwitcher />
+          </div>
+        </section>
+
+        <section className="caretip-features-cta" aria-labelledby="features-cta-title">
+          <div className="caretip-features-shell">
+            <div className="caretip-features-cta__card">
+              <div>
+                <h2 id="features-cta-title">{t("staticPages.features.ctaTitle")}</h2>
+                <p>{t("staticPages.features.ctaBody")}</p>
+              </div>
+              <div className="caretip-features-cta__actions">
+                <Link to="/signup" className={publicPagesBrandUi.ctaButtonPrimary}>
+                  {t("staticPages.features.ctaButton")}
+                </Link>
+                <Link to="/pricing" className={publicPagesBrandUi.ctaButtonSecondary}>
+                  {t("staticPages.features.page.pricingLink")}
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
     </PublicPageShell>
   );

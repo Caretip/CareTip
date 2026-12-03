@@ -125,7 +125,15 @@
   .caretip-public-marketing-hero .caretip-public-page-hero > h1,
   .caretip-public-marketing-hero-wise__title,
   .caretip-public-marketing-section-title,
-  .caretip-public-warm-dark-cta__title {
+  .caretip-public-warm-dark-cta__title,
+  .caretip-faq-help .caretip-faq-help-hero__title,
+  .caretip-faq-help .caretip-faq-help-support h2,
+  .caretip-features-story .caretip-features-hero__title,
+  .caretip-features-story .caretip-features-head h2,
+  .caretip-features-story .caretip-features-cta h2,
+  .caretip-cookies-page .caretip-cookies-hero__title,
+  .caretip-cookies-page .caretip-cookies-section-head h2,
+  .caretip-cookies-page .caretip-cookies-doc__heading {
     font-size: var(--caretip-mkt-display) !important;
     line-height: var(--caretip-mkt-lh) !important;
     letter-spacing: var(--caretip-mkt-tracking) !important;
@@ -169,7 +177,10 @@
   .caretip-landing .caretip-industries-teaser__sub,
   .caretip-landing .caretip-hero-subtitle,
   .caretip-faq-page .caretip-faq-hero-wise__subtitle,
-  .caretip-contact-page .caretip-contact-subhead {
+  .caretip-contact-page .caretip-contact-subhead,
+  .caretip-faq-help .caretip-faq-help-hero__subtitle,
+  .caretip-features-story .caretip-features-hero__subtitle,
+  .caretip-cookies-page .caretip-cookies-hero__subtitle {
     margin-top: 0.7rem !important;
     max-width: min(100%, 34rem);
   }

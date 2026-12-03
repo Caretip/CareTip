@@ -74,12 +74,13 @@
 
 .caretip-faq-hero-wise__subtitle {
   margin: clamp(0.75rem, 2vw, 1.125rem) auto 0;
-  max-width: none;
+  /* Readable measure: the long tagline breaks into two even lines instead of one full-width line. */
+  max-width: min(100%, 42rem);
   width: 100%;
   font-size: clamp(1rem, 2vw, 1.125rem);
   font-weight: 500;
   line-height: 1.65;
-  text-wrap: pretty;
+  text-wrap: balance;
   color: hsl(var(--foreground) / 0.82);
 }
 

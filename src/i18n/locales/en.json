@@ -553,6 +553,23 @@
       "ctaTitle": "Ready to take your team to the next level?",
       "ctaBody": "Start accepting digital tips, reward your team, and manage everything transparently with CareTip.",
       "ctaButton": "Start free",
+      "page": {
+        "eyebrow": "Features",
+        "featuresTitle": "Everything your team needs to get tipped",
+        "featuresLead": "Six building blocks, one platform: from the first scan to the payout.",
+        "proBadge": "Pro",
+        "pricingLink": "Compare plans",
+        "mockTodayLabel": "Tips today",
+        "mockTodayValue": "€186.50",
+        "mockTeamLabel": "Team on shift",
+        "mockTeamValue": "6",
+        "tabs": {
+          "qr": "Guests",
+          "employee": "Team",
+          "analytics": "Managers",
+          "payouts": "Finance"
+        }
+      },
       "ctaPrimary": "Start free / create your business account",
       "ctaPricing": ""
     },
@@ -1167,12 +1184,28 @@
         },
         {
           "q": "Contact",
-          "a": "Questions about cookies or privacy? Email privacy@caretip.com. For general support, visit our Contact page."
+          "a": "Questions about cookies or privacy? Email support@caretip.de. For general support, visit our Contact page."
         }
       ],
       "footerLastLabel": "Last updated:",
       "footerLastDate": "July 27, 2026",
-      "footerContact": "Questions? privacy@caretip.com"
+      "footerContact": "Questions? support@caretip.de",
+      "page": {
+        "choicesTitle": "Your current choices",
+        "choicesSaved": "Saved on {{date}}",
+        "choicesNone": "You have not made a choice yet. Only essential cookies are active.",
+        "statusAlways": "Always on",
+        "statusOn": "On",
+        "statusOff": "Off",
+        "rejectButton": "Reject non-essential",
+        "categoriesTitle": "Cookie categories",
+        "categoriesLead": "Essential cookies keep CareTip running. Everything else stays off until you allow it.",
+        "badgeRequired": "Required",
+        "badgeOptional": "Optional",
+        "tocTitle": "On this page",
+        "policyTitle": "Policy details",
+        "contactLink": "Email the privacy team"
+      }
     },
     "privacy": {
       "title": "Privacy Policy",
@@ -1407,7 +1440,28 @@
       ],
       "ctaTitle": "Can't find the answer you're looking for?",
       "ctaBody": "No worries, our support team is here to help.",
-      "ctaButton": "Contact Support"
+      "ctaButton": "Contact Support",
+      "help": {
+        "topicsTitle": "Browse by topic",
+        "all": "All questions",
+        "security": {
+          "title": "Security & privacy",
+          "desc": "Payments, card data and GDPR."
+        },
+        "start": {
+          "title": "Getting started",
+          "desc": "How CareTip works, setup and costs."
+        },
+        "payouts": {
+          "title": "Tips & payouts",
+          "desc": "How tips reach your team and get paid out."
+        },
+        "count_one": "{{count}} question",
+        "count_other": "{{count}} questions",
+        "results_one": "{{count}} result for “{{query}}”",
+        "results_other": "{{count}} results for “{{query}}”",
+        "emailSupport": "Email support"
+      }
     }
   },
   "auth": {

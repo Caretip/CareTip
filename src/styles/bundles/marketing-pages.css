@@ -21,3 +21,5 @@
 @import "../caretip-public-web-design.css";
 /* Optical balancing — spacing/composition only; must load last */
 @import "../caretip-marketing-pages-optical-balance.css";
+/* Premium finish for Pricing / Contact / FAQ / Features / Cookies — last so it wins */
+@import "../caretip-marketing-premium.css";

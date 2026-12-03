@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import "@/styles/bundles/marketing-shell.css";
 import { Navigation } from "@/app/components/Navigation";
 import { Footer } from "@/app/components/Footer";
-import { AuthLikePageBackground } from "@/app/components/AuthLikePageBackground";
 import { cn } from "@/lib/utils";
 import { publicPageUi } from "@/components/public/publicPageUi";
 import { usePublicMountProbe } from "@/lib/publicMountProbe";
@@ -23,6 +22,7 @@ const maxWidthClass = {
   full: "mx-auto w-full max-w-[100rem]",
 } as const;
 
+/** Public marketing / legal page frame on the plain theme background (clean white in light mode). */
 export function PublicPageShell({
   children,
   className,
@@ -51,7 +51,6 @@ export function PublicPageShell({
   if (inMarketingShell) {
     return (
       <div data-caretip-route-ready="" data-caretip-public-committed="">
-        <AuthLikePageBackground animated={false} />
         {main}
         <Footer />
       </div>
@@ -60,7 +59,6 @@ export function PublicPageShell({
 
   return (
     <div className={publicPageUi.page} data-caretip-route-ready="" data-caretip-public-committed="">
-      <AuthLikePageBackground animated={false} />
       <div className={publicPageUi.shell}>
         <Navigation />
         {main}

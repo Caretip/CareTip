@@ -11,7 +11,10 @@
 .caretip-industry-page,
 .caretip-about-page,
 .caretip-contact-page,
-.caretip-legal-document-page {
+.caretip-legal-document-page,
+.caretip-faq-help,
+.caretip-features-story,
+.caretip-cookies-page {
   --font-hero-display: "Roboto", "Roboto Fallback", "Inter", ui-sans-serif, system-ui, sans-serif;
   --caretip-marketing-display: "Roboto", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
@@ -62,7 +65,13 @@
 .caretip-legal-document-page .caretip-legal-document__title,
 .caretip-legal-document-page .caretip-legal-document__section-title,
 .caretip-legal-document-page .font-hero-display,
-.caretip-legal-document-page .caretip-legal-prose :is(h1, h2, h3, h4) {
+.caretip-legal-document-page .caretip-legal-prose :is(h1, h2, h3, h4),
+.caretip-faq-help h1,
+.caretip-faq-help h2,
+.caretip-features-story h1,
+.caretip-features-story h2,
+.caretip-cookies-page h1,
+.caretip-cookies-page h2 {
   font-family: var(--caretip-marketing-display) !important;
   font-weight: 500 !important;
   letter-spacing: -0.025em;
@@ -90,7 +99,10 @@
 
 /* FAQ + Contact — slightly smaller, two controlled lines */
 .caretip-faq-page .caretip-faq-hero-wise__title,
-.caretip-contact-page .caretip-contact-headline {
+.caretip-contact-page .caretip-contact-headline,
+.caretip-faq-help .caretip-faq-help-hero__title,
+.caretip-features-story .caretip-features-hero__title,
+.caretip-cookies-page .caretip-cookies-hero__title {
   font-size: clamp(2.25rem, 4vw, 3.55rem) !important;
   letter-spacing: -0.03em !important;
   line-height: 1.12 !important;
@@ -118,7 +130,12 @@
 .caretip-about-page .caretip-about-cta-wise__title,
 .caretip-about-page .caretip-about-beliefs__title,
 .caretip-contact-page .caretip-contact-flow__title,
-.caretip-legal-document-page .caretip-legal-document__section-title {
+.caretip-legal-document-page .caretip-legal-document__section-title,
+.caretip-features-story .caretip-features-head h2,
+.caretip-features-story .caretip-features-cta h2,
+.caretip-faq-help .caretip-faq-help-support h2,
+.caretip-cookies-page .caretip-cookies-section-head h2,
+.caretip-cookies-page .caretip-cookies-doc__heading {
   font-size: clamp(1.85rem, 3.2vw, 2.85rem) !important;
   letter-spacing: -0.05em !important;
   line-height: 1.08 !important;
@@ -157,7 +174,10 @@
   }
 
   .caretip-faq-page .caretip-faq-hero-wise__title,
-  .caretip-contact-page .caretip-contact-headline {
+  .caretip-contact-page .caretip-contact-headline,
+  .caretip-faq-help .caretip-faq-help-hero__title,
+  .caretip-features-story .caretip-features-hero__title,
+  .caretip-cookies-page .caretip-cookies-hero__title {
     font-size: clamp(2.15rem, 9.5vw, 2.85rem) !important;
   }
 

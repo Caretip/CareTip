@@ -553,6 +553,23 @@
       "ctaTitle": "Bereit, dein Team aufs nächste Level zu bringen?",
       "ctaBody": "Digitale Trinkgelder annehmen, dein Team belohnen und alles transparent mit CareTip verwalten.",
       "ctaButton": "Jetzt unverbindlich starten",
+      "page": {
+        "eyebrow": "Funktionen",
+        "featuresTitle": "Alles, was Ihr Team für Trinkgeld braucht",
+        "featuresLead": "Sechs Bausteine, eine Plattform: vom ersten Scan bis zur Auszahlung.",
+        "proBadge": "Pro",
+        "pricingLink": "Tarife vergleichen",
+        "mockTodayLabel": "Trinkgeld heute",
+        "mockTodayValue": "186,50 €",
+        "mockTeamLabel": "Team im Dienst",
+        "mockTeamValue": "6",
+        "tabs": {
+          "qr": "Gäste",
+          "employee": "Team",
+          "analytics": "Management",
+          "payouts": "Finanzen"
+        }
+      },
       "ctaPrimary": "Jetzt unverbindlich starten / Business Account erstellen",
       "ctaPricing": ""
     },
@@ -1167,12 +1184,28 @@
         },
         {
           "q": "Kontakt",
-          "a": "Fragen zu Cookies oder Datenschutz? E-Mail: privacy@caretip.com. Für allgemeinen Support besuchen Sie unsere Kontaktseite."
+          "a": "Fragen zu Cookies oder Datenschutz? E-Mail: support@caretip.de. Für allgemeinen Support besuchen Sie unsere Kontaktseite."
         }
       ],
       "footerLastLabel": "Zuletzt aktualisiert:",
       "footerLastDate": "27. Juli 2026",
-      "footerContact": "Fragen? privacy@caretip.com"
+      "footerContact": "Fragen? support@caretip.de",
+      "page": {
+        "choicesTitle": "Ihre aktuelle Auswahl",
+        "choicesSaved": "Gespeichert am {{date}}",
+        "choicesNone": "Sie haben noch keine Auswahl getroffen. Aktiv sind nur notwendige Cookies.",
+        "statusAlways": "Immer aktiv",
+        "statusOn": "An",
+        "statusOff": "Aus",
+        "rejectButton": "Nicht notwendige ablehnen",
+        "categoriesTitle": "Cookie-Kategorien",
+        "categoriesLead": "Notwendige Cookies halten CareTip am Laufen. Alles andere bleibt aus, bis Sie es erlauben.",
+        "badgeRequired": "Erforderlich",
+        "badgeOptional": "Optional",
+        "tocTitle": "Auf dieser Seite",
+        "policyTitle": "Details zur Richtlinie",
+        "contactLink": "E-Mail an das Datenschutz-Team"
+      }
     },
     "privacy": {
       "title": "Datenschutzerklärung",
@@ -1407,7 +1440,28 @@
       ],
       "ctaTitle": "Nicht die passende Antwort gefunden?",
       "ctaBody": "Kein Problem, unser Support-Team hilft euch gerne persönlich weiter.",
-      "ctaButton": "Jetzt Support kontaktieren"
+      "ctaButton": "Jetzt Support kontaktieren",
+      "help": {
+        "topicsTitle": "Nach Thema suchen",
+        "all": "Alle Fragen",
+        "security": {
+          "title": "Sicherheit & Datenschutz",
+          "desc": "Zahlungen, Kartendaten und DSGVO."
+        },
+        "start": {
+          "title": "Erste Schritte",
+          "desc": "So funktioniert CareTip, Einrichtung und Kosten."
+        },
+        "payouts": {
+          "title": "Trinkgeld & Auszahlungen",
+          "desc": "Wie Trinkgeld Ihr Team erreicht und ausgezahlt wird."
+        },
+        "count_one": "{{count}} Frage",
+        "count_other": "{{count}} Fragen",
+        "results_one": "{{count}} Ergebnis für „{{query}}“",
+        "results_other": "{{count}} Ergebnisse für „{{query}}“",
+        "emailSupport": "E-Mail an den Support"
+      }
     }
   },
   "auth": {

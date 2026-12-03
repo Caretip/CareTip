@@ -1,0 +1,277 @@
+/*
+ * Premium finish for Pricing, Contact, FAQ, Features and Cookies.
+ *
+ * - Clean white canvas in light mode: no tinted heroes, glows, cream cards or grey bands;
+ *   sections are separated by hairline rules instead of colour.
+ * - Brand orange #eb992c as a restrained accent: a short bar before each page label, icons,
+ *   a thin top rule on closing cards, the selected FAQ topic and the primary buttons.
+ *   Never darkened; text on orange is dark (#1c1812); labels next to the bar stay near-black
+ *   because orange text on white does not reach a readable contrast.
+ * - Dark mode keeps its theme surfaces; only the accents apply there.
+ */
+:root {
+  --mk-accent: #eb992c;
+  --mk-ink: #1c1812;
+  --mk-line: hsl(var(--border));
+  --mk-card-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 18px 40px -28px rgb(15 23 42 / 0.18);
+}
+
+/* —— 1. White canvas (light mode) —— */
+html:not(.dark) :is(.caretip-pricing-page, .caretip-contact-page, .caretip-faq-help, .caretip-features-story, .caretip-cookies-page),
+html:not(.dark) :is(.caretip-faq-help-hero, .caretip-features-hero, .caretip-cookies-hero, .caretip-features-audience, .caretip-cookies-doc) {
+  background: #ffffff !important;
+  background-image: none !important;
+}
+/* Dark mode: the plain theme background, no warm page-wide glow. */
+html.dark :is(.caretip-pricing-page, .caretip-contact-page, .caretip-faq-help, .caretip-features-story, .caretip-cookies-page) {
+  background: hsl(var(--background)) !important;
+  background-image: none !important;
+}
+:is(.caretip-pricing-page, .caretip-pricing-page--wise) :is(.caretip-pricing-hero-v2__glow, .caretip-pricing-cards-stage__glow) {
+  display: none !important;
+}
+
+/* —— 2. Page label: short orange bar + near-black text —— */
+:is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow),
+.caretip-contact-page .caretip-contact-eyebrow,
+.caretip-pricing-page .caretip-pricing-hero-v2__badge {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  font-size: 0.6875rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.2em !important;
+  text-transform: uppercase;
+  color: hsl(var(--foreground)) !important;
+}
+:is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow)::before,
+.caretip-contact-page .caretip-contact-eyebrow::before,
+.caretip-pricing-page .caretip-pricing-hero-v2__badge::before {
+  content: "";
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--mk-accent);
+}
+.caretip-pricing-page .caretip-pricing-hero-v2__badge svg { display: none !important; }
+
+/* —— 3. Icon tiles: white tile, hairline, orange glyph —— */
+:is(.caretip-faq-help-group__icon, .caretip-features-row__icon, .caretip-features-audience__icon, .caretip-cookies-card__icon) {
+  border: 1px solid var(--mk-line);
+  background: hsl(var(--card)) !important;
+  color: var(--mk-accent) !important;
+}
+.caretip-contact-page .caretip-contact-service__icon { color: var(--mk-accent) !important; }
+
+/* —— 4. Closing cards: white, hairline, soft lift, thin orange top rule —— */
+:is(.caretip-features-cta__card, .caretip-faq-help-support .caretip-faq-help-shell) {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--mk-line) !important;
+  background: hsl(var(--card)) !important;
+  box-shadow: var(--mk-card-shadow);
+}
+:is(.caretip-features-cta__card, .caretip-faq-help-support .caretip-faq-help-shell)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--mk-accent);
+}
+
+/* Closing card copy takes the free width; titles break into even lines. */
+:is(.caretip-faq-help-support__inner, .caretip-features-cta__card) > div:first-child { flex: 1 1 auto; min-width: 0; }
+:is(.caretip-faq-help-support, .caretip-features-cta) h2 { text-wrap: balance; }
+
+/* Pricing's closing card gets the same thin orange top rule (its own surface is kept). */
+.caretip-pricing-page .caretip-pricing-cta-wise__inner {
+  position: relative;
+  border: 1px solid var(--mk-line);
+}
+.caretip-pricing-page .caretip-pricing-cta-wise__inner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--mk-accent);
+}
+
+/* —— 5. Cards and panels share one quiet surface —— */
+:is(.caretip-faq-help-group__list, .caretip-features-audience__panel, .caretip-cookies-card, .caretip-cookies-panel, .caretip-cookies-contact) {
+  box-shadow: var(--mk-card-shadow);
+}
+.caretip-cookies-contact { border-style: solid !important; border-color: var(--mk-line) !important; }
+
+/* —— 6. Selected FAQ topic: white with an orange edge (no tint) —— */
+.caretip-faq-help .caretip-faq-help-topic--active,
+.caretip-faq-help .caretip-faq-help-topic--active:hover {
+  border-color: var(--mk-line) !important;
+  background: hsl(var(--card)) !important;
+  box-shadow: inset 3px 0 0 var(--mk-accent);
+}
+.caretip-faq-help .caretip-faq-help-topic--active .caretip-faq-help-topic__count {
+  background: var(--mk-accent);
+  color: var(--mk-ink);
+}
+
+/* —— 7. Pricing: white Pro card with an orange outline; readable badge —— */
+html:not(.dark) .caretip-pricing-page .caretip-pricing-tier-card--featured {
+  background: #ffffff !important;
+  border-color: var(--mk-accent) !important;
+}
+.caretip-pricing-page .caretip-pricing-tier-card__badge:not(.caretip-pricing-tier-card__badge--current):not(.caretip-pricing-tier-card__badge--trial) {
+  background: var(--mk-accent) !important;
+  border-color: transparent !important;
+  color: var(--mk-ink) !important;
+}
+
+/* ======================================================================
+ * Industry pages (all six share IndustryPageTemplate), About, legal pages
+ * ====================================================================== */
+
+/* White canvas: industry hero + benefits band, About, legal frame (light mode). */
+html:not(.dark) :is(.caretip-industry-page, .caretip-about-page, .caretip-legal-document-page),
+html:not(.dark) :is(.caretip-industry-page__hero, .caretip-industry-page__benefits, .caretip-about-hero-wise, .caretip-about-beliefs) {
+  background: #ffffff !important;
+  background-image: none !important;
+}
+html.dark :is(.caretip-industry-page, .caretip-about-page, .caretip-legal-document-page) {
+  background: hsl(var(--background)) !important;
+  background-image: none !important;
+}
+:is(.caretip-industry-page__hero, .caretip-industry-page__benefits, .caretip-about-hero-wise)::before,
+:is(.caretip-industry-page__hero, .caretip-industry-page__benefits, .caretip-about-hero-wise)::after {
+  background-image: none !important;
+}
+
+/* Page labels: same orange bar + near-black text. */
+.caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow),
+.caretip-about-page :is(.caretip-about-split__eyebrow, .caretip-about-beliefs__eyebrow) {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 0.6875rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.2em !important;
+  text-transform: uppercase;
+  color: hsl(var(--foreground)) !important;
+}
+.caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow)::before,
+.caretip-about-page :is(.caretip-about-split__eyebrow, .caretip-about-beliefs__eyebrow)::before {
+  content: "";
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--mk-accent);
+}
+
+/* Icon tiles: white tile, hairline, orange glyph (replaces solid orange squares). */
+.caretip-industry-page :is(.caretip-industry-page__step-icon, .caretip-industry-page__benefit-icon),
+.caretip-about-page .caretip-about-belief-card__icon {
+  border: 1px solid var(--mk-line) !important;
+  background: hsl(var(--card)) !important;
+  color: var(--mk-accent) !important;
+  box-shadow: none !important;
+}
+.caretip-industry-page :is(.caretip-industry-page__step-icon, .caretip-industry-page__benefit-icon) svg,
+.caretip-about-page .caretip-about-belief-card__icon svg { color: var(--mk-accent) !important; }
+
+/* Benefits image sits on a white card with a hairline instead of a cream panel. */
+html:not(.dark) .caretip-industry-page .caretip-industry-page__benefits-media {
+  background: #ffffff !important;
+  border: 1px solid var(--mk-line);
+  box-shadow: var(--mk-card-shadow);
+}
+
+/* Industry FAQ: hairline rows; the open item gets a soft lift, not a black outline. */
+.caretip-industry-page .caretip-faq-item-wise {
+  border: 1px solid var(--mk-line) !important;
+  border-radius: 0.875rem;
+  background: hsl(var(--card)) !important;
+  box-shadow: none !important;
+}
+.caretip-industry-page .caretip-faq-item-wise--open {
+  border-color: var(--mk-line) !important;
+  box-shadow: var(--mk-card-shadow) !important;
+}
+.caretip-industry-page .caretip-faq-item-wise--open .caretip-faq-item-wise__icon { color: var(--mk-accent) !important; }
+
+/* Closing cards: white, hairline, soft lift, thin orange top rule. */
+.caretip-industry-page .caretip-industry-page__final-cta,
+.caretip-about-page .caretip-about-cta-wise__inner {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--mk-line) !important;
+  background: hsl(var(--card)) !important;
+  box-shadow: var(--mk-card-shadow) !important;
+}
+.caretip-industry-page .caretip-industry-page__final-cta::before,
+.caretip-about-page .caretip-about-cta-wise__inner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--mk-accent);
+}
+
+/* Legal pages: the white column needs no frame; a short orange bar marks the title. */
+.caretip-legal-document-page .caretip-legal-document-page__title::before {
+  content: "";
+  display: block;
+  width: 1.5rem;
+  height: 2px;
+  margin-bottom: 1rem;
+  border-radius: 2px;
+  background: var(--mk-accent);
+}
+.caretip-legal-document-page .caretip-legal-document-page__header {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--mk-line);
+}
+.caretip-legal-document-page .caretip-legal-document__toc-link--active,
+.caretip-legal-document-page .caretip-legal-document__sidebar-link--active {
+  box-shadow: inset 2px 0 0 var(--mk-accent);
+}
+
+/* About: the back link lines up with the content column (it is inline, so offset it explicitly). */
+.caretip-about-page .caretip-about-hero-wise__back {
+  display: inline-flex !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+  margin-left: max(0px, calc((100% - var(--caretip-about-inner-max)) / 2)) !important;
+}
+/* Industry benefits image card: rounded like every other card. */
+.caretip-industry-page .caretip-industry-page__benefits-media {
+  border-radius: var(--caretip-marketing-card-radius, 1.25rem) !important;
+  overflow: hidden !important;
+}
+
+/* Dark mode: the shared icon-chip sheet forces solid orange squares and the industry bands keep
+   dark gradients — match the light treatment (theme surface + hairline + orange glyph). */
+html.dark .caretip-industry-page :is(.caretip-industry-page__step-icon, .caretip-industry-page__benefit-icon),
+html.dark .caretip-about-page .caretip-about-belief-card__icon,
+:is(html, html.dark) .caretip-pricing-page .caretip-pricing-hero-v2__feature-icon {
+  border: 1px solid var(--mk-line) !important;
+  background: hsl(var(--card)) !important;
+  color: var(--mk-accent) !important;
+  box-shadow: none !important;
+}
+:is(html, html.dark) .caretip-pricing-page .caretip-pricing-hero-v2__feature-icon svg { color: var(--mk-accent) !important; stroke: var(--mk-accent) !important; }
+html.dark .caretip-industry-page :is(.caretip-industry-page__hero, .caretip-industry-page__benefits) {
+  background: hsl(var(--background)) !important;
+  background-image: none !important;
+}
+
+/* Shared icon chips (caretip-marketing-icon-chip.css) on these pages: theme surface + orange glyph,
+   in light and dark mode, instead of solid orange squares. */
+:is(.caretip-pricing-page, .caretip-contact-page, .caretip-industry-page, .caretip-about-page) {
+  --caretip-marketing-icon-chip-bg: hsl(var(--card));
+  --caretip-marketing-icon-chip-fg: var(--mk-accent);
+}
