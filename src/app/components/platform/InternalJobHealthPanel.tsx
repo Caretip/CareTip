@@ -12,9 +12,40 @@ const TONE = {
   unmonitored: "neutral",
 } as const;
 
+type JobRow = PlatformInternalJobHealth["jobs"][number];
+
+function formatAge(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  return `${Math.round(seconds / 3600)} h`;
+}
+
+/** One line under an in-process job: the signals its status comes from. */
+function InProcessDetail({ detail }: { detail: NonNullable<JobRow["detail"]> }) {
+  const { t } = useTranslation();
+  const k = "admin.paymentDiscrepancies.jobHealth.detail";
+  let text: string;
+  if (detail.kind === "follows_job") {
+    text = t(`${k}.follows`, { job: detail.job });
+  } else if (!detail.workerEnabled) {
+    text = t(`${k}.workerOff`);
+  } else if (!detail.queueReadable) {
+    text = t(`${k}.queueUnreadable`);
+  } else {
+    text = t(`${k}.queue`, {
+      backlog: detail.dueBacklog ?? 0,
+      oldest: detail.oldestDueAgeSeconds == null ? t(`${k}.queueOldestNone`) : formatAge(detail.oldestDueAgeSeconds),
+      delivered: detail.deliveredLast24h ?? 0,
+      failed: detail.failedLast24h ?? 0,
+    });
+  }
+  return <p className="mt-0.5 text-muted-foreground">{text}</p>;
+}
+
 /**
  * Last successful run per scheduled job, read from the internal_job.run audit trail by the backend.
- * Shows whether the Dashboard-managed recovery jobs actually run, without Render access.
+ * Shows whether the Dashboard-managed recovery jobs actually run, without Render access. Jobs the web
+ * service runs itself ("in_process") are judged by their own signals and show them in a detail line.
  */
 export function InternalJobHealthPanel() {
   const { t, i18n } = useTranslation();
@@ -55,7 +86,10 @@ export function InternalJobHealthPanel() {
         <tbody>
           {jobs.map((j) => (
             <tr key={j.path} className="border-t border-border">
-              <td className="p-1 font-mono">{j.path}</td>
+              <td className="p-1">
+                <span className="font-mono">{j.path}</span>
+                {j.detail ? <InProcessDetail detail={j.detail} /> : null}
+              </td>
               <td className="p-1">{t(`admin.paymentDiscrepancies.jobHealth.managedBy.${j.managedBy}`)}</td>
               <td className="p-1">
                 <PlatformAdminStatusBadge label={t(`admin.paymentDiscrepancies.jobHealth.status.${j.status}`)} tone={TONE[j.status]} />

@@ -8945,7 +8945,7 @@
       },
       "jobHealth": {
         "title": "Status der geplanten Jobs",
-        "subtitle": "Letzter erfolgreicher Lauf je überwachtem Job laut Audit-Protokoll (letzte {{days}} Tage). Ein Job, der nie erscheint, ist nicht gelaufen oder sein Cron-Secret ist falsch.",
+        "subtitle": "Letzter erfolgreicher Lauf je überwachtem Job laut Audit-Protokoll (letzte {{days}} Tage). Ein Render-Cron-Job, der nie erscheint, ist nicht gelaufen oder sein Cron-Secret ist falsch. Jobs mit „Webdienst“ brauchen keinen Cron-Dienst: Ihr Status ergibt sich aus der Arbeit selbst.",
         "loadError": "Der Job-Status konnte nicht geladen werden.",
         "colJob": "Job",
         "colManagedBy": "Verwaltet über",
@@ -8955,7 +8955,15 @@
         "managedBy": {
           "blueprint": "render.yaml",
           "dashboard": "Render-Dashboard",
+          "in_process": "Webdienst",
           "manual": "Manuell"
+        },
+        "detail": {
+          "workerOff": "Der Benachrichtigungs-Worker ist im Webdienst ausgeschaltet (NOTIFICATION_WORKER_ENABLED).",
+          "queueUnreadable": "Die E-Mail-Warteschlange konnte nicht gelesen werden (Datenbank-Migrationen ausführen).",
+          "queue": "{{backlog}} fällig · älteste {{oldest}} · {{delivered}} gesendet / {{failed}} fehlgeschlagen in 24 Std.",
+          "queueOldestNone": "keine wartend",
+          "follows": "Läuft nach jedem {{job}}; Fehler werden an Sentry gemeldet."
         },
         "status": {
           "ok": "OK",

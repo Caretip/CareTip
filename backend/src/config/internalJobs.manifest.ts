@@ -27,10 +27,10 @@ export type InternalJobSpec = {
 export const INTERNAL_JOBS: InternalJobSpec[] = [
   { path: "trial-reminders", schedule: "0 7 * * *", purpose: "Trial ending reminders", destructive: false },
   { path: "subscription-billing-reconciliation", schedule: "30 5 * * *", purpose: "Stripe and subscription mirror drift", destructive: false, expectedIntervalMinutes: 1440, financial: true },
-  { path: "notification-delivery-tick", schedule: "*/5 * * * *", purpose: "Retry notification emails; repair missed payout notifications (backup for the in-process worker)", destructive: false, expectedIntervalMinutes: 5 },
+  { path: "notification-delivery-tick", schedule: "every 60 s in the web service (in-process)", purpose: "Retry notification emails; repair missed payout notifications (backup for the in-process worker)", destructive: false, expectedIntervalMinutes: 5 },
   { path: "subscription-billing-notification-retry", schedule: "*/15 * * * *", purpose: "Retry billing emails", destructive: false, expectedIntervalMinutes: 15 },
   { path: "scheduled-bank-payout-tick", schedule: "see render.yaml", purpose: "Scheduled bank payouts", destructive: false, expectedIntervalMinutes: 5 /* shown in job health, never alerts: its run state is an owner decision */ },
-  { path: "scheduled-payout-incident-sync", schedule: "*/30 * * * *", purpose: "Keep payout incident records current", destructive: false, expectedIntervalMinutes: 30 },
+  { path: "scheduled-payout-incident-sync", schedule: "after each scheduled-bank-payout-tick (in-process)", purpose: "Keep payout incident records current", destructive: false, expectedIntervalMinutes: 30 },
   { path: "connect-payout-reconciliation-tick", schedule: "20 * * * *", purpose: "Attach Stripe balance transactions to known business Connect payouts (read-only against Stripe; never creates payouts)", destructive: false, expectedIntervalMinutes: 60, financial: true },
   { path: "business-distribution-integrity-scan", schedule: "45 4 * * *", purpose: "Find tip distribution ledger drift", destructive: false, expectedIntervalMinutes: 1440, financial: true },
   { path: "employee-tip-release-reconciliation-tick", schedule: "*/10 * * * *", purpose: "Resolve uncertain tip transfers", destructive: false, expectedIntervalMinutes: 10, financial: true },
@@ -74,9 +74,25 @@ export const DASHBOARD_MANAGED_JOBS: readonly string[] = [
   "dispute-reconciliation-tick",
   "connect-payout-reconciliation-tick",
   "business-distribution-integrity-scan",
-  "scheduled-payout-incident-sync",
-  "notification-delivery-tick",
 ];
+
+/**
+ * Work the web service already runs itself, so no external cron service is required (owner decision,
+ * 2026-12-03). Their routes stay as optional manual / backup triggers. Job health reports them from
+ * their own signals instead of the cron audit trail, so a missing cron is never shown as "not running":
+ *   notification-delivery-tick      in-process worker every 60 s (services/notifications/notificationWorker.ts);
+ *                                   health = worker enabled on the web service + email queue draining.
+ *   scheduled-payout-incident-sync  runs after every scheduled-bank-payout-tick
+ *                                   (scheduleScheduledPayoutIncidentSyncAfterPayoutTickAttempt);
+ *                                   health follows that tick; its own failures go to Sentry (logServerError).
+ */
+export const IN_PROCESS_JOBS: readonly string[] = [
+  "notification-delivery-tick",
+  "scheduled-payout-incident-sync",
+];
+
+/** The job whose runs drive scheduled-payout-incident-sync. */
+export const INCIDENT_SYNC_DRIVER_JOB = "scheduled-bank-payout-tick";
 
 /** Project rule stated in render.yaml: these destructive jobs must never be declared there. */
 export const BLUEPRINT_FORBIDDEN_JOBS: readonly string[] = [

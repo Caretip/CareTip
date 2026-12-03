@@ -8947,7 +8947,7 @@
       },
       "jobHealth": {
         "title": "Scheduled job health",
-        "subtitle": "Last successful run of each monitored job, from the audit trail (last {{days}} days). A job that never appears has not run, or its cron secret is wrong.",
+        "subtitle": "Last successful run of each monitored job, from the audit trail (last {{days}} days). A Render cron job that never appears has not run, or its cron secret is wrong. Jobs marked \"Web service\" need no cron service: their status comes from the work itself.",
         "loadError": "Job health could not be loaded.",
         "colJob": "Job",
         "colManagedBy": "Managed by",
@@ -8957,7 +8957,15 @@
         "managedBy": {
           "blueprint": "render.yaml",
           "dashboard": "Render Dashboard",
+          "in_process": "Web service",
           "manual": "Manual"
+        },
+        "detail": {
+          "workerOff": "The notification worker is switched off on the web service (NOTIFICATION_WORKER_ENABLED).",
+          "queueUnreadable": "The email queue could not be read (run database migrations).",
+          "queue": "{{backlog}} due · oldest {{oldest}} · {{delivered}} sent / {{failed}} failed in 24 h",
+          "queueOldestNone": "none waiting",
+          "follows": "Runs after every {{job}}; failures are reported to Sentry."
         },
         "status": {
           "ok": "OK",

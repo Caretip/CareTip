@@ -6817,7 +6817,7 @@ export type PlatformInternalJobHealth = {
   lookbackDays: number;
   jobs: Array<{
     path: string;
-    managedBy: "blueprint" | "dashboard" | "manual";
+    managedBy: "blueprint" | "dashboard" | "in_process" | "manual";
     financial: boolean;
     expectedIntervalMinutes: number | null;
     lastOkAt: string | null;
@@ -6825,6 +6825,18 @@ export type PlatformInternalJobHealth = {
     lastErrorStatus: number | null;
     runs: number;
     status: "ok" | "stale" | "failing" | "never_seen" | "unmonitored";
+    /** In-process jobs only: the signals behind their status. */
+    detail?:
+      | {
+          kind: "notification_worker";
+          workerEnabled: boolean;
+          queueReadable: boolean;
+          dueBacklog: number | null;
+          oldestDueAgeSeconds: number | null;
+          failedLast24h: number | null;
+          deliveredLast24h: number | null;
+        }
+      | { kind: "follows_job"; job: string };
   }>;
 };
 

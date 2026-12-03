@@ -10,10 +10,20 @@
  *   never_seen   no authorised run in the lookback window (not scheduled, or its CRON_SECRET is wrong:
  *                unauthorised calls are deliberately not audited)
  *   unmonitored  no expected interval declared in the manifest
+ *
+ * In-process jobs (manifest IN_PROCESS_JOBS) need no external cron, so a missing cron run is not a
+ * fault for them. They are judged by their own signals instead (see inProcessHealth below); runs of
+ * their optional backup routes still count in `runs` / `lastOkAt`.
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
-import { INTERNAL_JOBS, DASHBOARD_MANAGED_JOBS, BLUEPRINT_JOBS } from "../config/internalJobs.manifest.js";
+import {
+  INTERNAL_JOBS,
+  DASHBOARD_MANAGED_JOBS,
+  BLUEPRINT_JOBS,
+  IN_PROCESS_JOBS,
+  INCIDENT_SYNC_DRIVER_JOB,
+} from "../config/internalJobs.manifest.js";
 import { tryAcquirePaymentOperationLease } from "../lib/payments/operationLease.js";
 import { captureServerException } from "../instrument/sentry.js";
 
@@ -21,7 +31,7 @@ export type JobHealthStatus = "ok" | "stale" | "failing" | "never_seen" | "unmon
 
 export type JobHealthRow = {
   path: string;
-  managedBy: "blueprint" | "dashboard" | "manual";
+  managedBy: "blueprint" | "dashboard" | "in_process" | "manual";
   financial: boolean;
   expectedIntervalMinutes: number | null;
   lastOkAt: string | null;
@@ -29,11 +39,57 @@ export type JobHealthRow = {
   lastErrorStatus: number | null;
   runs: number;
   status: JobHealthStatus;
+  /** In-process jobs only: the counts behind their status (no addresses or message content). */
+  detail?: InProcessJobDetail;
 };
+
+export type InProcessJobDetail =
+  | {
+      kind: "notification_worker";
+      workerEnabled: boolean;
+      queueReadable: boolean;
+      dueBacklog: number | null;
+      oldestDueAgeSeconds: number | null;
+      failedLast24h: number | null;
+      deliveredLast24h: number | null;
+    }
+  | { kind: "follows_job"; job: string };
+
+/** A due email older than this means the in-process worker is not draining the queue. */
+export const NOTIFICATION_QUEUE_STALE_SECONDS = 15 * 60;
 
 const LOOKBACK_DAYS = 8;
 
-export async function getInternalJobHealth(now: Date = new Date()): Promise<{ generatedAt: string; lookbackDays: number; jobs: JobHealthRow[] }> {
+async function notificationWorkerHealth(env: NodeJS.ProcessEnv): Promise<{ status: JobHealthStatus; detail: InProcessJobDetail }> {
+  const { notificationWorkerEnabled } = await import("./notifications/notificationWorker.js");
+  const workerEnabled = notificationWorkerEnabled(env);
+  let queue: Awaited<ReturnType<typeof import("./notifications/notificationEmailQueue.service.js").getNotificationEmailQueueHealth>> | null = null;
+  try {
+    const { getNotificationEmailQueueHealth } = await import("./notifications/notificationEmailQueue.service.js");
+    queue = await getNotificationEmailQueueHealth();
+  } catch {
+    queue = null; // e.g. outbox table missing: reported as failing below
+  }
+  const detail: InProcessJobDetail = {
+    kind: "notification_worker",
+    workerEnabled,
+    queueReadable: queue != null,
+    dueBacklog: queue ? queue.pending + queue.retryScheduled : null,
+    oldestDueAgeSeconds: queue?.oldestDueAgeSeconds ?? null,
+    failedLast24h: queue?.failedLast24h ?? null,
+    deliveredLast24h: queue?.deliveredLast24h ?? null,
+  };
+  let status: JobHealthStatus;
+  if (!workerEnabled || !queue) status = "failing";
+  else if ((queue.oldestDueAgeSeconds ?? 0) > NOTIFICATION_QUEUE_STALE_SECONDS) status = "stale";
+  else status = "ok";
+  return { status, detail };
+}
+
+export async function getInternalJobHealth(
+  now: Date = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ generatedAt: string; lookbackDays: number; jobs: JobHealthRow[] }> {
   const since = new Date(now.getTime() - LOOKBACK_DAYS * 86_400_000);
   const rows = await prisma.$queryRaw<Array<{ path: string; last_ok: Date | null; last_err: Date | null; last_err_status: number | null; runs: number }>>(Prisma.sql`
     WITH runs AS (
@@ -65,7 +121,13 @@ export async function getInternalJobHealth(now: Date = new Date()): Promise<{ ge
     else status = "ok";
     return {
       path: job.path,
-      managedBy: BLUEPRINT_JOBS.includes(job.path) ? "blueprint" : DASHBOARD_MANAGED_JOBS.includes(job.path) ? "dashboard" : "manual",
+      managedBy: BLUEPRINT_JOBS.includes(job.path)
+        ? "blueprint"
+        : DASHBOARD_MANAGED_JOBS.includes(job.path)
+          ? "dashboard"
+          : IN_PROCESS_JOBS.includes(job.path)
+            ? "in_process"
+            : "manual",
       financial: job.financial === true,
       expectedIntervalMinutes: interval,
       lastOkAt: lastOk?.toISOString() ?? null,
@@ -75,6 +137,20 @@ export async function getInternalJobHealth(now: Date = new Date()): Promise<{ ge
       status,
     };
   });
+
+  // In-process jobs: their own signals replace the cron audit verdict.
+  for (const row of jobs) {
+    if (row.managedBy !== "in_process") continue;
+    if (row.path === "notification-delivery-tick") {
+      const { status, detail } = await notificationWorkerHealth(env);
+      row.status = status;
+      row.detail = detail;
+    } else if (row.path === "scheduled-payout-incident-sync") {
+      const driver = jobs.find((j) => j.path === INCIDENT_SYNC_DRIVER_JOB);
+      row.status = driver?.status ?? "never_seen";
+      row.detail = { kind: "follows_job", job: INCIDENT_SYNC_DRIVER_JOB };
+    }
+  }
   return { generatedAt: now.toISOString(), lookbackDays: LOOKBACK_DAYS, jobs };
 }
 

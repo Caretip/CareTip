@@ -8,10 +8,11 @@ All jobs are `POST /api/internal/jobs/<name>` with `x-cron-secret`. Every call i
 
 ## Job inventory
 
-There are two kinds of scheduled job, and every job is exactly one of them (`test:security-hardening-unit` enforces this):
+There are three kinds of scheduled job, and every monitored job is exactly one of them (`test:security-hardening-unit` enforces this):
 
 - **Blueprint jobs (8):** declared in `render.yaml` (`BLUEPRINT_JOBS`). Adding one creates a Render service on the next Blueprint sync, so it needs owner approval.
-- **Dashboard-managed recovery jobs (7):** created by hand in the Render Dashboard (`DASHBOARD_MANAGED_JOBS`). They are **never** declared in `render.yaml`: a Blueprint entry for a service that already exists can create a duplicate.
+- **Dashboard-managed recovery jobs (5):** created by hand in the Render Dashboard (`DASHBOARD_MANAGED_JOBS`). They are **never** declared in `render.yaml`: a Blueprint entry for a service that already exists can create a duplicate.
+- **In-process jobs (2):** the web service runs the work itself (`IN_PROCESS_JOBS`), so **no cron service is required**. Their routes stay as optional manual or backup triggers. See [In-process jobs](#in-process-jobs).
 
 Every Dashboard-managed job uses the same settings:
 
@@ -33,8 +34,17 @@ Every Dashboard-managed job uses the same settings:
 | `/api/internal/jobs/dispute-reconciliation-tick` | `40 * * * *` | Re-reads open disputes from Stripe, sends evidence-deadline reminders, resolves admin-approved recovery attempts | Only completes recoveries an admin approved |
 | `/api/internal/jobs/connect-payout-reconciliation-tick` | `20 * * * *` | Attaches Stripe balance transactions to known business Connect payouts | No |
 | `/api/internal/jobs/business-distribution-integrity-scan` | `45 4 * * *` | Reports off-platform distribution ledger gaps | No |
-| `/api/internal/jobs/scheduled-payout-incident-sync` | `*/30 * * * *` | Keeps scheduled-payout incident records current | No (never creates payouts) |
-| `/api/internal/jobs/notification-delivery-tick` | `*/5 * * * *` | Backup for the in-process email worker | No |
+
+### In-process jobs
+
+No Render cron service is required for these. Job health marks them **Web service** and judges them by their own signals, so a missing cron is never reported as "Not running":
+
+| Job | Runs | Job health status comes from | Failures surface in |
+|---|---|---|---|
+| `notification-delivery-tick` | Every 60 s inside the web service (`notificationWorker.ts`; on by default in production, off with `NOTIFICATION_WORKER_ENABLED=false`) | Worker enabled on the web service, and the email queue: **Overdue** when a due email has waited more than 15 minutes, **Failing** when the worker is off or the queue table can't be read | Job health detail line (backlog, oldest due, sent / failed in 24 h); server logs |
+| `scheduled-payout-incident-sync` | After every `scheduled-bank-payout-tick` (fire-and-forget, never blocks payouts) | The status of `scheduled-bank-payout-tick` | Sentry (`scheduled_payout_incident_sync_after_tick`); payout operations incidents |
+
+Either route can still be called by hand (same `POST` and secret) or scheduled as an extra backup. Overlap is safe: emails are claimed with `SKIP LOCKED` and idempotency keys, and incident rows are upserted.
 
 ### How `connect-payout-reconciliation-tick` differs from the other reconciliations
 

@@ -298,6 +298,57 @@ await check("J2 watchdog alerts once per financial job per day, across repeated 
   for (const p of first) assert.ok(!later.includes(p), `${p} alerted once per day`);
 });
 
+await check("J3 in-process jobs need no cron: judged by their own signals, never 'not running' for a missing cron", async () => {
+  const now = new Date("2031-01-10T12:00:00Z");
+  const workerOn = { ...process.env, NOTIFICATION_WORKER_ENABLED: "true" };
+  const row = (h: Awaited<ReturnType<typeof getInternalJobHealth>>, p: string) => h.jobs.find((j) => j.path === p)!;
+
+  // No cron audit rows for either job (J1 wrote none), yet neither is reported as missing.
+  let health = await getInternalJobHealth(now, workerOn);
+  const notif = row(health, "notification-delivery-tick");
+  assert.equal(notif.managedBy, "in_process");
+  assert.equal(notif.runs, 0, "no cron runs at all");
+  assert.equal(notif.status, "ok", "worker on + nothing overdue in the queue = healthy without any cron");
+  assert.equal(notif.detail?.kind, "notification_worker");
+
+  // The incident sync follows the payout tick that drives it (here: no tick runs → never_seen).
+  const incident = row(health, "scheduled-payout-incident-sync");
+  assert.equal(incident.managedBy, "in_process");
+  assert.deepEqual(incident.detail, { kind: "follows_job", job: "scheduled-bank-payout-tick" });
+  assert.equal(incident.status, row(health, "scheduled-bank-payout-tick").status);
+  await prisma.auditLog.create({
+    data: { action: "internal_job.run", metadata: JSON.stringify({ path: "/scheduled-bank-payout-tick", status: 200, durationMs: 5 }), createdAt: new Date(now.getTime() - 2 * 60_000) },
+  });
+  health = await getInternalJobHealth(now, workerOn);
+  assert.equal(row(health, "scheduled-bank-payout-tick").status, "ok");
+  assert.equal(row(health, "scheduled-payout-incident-sync").status, "ok", "a healthy payout tick means the sync runs");
+
+  // Genuine failures stay visible: worker switched off on the web service …
+  health = await getInternalJobHealth(now, { ...process.env, NOTIFICATION_WORKER_ENABLED: "false" });
+  assert.equal(row(health, "notification-delivery-tick").status, "failing");
+  assert.equal((row(health, "notification-delivery-tick").detail as { workerEnabled: boolean }).workerEnabled, false);
+
+  // … and an email overdue for more than 15 minutes means the queue is not draining.
+  const { enqueueNotificationEmail } = await import("../src/services/notifications/notificationEmailQueue.service.js");
+  const queued = await enqueueNotificationEmail({
+    idempotencyKey: `job-health-j3-${sfx}`, userId: manager.id, kind: "test", to: "j3@runtime.invalid", subject: "s", html: "<p>h</p>", text: "t",
+  });
+  try {
+    await prisma.$executeRaw`UPDATE "notification_email_deliveries" SET "next_attempt_at" = now() - interval '30 minutes' WHERE "id" = ${queued.id}`;
+    health = await getInternalJobHealth(now, workerOn);
+    const stale = row(health, "notification-delivery-tick");
+    assert.equal(stale.status, "stale");
+    const d = stale.detail as { dueBacklog: number; oldestDueAgeSeconds: number };
+    assert.ok(d.dueBacklog >= 1 && d.oldestDueAgeSeconds >= 29 * 60, `backlog reported: ${JSON.stringify(d)}`);
+  } finally {
+    await prisma.$executeRaw`DELETE FROM "notification_email_deliveries" WHERE "id" = ${queued.id}`;
+  }
+
+  // Not financial, so the watchdog never alerts on them (unchanged behaviour).
+  assert.equal(notif.financial, false);
+  assert.equal(incident.financial, false);
+});
+
 __setReconciliationSessionRetrieveFnForTests(null);
 __setReconciliationSessionsListFnForTests(null);
 __setPaymentIntentsRetrieveFnForTests(null);

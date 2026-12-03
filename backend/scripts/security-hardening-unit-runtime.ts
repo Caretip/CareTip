@@ -23,7 +23,7 @@ const { isStripeEventModeMismatch } = await import("../src/webhooks/stripe.webho
 const { signJwt, verifyJwt, signPurposeJwt, verifyPurposeJwt, isAllowedAccessJwtType } = await import("../src/lib/jwtConfig.js");
 const { isDemoEmailVerificationBypassEnabled } = await import("../src/services/emailVerificationBypass.flags.js");
 const { qualifiesEmailVerificationBypass } = await import("../src/services/emailVerificationBypass.service.js");
-const { INTERNAL_JOBS, BLUEPRINT_JOBS, BLUEPRINT_FORBIDDEN_JOBS, DASHBOARD_MANAGED_JOBS } = await import("../src/config/internalJobs.manifest.js");
+const { INTERNAL_JOBS, BLUEPRINT_JOBS, BLUEPRINT_FORBIDDEN_JOBS, DASHBOARD_MANAGED_JOBS, IN_PROCESS_JOBS, INCIDENT_SYNC_DRIVER_JOB } = await import("../src/config/internalJobs.manifest.js");
 const refresh = await import("../src/services/refreshToken.service.js");
 
 const withEnv = async (vars: Record<string, string | undefined>, fn: () => void | Promise<void>) => {
@@ -301,7 +301,23 @@ for (const path of DASHBOARD_MANAGED_JOBS) {
   assert.ok(!declared.includes(path), `${path} runs as a Dashboard-created service; declaring it in render.yaml could duplicate it`);
   assert.ok(!BLUEPRINT_FORBIDDEN_JOBS.includes(path), `${path} is not a destructive job`);
 }
-assert.equal(new Set([...BLUEPRINT_JOBS, ...DASHBOARD_MANAGED_JOBS]).size, BLUEPRINT_JOBS.length + DASHBOARD_MANAGED_JOBS.length, "a job is either Blueprint-declared or Dashboard-managed, never both");
+for (const path of IN_PROCESS_JOBS) {
+  assert.ok(routePaths.includes(path), `${path} is a real job`);
+  assert.ok(!declared.includes(path), `${path} runs inside the web service; a render.yaml cron would only duplicate it`);
+}
+assert.ok(BLUEPRINT_JOBS.includes(INCIDENT_SYNC_DRIVER_JOB), "the job that drives the incident sync is a scheduled Blueprint job");
+assert.equal(
+  new Set([...BLUEPRINT_JOBS, ...DASHBOARD_MANAGED_JOBS, ...IN_PROCESS_JOBS]).size,
+  BLUEPRINT_JOBS.length + DASHBOARD_MANAGED_JOBS.length + IN_PROCESS_JOBS.length,
+  "a job is exactly one of Blueprint-declared, Dashboard-managed or in-process",
+);
+// No monitored job may silently drop out of job health: each one has a known way to run.
+for (const job of INTERNAL_JOBS.filter((j) => j.expectedIntervalMinutes != null)) {
+  assert.ok(
+    BLUEPRINT_JOBS.includes(job.path) || DASHBOARD_MANAGED_JOBS.includes(job.path) || IN_PROCESS_JOBS.includes(job.path),
+    `${job.path} is monitored, so it must be Blueprint, Dashboard-managed or in-process`,
+  );
+}
 assert.ok(blueprint.includes("Do not add KYC, tombstone, anonymization, or financial-delete cron services."), "the project rule stays in render.yaml");
 for (const job of INTERNAL_JOBS.filter((j) => j.destructive)) assert.ok(job.gate?.includes("DATA_LIFECYCLE_V1"), `${job.path} is gated`);
 assert.ok(!/DATA_LIFECYCLE_[A-Z_]*\s*\n\s*value/.test(blueprint), "render.yaml never switches a destructive flag on");
