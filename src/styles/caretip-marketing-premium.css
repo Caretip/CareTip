@@ -183,12 +183,7 @@ html.dark :is(.caretip-industry-page, .caretip-about-page, .caretip-legal-docume
 .caretip-industry-page :is(.caretip-industry-page__step-icon, .caretip-industry-page__benefit-icon) svg,
 .caretip-about-page .caretip-about-belief-card__icon svg { color: var(--mk-accent) !important; }
 
-/* Benefits image sits on a white card with a hairline instead of a cream panel. */
-html:not(.dark) .caretip-industry-page .caretip-industry-page__benefits-media {
-  background: #ffffff !important;
-  border: 1px solid var(--mk-line);
-  box-shadow: var(--mk-card-shadow);
-}
+/* Benefits image: one square frame on every industry page (see "Industry benefits frame" below). */
 
 /* Industry FAQ: hairline rows; the open item gets a soft lift, not a black outline. */
 .caretip-industry-page .caretip-faq-item-wise {
@@ -247,10 +242,55 @@ html:not(.dark) .caretip-industry-page .caretip-industry-page__benefits-media {
   margin-inline: 0 !important;
   margin-left: max(0px, calc((100% - var(--caretip-about-inner-max)) / 2)) !important;
 }
-/* Industry benefits image card: rounded like every other card. */
+/* Industry benefits frame: the same square, rounded frame on all six pages, whatever the image.
+   Product cut-outs (white backing) are shown whole on a soft stage — multiply blends their white
+   backing into the stage, so there is no box inside the box and nothing is clipped. Photos fill
+   the frame edge to edge. The stage stays light in dark mode too, so the multiply never darkens
+   the product. Fit is set per image in app/data/industryMedia.ts. */
 .caretip-industry-page .caretip-industry-page__benefits-media {
-  border-radius: var(--caretip-marketing-card-radius, 1.25rem) !important;
+  --industry-benefits-stage: #f6f6f7;
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  aspect-ratio: 1 / 1;
+  justify-self: center;
   overflow: hidden !important;
+  border: 1px solid var(--mk-line) !important;
+  border-radius: var(--caretip-marketing-card-radius, 1.25rem) !important;
+  background: var(--industry-benefits-stage) !important;
+  box-shadow: var(--mk-card-shadow) !important;
+}
+.caretip-industry-page .caretip-industry-page__benefits-media picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.caretip-industry-page .caretip-industry-page__benefits-media .caretip-industry-page__benefits-img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+.caretip-industry-page .caretip-industry-page__benefits-media--photo .caretip-industry-page__benefits-img {
+  object-fit: cover !important;
+  object-position: center;
+}
+.caretip-industry-page .caretip-industry-page__benefits-media--product .caretip-industry-page__benefits-img {
+  box-sizing: border-box;
+  padding: clamp(1rem, 6%, 2.25rem);
+  object-fit: contain !important;
+  object-position: center;
+  mix-blend-mode: multiply;
+  /* The cut-outs' backing is 254, not 255: lift it to pure white so it multiplies to exactly the stage. */
+  filter: brightness(1.01);
+}
+@media (min-width: 640px) and (max-width: 959px) {
+  .caretip-industry-page .caretip-industry-page__benefits-media { max-width: 26rem; }
+}
+/* Stacked layout (< 960px): the eyebrow is centred, so centre the width-capped title under it
+   (it kept its desktop left edge and sat off-centre). */
+@media (max-width: 959px) {
+  .caretip-industry-page .caretip-industry-page__benefits-title { margin-inline: auto; }
 }
 
 /* Dark mode: the shared icon-chip sheet forces solid orange squares and the industry bands keep

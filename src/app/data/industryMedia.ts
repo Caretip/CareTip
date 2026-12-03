@@ -20,15 +20,22 @@ import mockupBenefit002Webp from "../../../images/mockup-benefit002.webp";
 import mockupBenefit002Avif from "../../../images/mockup-benefit002.avif";
 import type { IndustryPageId } from "@/app/data/industryPages";
 
+/**
+ * How a benefits image sits in its (fixed, square) frame:
+ *   "photo"   full-bleed photograph: fills the frame, edges may be trimmed;
+ *   "product" product cut-out on a baked-in white backing: shown whole, centred, with breathing room.
+ */
+export type IndustryBenefitsMediaFit = "photo" | "product";
+
 export type IndustryMedia = {
   hero: { webp: string; avif: string };
-  benefits: { webp: string; avif: string };
+  benefits: { webp: string; avif: string; fit: IndustryBenefitsMediaFit };
 };
 
-const INDUSTRY_BENEFIT = { webp: industryBenefitWebp, avif: industryBenefitAvif };
-const HOTELS_BENEFIT = { webp: mockupBenefit002Webp, avif: mockupBenefit002Avif };
-const MOCKUP_ADJUSTED_002 = { webp: mockupAdjusted002Webp, avif: mockupAdjusted002Avif };
-const FREELAN_MIDWIVES_BENEFIT = { webp: freelanMidwivesWebp, avif: freelanMidwivesAvif };
+const INDUSTRY_BENEFIT = { webp: industryBenefitWebp, avif: industryBenefitAvif, fit: "photo" } as const;
+const HOTELS_BENEFIT = { webp: mockupBenefit002Webp, avif: mockupBenefit002Avif, fit: "product" } as const;
+const MOCKUP_ADJUSTED_002 = { webp: mockupAdjusted002Webp, avif: mockupAdjusted002Avif, fit: "product" } as const;
+const FREELAN_MIDWIVES_BENEFIT = { webp: freelanMidwivesWebp, avif: freelanMidwivesAvif, fit: "product" } as const;
 
 /** Shared media map — layout identical; assets differ per industry. */
 export const INDUSTRY_MEDIA: Record<IndustryPageId, IndustryMedia> = {

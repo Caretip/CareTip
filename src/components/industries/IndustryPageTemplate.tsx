@@ -175,7 +175,9 @@ export function IndustryPageTemplate({ industryId }: IndustryPageTemplateProps) 
 
         <section className="caretip-industry-page__benefits" aria-labelledby="industry-benefits-title">
           <div className="caretip-industry-page__inner caretip-industry-page__benefits-grid">
-            <div className="caretip-industry-page__benefits-media">
+            <div
+              className={`caretip-industry-page__benefits-media caretip-industry-page__benefits-media--${media.benefits.fit}`}
+            >
               <picture key={`${industryId}-benefits`}>
                 <source srcSet={media.benefits.avif} type="image/avif" />
                 <source srcSet={media.benefits.webp} type="image/webp" />
