@@ -1164,6 +1164,8 @@ export interface AuthResponse {
     /** `en` | `de` — UI + transactional email language. */
     preferredLocale?: string | null;
     isPlatformAdmin?: boolean;
+    /** Platform admins only: the initial (operator-issued) password must be replaced first. */
+    passwordChangeRequired?: boolean;
   };
 }
 
@@ -8267,3 +8269,120 @@ export function fetchMyBusinessDisputes() {
 export function fetchMyEmployeeDisputes() {
   return apiRequest<{ items: ParticipantDispute[] }>(apiPath("/api/me/employee-connect/disputes"), platformDisputeOpts());
 }
+
+// ───────── Platform admin lifecycle + sessions (admin security phase 2) ─────────
+
+export type PlatformAdminRow = {
+  id: string;
+  email: string;
+  isActive: boolean;
+  accountStatus: string;
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
+  passwordChangeRequired: boolean;
+  usable: boolean;
+  activeSessions: number;
+  lastActiveAt: string | null;
+  createdAt: string;
+};
+
+export type PlatformAdminLifecycleRequest = {
+  id: string;
+  kind: "invite" | "reactivate";
+  status: "pending_approval" | "invited";
+  email: string | null;
+  targetUserId: string | null;
+  reason: string;
+  initiatedById: string;
+  approvedById: string | null;
+  expiresAt: string;
+  inviteExpiresAt: string | null;
+  createdAt: string;
+};
+
+export type PlatformAdminSession = {
+  id: string;
+  current: boolean;
+  startedAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  userAgent: string | null;
+  ipPrefix: string | null;
+  sessionKind: string | null;
+};
+
+const postJson = (path: string, body: unknown) =>
+  apiRequest<Record<string, unknown>>(apiPath(path), {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify(body ?? {}),
+    credentials: "include",
+  });
+
+export async function fetchPlatformAdmins(): Promise<{ admins: PlatformAdminRow[]; requests: PlatformAdminLifecycleRequest[] }> {
+  return apiRequest(apiPath("/api/platform/admins"), { headers: getHeaders(), credentials: "include" });
+}
+export const requestPlatformAdminInvitation = (email: string, reason: string, code: string) =>
+  postJson("/api/platform/admins/invitations", { email, reason, code });
+export const requestPlatformAdminReactivation = (adminId: string, reason: string, code: string) =>
+  postJson(`/api/platform/admins/${encodeURIComponent(adminId)}/reactivation-requests`, { reason, code });
+export const deactivatePlatformAdminAPI = (adminId: string, reason: string, code: string) =>
+  postJson(`/api/platform/admins/${encodeURIComponent(adminId)}/deactivate`, { reason, code });
+export const revokePlatformAdminSessionsAPI = (adminId: string, reason: string, code: string) =>
+  postJson(`/api/platform/admins/${encodeURIComponent(adminId)}/sessions/revoke`, { reason, code });
+export const approvePlatformAdminLifecycleRequest = (requestId: string, code: string) =>
+  postJson(`/api/platform/admin-lifecycle-requests/${encodeURIComponent(requestId)}/approve`, { code });
+export const rejectPlatformAdminLifecycleRequest = (requestId: string, reason: string) =>
+  postJson(`/api/platform/admin-lifecycle-requests/${encodeURIComponent(requestId)}/reject`, { reason });
+
+export async function fetchMyPlatformSessions(): Promise<{ sessions: PlatformAdminSession[] }> {
+  return apiRequest(apiPath("/api/platform/sessions/me"), { headers: getHeaders(), credentials: "include" });
+}
+export const revokeMyPlatformSession = (sessionId: string) =>
+  postJson(`/api/platform/sessions/me/${encodeURIComponent(sessionId)}/revoke`, {});
+export const revokeMyOtherPlatformSessions = () => postJson("/api/platform/sessions/me/revoke-others", {});
+
+export async function inspectPlatformAdminInvitation(token: string): Promise<{ email: string; expiresAt: string }> {
+  return apiRequest(apiPath("/api/auth/admin-invitations/inspect"), {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ token }),
+    credentials: "include",
+  });
+}
+export async function acceptPlatformAdminInvitation(token: string, password: string): Promise<{ ok: true; email: string }> {
+  return apiRequest(apiPath("/api/auth/admin-invitations/accept"), {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ token, password }),
+    credentials: "include",
+  });
+}
+
+// ───────── Two-person platform-admin MFA reset (Phase 1 endpoints) ─────────
+
+export type AdminMfaResetRequestRow = {
+  id: string;
+  status: "pending" | "completed" | "rejected" | "expired";
+  reason: string;
+  initiatedById: string;
+  approvedById: string | null;
+  approvedAt: string | null;
+  rejectedById: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+  expiresAt: string;
+  createdAt: string;
+  target: { id: string; email: string };
+};
+
+export async function fetchAdminMfaResetRequests(): Promise<{ requests: AdminMfaResetRequestRow[] }> {
+  return apiRequest(apiPath("/api/platform/admin-mfa-resets"), { headers: getHeaders(), credentials: "include" });
+}
+/** Opens a request for a platform-admin target (202 pending_approval); the server decides, never the UI. */
+export const requestAdminMfaReset = (targetUserId: string, reason: string, code: string) =>
+  postJson(`/api/platform/users/${encodeURIComponent(targetUserId)}/mfa-reset`, { reason, code });
+export const approveAdminMfaReset = (requestId: string, code: string) =>
+  postJson(`/api/platform/admin-mfa-resets/${encodeURIComponent(requestId)}/approve`, { code });
+export const rejectAdminMfaReset = (requestId: string, reason: string) =>
+  postJson(`/api/platform/admin-mfa-resets/${encodeURIComponent(requestId)}/reject`, { reason });

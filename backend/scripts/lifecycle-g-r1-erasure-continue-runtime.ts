@@ -5,6 +5,7 @@
  * Proves: hold → erasure paused → hold cleared → erasure_continue → anonymize path.
  * Isolated fixtures. Does not enable production destruction permanently.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -344,7 +345,7 @@ async function main() {
     await prisma.dataLifecycleJob.deleteMany({
       where: { subjectId: { in: [emp.id, admin.id] } },
     });
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, {
       where: { userId: { in: [admin.id, emp.id, owner.id] } },
     });
     await prisma.transaction.deleteMany({ where: { businessId } });

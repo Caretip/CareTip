@@ -12,10 +12,11 @@ import {
   CARETIP_FEE_PERCENT,
 } from "../config/fees.js";
 import { impersonationAuthUserDto, issueImpersonationAccessToken } from "./auth.service.js";
-import { writeAuditLogStrict } from "./audit.service.js";
+import { writeAuditLog, writeAuditLogStrict } from "./audit.service.js";
 import { verifyAndConsumeTotp } from "./mfaLogin.service.js";
 import { terminateUserSessions } from "./accountAccess.service.js";
 import { notifySecurityChange } from "./accountEmailChange.service.js";
+import { isPlatformAdminTarget, openAdminMfaResetRequest } from "./adminMfaReset.service.js";
 import {
   getCachedOrLoad,
   invalidateCacheKey,
@@ -648,13 +649,16 @@ export async function listAnnouncementsForAdmin(params: { take: number; skip: nu
 /**
  * Recovery for someone who lost their authenticator. It needs a different platform admin proving
  * their own factor. The target is signed out everywhere and must enrol again at next login.
+ *
+ * Platform admin targets are never reset by one admin (F3, 2026-12-03): the call opens a request
+ * that a second, different admin must approve (adminMfaReset.service.ts).
  */
 export async function resetUserMfaAsPlatformAdmin(input: {
   adminUserId: string;
   adminCode: string;
   targetUserId: string;
   reason: string;
-}): Promise<void> {
+}): Promise<{ status: "completed" } | { status: "pending_approval"; requestId: string; expiresAt: Date }> {
   if (input.adminUserId === input.targetUserId) throw new Error("Forbidden");
   const admin = await prisma.user.findUnique({
     where: { id: input.adminUserId },
@@ -668,9 +672,18 @@ export async function resetUserMfaAsPlatformAdmin(input: {
 
   const target = await prisma.user.findUnique({
     where: { id: input.targetUserId },
-    select: { id: true, email: true, preferredLocale: true },
+    select: { id: true, email: true, preferredLocale: true, role: true, isPlatformAdmin: true },
   });
   if (!target) throw new Error("User not found");
+
+  if (isPlatformAdminTarget(target)) {
+    const opened = await openAdminMfaResetRequest({
+      initiatorUserId: input.adminUserId,
+      targetUserId: target.id,
+      reason: input.reason,
+    });
+    return { status: "pending_approval", ...opened };
+  }
 
   await writeAuditLogStrict({
     userId: input.adminUserId,
@@ -683,6 +696,7 @@ export async function resetUserMfaAsPlatformAdmin(input: {
   });
   await terminateUserSessions(target.id);
   await notifySecurityChange("mfa_reset_by_admin", target.email, target.preferredLocale);
+  return { status: "completed" };
 }
 
 export async function impersonateBusinessManager(
@@ -700,6 +714,16 @@ export async function impersonateBusinessManager(
   });
   if (!business) {
     throw new Error("Business not found");
+  }
+  // F8: never open a support view as a platform administrator (admin-owned business), even though
+  // business creation and ownership transfer already refuse admin owners.
+  if (business.user.role === "SUPER_ADMIN" || business.user.isPlatformAdmin === true) {
+    void writeAuditLog({
+      userId: platformAdminUserId,
+      action: "platform.impersonation.refused",
+      metadata: JSON.stringify({ businessId: business.id, targetUserId: business.userId, reason: "admin_owned_business" }),
+    });
+    throw new Error("Forbidden");
   }
 
   // Fails closed: support access that cannot be recorded must not happen.

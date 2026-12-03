@@ -470,7 +470,12 @@ export async function runAuditScrub(opts?: {
       scrubbedAuditLogs += 1;
       continue;
     }
-    await prisma.auditLog.update({ where: { id: log.id }, data: { metadata: value } });
+    // audit_logs is append-only at the database (admin security phase 2): a metadata-only scrub is
+    // allowed only inside a transaction that declares it, and it cannot touch id/action/author/time.
+    await prisma.$transaction([
+      prisma.$executeRaw`SELECT set_config('caretip.audit_maintenance', 'scrub', true)`,
+      prisma.auditLog.update({ where: { id: log.id }, data: { metadata: value } }),
+    ]);
     scrubbedAuditLogs += 1;
   }
 

@@ -149,7 +149,8 @@ export async function resetPasswordWithToken(plainToken: string, newPassword: st
   await prisma.$transaction([
     prisma.user.update({
       where: { id: row.userId },
-      data: { passwordHash },
+      // The user chose this password after proving the inbox: no operator knows it.
+      data: { passwordHash, passwordChangeRequired: false },
     }),
     prisma.passwordResetToken.delete({ where: { id: row.id } }),
   ]);

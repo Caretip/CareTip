@@ -18,6 +18,41 @@ export function refreshTokenTtlDays(): number {
   return 7;
 }
 
+/**
+ * Platform admin sessions (admin security phase 2, F9): signed out after this long without a refresh.
+ * `ADMIN_SESSION_IDLE_MINUTES` (5–720), default 60.
+ */
+export function adminSessionIdleMs(): number {
+  const n = Number(process.env.ADMIN_SESSION_IDLE_MINUTES?.trim());
+  const minutes = Number.isFinite(n) && n >= 5 && n <= 720 ? Math.floor(n) : 60;
+  return minutes * 60 * 1000;
+}
+
+/** Platform admin sessions: hard limit on one login. `ADMIN_SESSION_ABSOLUTE_HOURS` (1–168), default 12. */
+export function adminSessionAbsoluteMs(): number {
+  const n = Number(process.env.ADMIN_SESSION_ABSOLUTE_HOURS?.trim());
+  const hours = Number.isFinite(n) && n >= 1 && n <= 168 ? Math.floor(n) : 12;
+  return hours * 60 * 60 * 1000;
+}
+
+export type SessionKind = "admin" | "standard";
+
+/**
+ * Admin limits apply to platform admins only. Customer / employee sessions are unchanged. A failed
+ * lookup keeps the standard policy (the session store itself is then unavailable as well).
+ */
+export async function sessionKindForUser(userId: string): Promise<SessionKind> {
+  try {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, isPlatformAdmin: true } });
+    return u && (u.role === "SUPER_ADMIN" || u.isPlatformAdmin === true) ? "admin" : "standard";
+  } catch {
+    return "standard";
+  }
+}
+
+/** Optional device hints stored with a session (never tokens or full IPs). */
+export type SessionContext = { userAgent?: string | null; ipPrefix?: string | null };
+
 /** Hard limit on one login, however often it refreshes. `REFRESH_ABSOLUTE_LIFETIME_DAYS` (1-365). */
 export function refreshAbsoluteLifetimeMs(): number {
   const raw = process.env.REFRESH_ABSOLUTE_LIFETIME_DAYS?.trim();
@@ -161,6 +196,11 @@ type RefreshTokenDb = {
         expiresAt: Date;
         revokedAt: null;
         replacedByTokenId: null;
+        sessionKind?: string | null;
+        userAgent?: string | null;
+        ipPrefix?: string | null;
+        lastUsedAt?: Date | null;
+        sessionStartedAt?: Date | null;
       };
       select: { id: true };
     }) => Promise<{ id: string }>;
@@ -171,10 +211,16 @@ type RefreshTokenDb = {
 export async function issueRefreshTokenWithClient(
   db: RefreshTokenDb,
   userId: string,
+  ctx?: SessionContext,
 ): Promise<{ id: string; token: string; expiresAt: Date }> {
-  const token = buildSessionToken(Date.now());
+  const startedAt = Date.now();
+  const token = buildSessionToken(startedAt);
   const tokenHash = sha256Hex(token);
-  const expiresAt = nowPlusDays(refreshTokenTtlDays());
+  const kind = await sessionKindForUser(userId);
+  const expiresAt =
+    kind === "admin"
+      ? new Date(startedAt + Math.min(adminSessionIdleMs(), adminSessionAbsoluteMs()))
+      : nowPlusDays(refreshTokenTtlDays());
   const row = await db.refreshToken.create({
     data: {
       tokenHash,
@@ -182,6 +228,11 @@ export async function issueRefreshTokenWithClient(
       expiresAt,
       revokedAt: null,
       replacedByTokenId: null,
+      sessionKind: kind,
+      userAgent: ctx?.userAgent?.slice(0, 200) ?? null,
+      ipPrefix: ctx?.ipPrefix?.slice(0, 64) ?? null,
+      lastUsedAt: new Date(startedAt),
+      sessionStartedAt: new Date(startedAt),
     },
     select: { id: true },
   });
@@ -190,8 +241,9 @@ export async function issueRefreshTokenWithClient(
 
 export async function issueRefreshToken(
   userId: string,
+  ctx?: SessionContext,
 ): Promise<{ id: string; token: string; expiresAt: Date }> {
-  return issueRefreshTokenWithClient(prisma, userId);
+  return issueRefreshTokenWithClient(prisma, userId, ctx);
 }
 
 /** Revoke all active refresh sessions for a user (e.g. reused / stolen refresh token). */
@@ -293,6 +345,9 @@ type RotationRow = {
   expiresAt: Date;
   revokedAt: Date | null;
   replacedByTokenId: string | null;
+  sessionKind?: string | null;
+  userAgent?: string | null;
+  ipPrefix?: string | null;
 };
 
 const ROTATION_ROW_SELECT = {
@@ -301,6 +356,9 @@ const ROTATION_ROW_SELECT = {
   expiresAt: true,
   revokedAt: true,
   replacedByTokenId: true,
+  sessionKind: true,
+  userAgent: true,
+  ipPrefix: true,
 } as const;
 
 export type RefreshRotationDb = {
@@ -316,6 +374,11 @@ export type RefreshRotationDb = {
         expiresAt: Date;
         revokedAt: null;
         replacedByTokenId: null;
+        sessionKind?: string | null;
+        userAgent?: string | null;
+        ipPrefix?: string | null;
+        lastUsedAt?: Date | null;
+        sessionStartedAt?: Date | null;
       };
       select: { id: true };
     }): Promise<{ id: string }>;
@@ -357,13 +420,16 @@ async function replaceActiveSession(
   current: RotationRow,
   now: number,
   sessionStartedAtMs: number,
+  sessionKind: SessionKind = "standard",
 ): Promise<{ kind: "replaced"; newId: string; newToken: string; newExpiresAt: Date } | { kind: "conflict" }> {
   const newPlain = buildSessionToken(sessionStartedAtMs);
   const newExpiresAt = new Date(
-    Math.min(
-      now + refreshTokenTtlDays() * 24 * 60 * 60 * 1000,
-      sessionStartedAtMs + refreshAbsoluteLifetimeMs(),
-    ),
+    sessionKind === "admin"
+      ? Math.min(now + adminSessionIdleMs(), sessionStartedAtMs + adminSessionAbsoluteMs())
+      : Math.min(
+          now + refreshTokenTtlDays() * 24 * 60 * 60 * 1000,
+          sessionStartedAtMs + refreshAbsoluteLifetimeMs(),
+        ),
   );
 
   let created: { id: string };
@@ -375,6 +441,11 @@ async function replaceActiveSession(
         expiresAt: newExpiresAt,
         revokedAt: null,
         replacedByTokenId: null,
+        sessionKind,
+        userAgent: current.userAgent ?? null,
+        ipPrefix: current.ipPrefix ?? null,
+        lastUsedAt: new Date(now),
+        sessionStartedAt: new Date(sessionStartedAtMs),
       },
       select: { id: true },
     });
@@ -455,12 +526,21 @@ export async function rotateRefreshTokenWithOutcome(
   if (now - sessionStartedAtMs >= refreshAbsoluteLifetimeMs()) {
     return { kind: "rejected", reason: "expired", userId: existing.userId };
   }
+  // Admin sessions (F9): rows from before phase 2 carry no kind — classify them by the user now, so
+  // existing admin logins get the short limits at their next refresh.
+  const sessionKind: SessionKind =
+    existing.sessionKind === "admin" || existing.sessionKind === "standard"
+      ? existing.sessionKind
+      : await sessionKindForUser(existing.userId);
+  if (sessionKind === "admin" && now - sessionStartedAtMs >= adminSessionAbsoluteMs()) {
+    return { kind: "rejected", reason: "expired", userId: existing.userId };
+  }
 
   if (existing.revokedAt == null) {
     if (existing.expiresAt.getTime() <= now) {
       return { kind: "rejected", reason: "expired", userId: existing.userId };
     }
-    const result = await replaceActiveSession(db, existing, now, sessionStartedAtMs);
+    const result = await replaceActiveSession(db, existing, now, sessionStartedAtMs, sessionKind);
     if (result.kind === "conflict") return { kind: "conflict", userId: existing.userId };
     return {
       kind: "rotated",
@@ -497,7 +577,7 @@ export async function rotateRefreshTokenWithOutcome(
     if (head.expiresAt.getTime() <= now) {
       return { kind: "rejected", reason: "expired", userId: existing.userId, msSinceRotation };
     }
-    const result = await replaceActiveSession(db, head, now, sessionStartedAtMs);
+    const result = await replaceActiveSession(db, head, now, sessionStartedAtMs, sessionKind);
     if (result.kind === "conflict") return { kind: "conflict", userId: existing.userId };
     return {
       kind: "rotated",

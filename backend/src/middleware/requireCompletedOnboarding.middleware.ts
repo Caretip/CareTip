@@ -47,6 +47,7 @@ export async function requireCompletedOnboarding(
         isPlatformAdmin: true,
         hasCompletedOnboarding: true,
         onboardingCompletedAt: true,
+        passwordChangeRequired: true,
       },
     });
     if (user) {

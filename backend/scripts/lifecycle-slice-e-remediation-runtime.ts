@@ -3,6 +3,7 @@
  * this file covers DSAR reclaim, orphan cleanup, storage isolation, MVP export gate.
  * Run: npm run test:lifecycle-slice-e-remediation
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import { mkdir, writeFile, access } from "node:fs/promises";
@@ -202,7 +203,7 @@ async function main() {
     await prisma.dataLifecycleJob.deleteMany({
       where: { subjectId: user.id, type: "dsar_export" },
     });
-    await prisma.auditLog.deleteMany({ where: { userId: user.id } }).catch(() => undefined);
+    await deleteAuditLogsForTest(prisma, { where: { userId: user.id } }).catch(() => undefined);
     await prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
     await prisma.$disconnect().catch(() => undefined);
   }

@@ -4,6 +4,7 @@
  *
  * Isolated fixtures only. Does not execute production anonymization workers.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import { readFileSync } from "node:fs";
@@ -745,8 +746,8 @@ async function main() {
     await prisma.mobileWebHandoffToken.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
     await prisma.oAuthAccount.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
     await prisma.userSettings.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
-    await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, { where: { userId: { in: userIds } } }).catch(() => undefined);
+    await deleteAuditLogsForTest(prisma, {
       where: { action: { in: ["user.anonymized", "employee.anonymized", "user.erasure_anonymization_started", "employee.erasure_anonymization_started", "business.ownership_transferred"] } },
     }).catch(() => undefined);
     await prisma.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined);

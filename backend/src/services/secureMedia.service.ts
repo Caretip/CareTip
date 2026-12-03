@@ -32,9 +32,9 @@ export async function userCanAccessKycStorageRef(
   if (role === Role.SUPER_ADMIN) {
     const admin = await prisma.user.findUnique({
       where: { id: userId },
-      select: { isPlatformAdmin: true, isActive: true },
+      select: { isPlatformAdmin: true, isActive: true, passwordChangeRequired: true },
     });
-    return admin?.isPlatformAdmin === true && admin?.isActive === true;
+    return admin?.isPlatformAdmin === true && admin?.isActive === true && admin?.passwordChangeRequired !== true;
   }
 
   if (role === Role.MANAGER) {

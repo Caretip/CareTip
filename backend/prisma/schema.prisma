@@ -369,6 +369,11 @@ model User {
    */
   isPlatformAdmin        Boolean   @default(false) @map("is_platform_admin")
   /**
+   * Set for operator-provisioned (seeded) platform admins until they replace the initial password.
+   * Platform routes refuse access while true; cleared by change-password or password reset.
+   */
+  passwordChangeRequired Boolean   @default(false) @map("password_change_required")
+  /**
    * When false, user cannot sign in; used to revoke access without deleting the row.
    * Kept in sync with accountStatus (active ↔ true; other states ↔ false).
    */
@@ -436,6 +441,8 @@ model User {
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   accountRecoveryRequests AccountRecoveryRequest[]
+  adminMfaResetRequests   AdminMfaResetRequest[]
+  adminLifecycleTargets   AdminLifecycleRequest[]
   mobileWebHandoffTokens  MobileWebHandoffToken[]
   refreshTokens           RefreshToken[]
   settings                UserSettings?
@@ -687,6 +694,19 @@ model RefreshToken {
   createdAt         DateTime  @default(now()) @map("created_at")
   revokedAt         DateTime? @map("revoked_at")
   replacedByTokenId String?   @map("replaced_by_token_id")
+  /**
+   * "admin" or "standard", fixed when the login starts (admin security phase 2). Admin sessions get
+   * the short idle / absolute limits. Null only on rows issued before phase 2.
+   */
+  sessionKind       String?   @map("session_kind")
+  /** Device hint for the admin session list (truncated User-Agent; never a token). */
+  userAgent         String?   @map("user_agent") @db.VarChar(200)
+  /** Coarse network hint (IP prefix, as in logs) — never the full address. */
+  ipPrefix          String?   @map("ip_prefix") @db.VarChar(64)
+  /** Last refresh of this login (carried across rotations). */
+  lastUsedAt        DateTime? @map("last_used_at")
+  /** When this login started (carried across rotations; the absolute limit counts from here). */
+  sessionStartedAt  DateTime? @map("session_started_at")
 
   user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   replacedBy RefreshToken?  @relation("RefreshTokenReplacedBy", fields: [replacedByTokenId], references: [id])
@@ -2188,6 +2208,71 @@ model AccountRecoveryRequest {
   @@index([status, createdAt])
   @@index([userId])
   @@map("account_recovery_requests")
+}
+
+/**
+ * Two-person reset of a platform administrator's MFA (admin security phase 1, 2026-12-03).
+ * One admin opens the request with a reason and their own TOTP; a different admin (never the
+ * target) approves with their own TOTP. Ordinary users keep the single-admin reset.
+ */
+model AdminMfaResetRequest {
+  id              String    @id @default(cuid())
+  targetUserId    String    @map("target_user_id")
+  target          User      @relation(fields: [targetUserId], references: [id], onDelete: Cascade)
+  /** Equals targetUserId while pending, null once closed: at most one open request per admin. */
+  pendingTargetId String?   @unique @map("pending_target_id")
+  status          String    @default("pending")
+  reason          String
+  initiatedById   String    @map("initiated_by_id")
+  approvedById    String?   @map("approved_by_id")
+  approvedAt      DateTime? @map("approved_at")
+  rejectedById    String?   @map("rejected_by_id")
+  rejectedAt      DateTime? @map("rejected_at")
+  rejectionReason String?   @map("rejection_reason")
+  expiresAt       DateTime  @map("expires_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([targetUserId])
+  @@map("admin_mfa_reset_requests")
+}
+
+/**
+ * Two-person platform-admin lifecycle (admin security phase 2, 2026-12-03 — F6).
+ *   kind "invite":     an admin requests an invitation for an email; a different admin approves; the
+ *                      approval issues a single-use, 72-hour, email-bound link (stored hashed only).
+ *   kind "reactivate": an admin requests re-activation of a deactivated admin; a different admin approves.
+ * status: pending_approval → invited (invite only) → completed | rejected | revoked | expired.
+ * Deactivation is a single-admin action with step-up MFA and last-admin protection (no request row).
+ */
+model AdminLifecycleRequest {
+  id              String    @id @default(cuid())
+  kind            String
+  status          String    @default("pending_approval")
+  /** "invite:<email>" / "reactivate:<userId>" while open; null once closed — one open request per subject. */
+  openKey         String?   @unique @map("open_key")
+  email           String?
+  targetUserId    String?   @map("target_user_id")
+  target          User?     @relation(fields: [targetUserId], references: [id], onDelete: SetNull)
+  reason          String
+  initiatedById   String    @map("initiated_by_id")
+  approvedById    String?   @map("approved_by_id")
+  approvedAt      DateTime? @map("approved_at")
+  rejectedById    String?   @map("rejected_by_id")
+  rejectedAt      DateTime? @map("rejected_at")
+  rejectionReason String?   @map("rejection_reason")
+  inviteTokenHash String?   @unique @map("invite_token_hash")
+  inviteExpiresAt DateTime? @map("invite_expires_at")
+  acceptedAt      DateTime? @map("accepted_at")
+  acceptedUserId  String?   @map("accepted_user_id")
+  expiresAt       DateTime  @map("expires_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([targetUserId])
+  @@map("admin_lifecycle_requests")
 }
 
 model DataLifecycleJob {

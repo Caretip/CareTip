@@ -623,6 +623,12 @@ const routes: RouteObject[] = [
     errorElement: <ErrorBoundary />,
   },
   {
+    // Approved platform-admin invitation (token in the URL fragment). Public; the API enforces it.
+    path: '/platform-admin/accept-invitation',
+    lazy: routeLazy(() => import('./pages/platform/PlatformAdminAcceptInvitationPage'), 'PlatformAdminAcceptInvitationPage'),
+    errorElement: <ErrorBoundary />,
+  },
+  {
     path: '/platform-admin/signup',
     element: <Navigate to="/platform-admin/login" replace />,
     errorElement: <ErrorBoundary />,
@@ -690,6 +696,7 @@ const routes: RouteObject[] = [
       { path: 'reports/product-feedback', lazy: routeLazy(() => import('./pages/platform/reports/PlatformProductReviewsPage'), 'PlatformProductReviewsPage') },
       { path: 'system/health', lazy: routeLazy(() => import('./pages/platform/PlatformSystemHealthPage'), 'PlatformSystemHealthPage') },
       { path: 'system/settings', lazy: routeLazy(() => import('./pages/platform/PlatformSettingsPage'), 'PlatformSettingsPage') },
+      { path: 'system/admins', lazy: routeLazy(() => import('./pages/platform/PlatformAdminTeamPage'), 'PlatformAdminTeamPage') },
       { path: 'system/legal-hold', lazy: routeLazy(() => import('./pages/platform/PlatformLegalHoldPage'), 'PlatformLegalHoldPage') },
       { path: 'support/:ticketId', lazy: routeLazy(() => import('./pages/shared/SupportTicketDetailPage'), 'SupportTicketDetailPage') },
       { path: 'transactions', element: <Navigate to="/platform-admin/revenue/transactions" replace /> },

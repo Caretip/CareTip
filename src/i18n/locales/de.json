@@ -8460,6 +8460,7 @@
       "system": {
         "health": "Systemstatus",
         "settings": "Systemeinstellungen",
+        "admins": "Administratoren",
         "legalHold": "Legal Holds"
       }
     },
@@ -9192,6 +9193,200 @@
       }
     },
     "loading": "Laden…",
+    "mfaResets": {
+      "title": "Zurücksetzen der Authenticator-App (MFA)",
+      "subtitle": "Für Administratoren, die ihre Authenticator-App verloren haben. Ein Administrator beantragt das Zurücksetzen, ein anderer – weder der Antragsteller noch die betroffene Person – gibt es frei. Anfragen laufen nach 24 Stunden ab.",
+      "requestButton": "MFA-Zurücksetzung beantragen",
+      "loading": "Wird geladen…",
+      "loadError": "MFA-Anfragen konnten nicht geladen werden.",
+      "pendingTitle": "Warten auf Freigabe",
+      "noPending": "Keine Anfragen warten auf Freigabe.",
+      "historyTitle": "Verlauf",
+      "noHistory": "Noch keine abgeschlossenen, abgelehnten oder abgelaufenen Anfragen.",
+      "colTarget": "Administrator",
+      "colRequestedBy": "Beantragt von",
+      "colReason": "Grund",
+      "colCreated": "Beantragt",
+      "colExpires": "Läuft ab",
+      "colOutcome": "Ergebnis",
+      "colDecidedBy": "Entschieden von",
+      "colDecided": "Entschieden / abgelaufen",
+      "status": {
+        "pending": "Wartet auf Freigabe",
+        "completed": "Zurückgesetzt",
+        "rejected": "Abgelehnt",
+        "expired": "Abgelaufen"
+      },
+      "unknownAdmin": "ehemaliger Administrator",
+      "awaitingOther": "Wartet auf einen anderen Administrator",
+      "aboutYou": "Betrifft Sie: ein anderer Administrator muss entscheiden",
+      "approve": "Freigeben",
+      "reject": "Ablehnen",
+      "rejectedBecause": "Abgelehnt: {{reason}}",
+      "target": "Administrator ohne Authenticator-App",
+      "chooseTarget": "Administrator auswählen…",
+      "reason": "Grund (wie die Identität bestätigt wurde)",
+      "code": "Ihr Authenticator-Code",
+      "working": "Wird ausgeführt…",
+      "cancel": "Abbrechen",
+      "confirm": {
+        "request": "Zurücksetzung beantragen",
+        "approve": "Freigeben und zurücksetzen",
+        "reject": "Anfrage ablehnen"
+      },
+      "action": {
+        "request": "MFA-Zurücksetzung beantragen",
+        "approve": "MFA-Zurücksetzung für {{email}} freigeben",
+        "reject": "MFA-Zurücksetzung für {{email}} ablehnen"
+      },
+      "actionHint": {
+        "request": "Bestätigen Sie die Identität der Person zuerst außerhalb von CareTip. Es ändert sich nichts, bis ein zweiter Administrator freigibt.",
+        "approve": "Die Authenticator-App wird entfernt und die Person überall abgemeldet. Bei der nächsten Anmeldung richtet sie eine neue ein.",
+        "reject": "Die Anfrage wird geschlossen, für diesen Administrator ändert sich nichts."
+      },
+      "done": {
+        "request": "Zurücksetzung beantragt. Ein anderer Administrator muss sie freigeben.",
+        "approve": "MFA zurückgesetzt. Der Administrator wurde überall abgemeldet.",
+        "reject": "Anfrage abgelehnt."
+      },
+      "validation": {
+        "target": "Wählen Sie den Administrator aus.",
+        "reason": "Geben Sie einen Grund an.",
+        "code": "Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein."
+      },
+      "errors": {
+        "FORBIDDEN": "Nicht erlaubt, oder der Authenticator-Code ist falsch bzw. bereits verwendet. Warten Sie auf einen neuen Code und versuchen Sie es erneut.",
+        "SELF_APPROVAL": "Ein anderer Administrator muss diese Anfrage freigeben.",
+        "ALREADY_PENDING": "Für diesen Administrator wartet bereits eine Zurücksetzung auf Freigabe.",
+        "ALREADY_DECIDED": "Über diese Anfrage wurde bereits entschieden.",
+        "EXPIRED": "Diese Anfrage ist abgelaufen. Stellen Sie eine neue.",
+        "NOT_FOUND": "Diese Anfrage existiert nicht mehr.",
+        "INVALID_INPUT": "Prüfen Sie den Grund und versuchen Sie es erneut.",
+        "UNAVAILABLE": "Die Prüfung ist vorübergehend nicht verfügbar. Bitte gleich erneut versuchen.",
+        "AUDIT_UNAVAILABLE": "Diese Aktion kann gerade nicht protokolliert werden und wurde daher nicht ausgeführt. Bitte gleich erneut versuchen.",
+        "RATE_LIMITED": "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es erneut.",
+        "generic": "Die Aktion konnte nicht abgeschlossen werden."
+      }
+    },
+    "teamPage": {
+      "title": "Administratoren",
+      "subtitle": "Plattform-Administratoren einladen, deaktivieren und reaktivieren. Hinzufügen oder Wiederherstellen erfordert die Freigabe durch einen zweiten Administrator.",
+      "loading": "Wird geladen…",
+      "loadError": "Administratoren konnten nicht geladen werden.",
+      "adminsTitle": "Plattform-Administratoren",
+      "colAdmin": "Administrator",
+      "colStatus": "Status",
+      "colSessions": "Sitzungen",
+      "colLastActive": "Zuletzt aktiv",
+      "you": "Sie",
+      "status": {
+        "active": "Aktiv",
+        "deactivated": "Deaktiviert",
+        "mfaPending": "MFA nicht eingerichtet",
+        "passwordPending": "Passwortänderung ausstehend"
+      },
+      "deactivate": "Deaktivieren",
+      "reactivate": "Reaktivierung beantragen",
+      "revokeSessions": "Überall abmelden",
+      "requestsTitle": "Offene Anfragen",
+      "requestsHint": "Eine Anfrage kann nur von einem anderen Administrator freigegeben werden als dem, der sie gestellt hat.",
+      "noRequests": "Keine offenen Anfragen.",
+      "colRequest": "Anfrage",
+      "colReason": "Grund",
+      "colRequestedBy": "Gestellt von",
+      "colExpires": "Läuft ab",
+      "kind": {
+        "invite": "Einladung",
+        "reactivate": "Reaktivierung"
+      },
+      "invitedSent": "Einladung versendet, noch nicht angenommen",
+      "approve": "Freigeben",
+      "reject": "Ablehnen",
+      "revokeInvitation": "Einladung widerrufen",
+      "awaitingOther": "Wartet auf einen anderen Administrator",
+      "inviteTitle": "Administrator einladen",
+      "inviteHint": "Verwenden Sie eine neue, eigene Adresse. Nach Freigabe durch einen zweiten Administrator erhält die Person einen einmaligen Link (72 Stunden gültig), legt ihr Passwort selbst fest und muss eine Authenticator-App einrichten.",
+      "inviteEmail": "E-Mail-Adresse",
+      "inviteButton": "Einladung beantragen",
+      "reason": "Grund",
+      "code": "Ihr Authenticator-Code",
+      "confirm": "Bestätigen",
+      "cancel": "Abbrechen",
+      "codeRequired": "Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.",
+      "reasonRequired": "Geben Sie einen Grund an.",
+      "failed": "Die Aktion konnte nicht abgeschlossen werden.",
+      "action": {
+        "invite": "Einladung für {{email}} beantragen",
+        "deactivate": "{{email}} deaktivieren",
+        "reactivate": "Reaktivierung von {{email}} beantragen",
+        "revokeSessions": "{{email}} überall abmelden",
+        "approve": "Anfrage für {{subject}} freigeben",
+        "reject": "Anfrage für {{subject}} ablehnen"
+      },
+      "actionHint": {
+        "invite": "Ein zweiter Administrator muss freigeben, bevor die Einladung versendet wird.",
+        "deactivate": "Meldet diesen Administrator sofort überall ab. Wird abgelehnt, wenn danach kein nutzbarer Administrator mehr bliebe.",
+        "reactivate": "Ein zweiter Administrator muss die Reaktivierung freigeben.",
+        "revokeSessions": "Beendet sofort alle Sitzungen und Support-Ansichten dieses Administrators.",
+        "approve": "Mit Ihrem eigenen Authenticator-Code bestätigen.",
+        "reject": "Die Anfrage wird geschlossen, es ändert sich nichts. Ein versendeter Einladungslink wird ungültig."
+      },
+      "done": {
+        "invite": "Einladung beantragt. Ein anderer Administrator muss sie freigeben.",
+        "deactivate": "Administrator deaktiviert und abgemeldet.",
+        "reactivate": "Reaktivierung beantragt. Ein anderer Administrator muss sie freigeben.",
+        "revokeSessions": "Alle Sitzungen beendet.",
+        "approve": "Anfrage freigegeben.",
+        "reject": "Anfrage geschlossen."
+      }
+    },
+    "mySessions": {
+      "title": "Ihre Sitzungen",
+      "subtitle": "Wo Sie als Administrator angemeldet sind. Sitzungen enden nach 1 Stunde Inaktivität und spätestens nach 12 Stunden.",
+      "loadError": "Sitzungen konnten nicht geladen werden.",
+      "colDevice": "Gerät",
+      "colNetwork": "Netzwerk",
+      "colStarted": "Angemeldet",
+      "colLastUsed": "Zuletzt genutzt",
+      "colEnds": "Endet spätestens",
+      "current": "Diese Sitzung",
+      "unknownDevice": "Unbekanntes Gerät",
+      "revoke": "Abmelden",
+      "revokeOthers_one": "{{count}} andere Sitzung abmelden",
+      "revokeOthers_other": "{{count}} andere Sitzungen abmelden",
+      "revoked": "Abgemeldet.",
+      "failed": "Die Sitzung konnte nicht beendet werden."
+    },
+    "acceptInvitation": {
+      "title": "Einladung als Administrator",
+      "checking": "Einladung wird geprüft…",
+      "invalid": "Dieser Einladungslink ist ungültig, bereits verwendet oder abgelaufen. Bitten Sie einen Administrator um einen neuen.",
+      "subtitle": "Legen Sie das Passwort für {{email}} fest. Bei der ersten Anmeldung richten Sie eine Authenticator-App ein.",
+      "password": "Passwort",
+      "confirm": "Passwort wiederholen",
+      "rules": "Mindestens 8 Zeichen mit Groß- und Kleinbuchstaben, einer Zahl und einem Sonderzeichen.",
+      "mismatch": "Die Passwörter stimmen nicht überein.",
+      "submit": "Administratorkonto erstellen",
+      "failed": "Die Einladung konnte nicht angenommen werden.",
+      "done": "Ihr Administratorkonto ist bereit. Melden Sie sich an, um Ihre Authenticator-App einzurichten.",
+      "toLogin": "Zur Anmeldung"
+    },
+    "passwordChangeGate": {
+      "title": "Eigenes Passwort festlegen",
+      "subtitle": "Ihr Konto wurde mit einem Einmal-Passwort eingerichtet. Legen Sie vor dem Fortfahren Ihr eigenes fest. Danach melden Sie sich damit und mit dem Code Ihrer Authenticator-App erneut an.",
+      "currentPlaceholder": "Erhaltenes Einmal-Passwort",
+      "newPlaceholder": "Neues Passwort",
+      "confirmPlaceholder": "Neues Passwort wiederholen",
+      "rules": "Mindestens 8 Zeichen mit Groß- und Kleinbuchstaben, einer Zahl und einem Sonderzeichen. Es muss sich vom Einmal-Passwort unterscheiden.",
+      "required": "Geben Sie das Einmal-Passwort und ein neues Passwort ein.",
+      "mismatch": "Die neuen Passwörter stimmen nicht überein.",
+      "sameAsCurrent": "Wählen Sie ein anderes Passwort als das Einmal-Passwort.",
+      "submit": "Passwort speichern",
+      "saving": "Speichern…",
+      "success": "Passwort geändert. Melden Sie sich mit dem neuen Passwort an.",
+      "failed": "Das Passwort konnte nicht geändert werden. Bitte erneut versuchen.",
+      "signOut": "Abmelden"
+    },
     "loginPage": {
       "title": "Plattform-Administration",
       "restricted": "Geschützt",

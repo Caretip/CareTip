@@ -192,10 +192,16 @@ const ok = (name: string) => passed.push(name);
   assert.equal((await call("POST", `/api/platform/users/${target.user.id}/mfa-reset`, { token: sm.token, body: { code: "000000", reason: "x" } })).status, 403, "managers cannot reach recovery");
   ok("MFA recovery abuse refused");
   const st = await session(target.user.id);
+  // Admin targets need two different admins (admin security phase 1, F3): the first call only opens a request.
   const reset = await call("POST", `/api/platform/users/${target.user.id}/mfa-reset`, { token: sa.token, body: { code: totp(a.secret, 30), reason: "lost phone" } });
-  assert.equal(reset.status, 200, "a second admin can recover the account");
+  assert.equal(reset.status, 202, "one admin alone only opens a request for an admin target");
+  assert.equal((await prisma.user.findUnique({ where: { id: target.user.id }, select: { twoFactorEnabled: true } }))?.twoFactorEnabled, true, "nothing reset yet");
+  const b = await admin(true);
+  const sb = await session(b.user.id);
+  const approved = await call("POST", `/api/platform/admin-mfa-resets/${reset.json.requestId}/approve`, { token: sb.token, body: { code: totp(b.secret) } });
+  assert.equal(approved.status, 200, "a second, different admin approves");
   assert.ok((await prisma.refreshToken.findUnique({ where: { id: st.sid }, select: { revokedAt: true } }))?.revokedAt, "target is signed out");
-  ok("legitimate admin recovery works and signs the target out");
+  ok("legitimate admin recovery works (two admins) and signs the target out");
 }
 
 // ---------- H-02 ----------

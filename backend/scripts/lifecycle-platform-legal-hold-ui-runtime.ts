@@ -5,6 +5,7 @@
  * Covers: subject search/selection, no-hold / active-hold UI, required reason/categories,
  * place/clear confirmations, unauthorized denial. Does not invent T_* or enable destruction.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -319,7 +320,7 @@ async function main() {
     await clearUserLegalHold({ userId: manager.id, actorUserId: admin.id, releaseReason: "matter closed" });
     pass("authorized admin can clear user hold");
   } finally {
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, {
       where: { userId: { in: [admin.id, manager.id] } },
     });
     await prisma.employee.deleteMany({ where: { userId: manager.id } }).catch(() => undefined);

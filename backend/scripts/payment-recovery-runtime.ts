@@ -5,6 +5,7 @@
  *
  * Disposable loopback Postgres only. Every Stripe call is stubbed (no network).
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import assert from "node:assert/strict";
 import type Stripe from "stripe";
 import { PaymentDiscrepancyStatus } from "@prisma/client";
@@ -259,7 +260,7 @@ await check("R8 aged discrepancies (older than the 72 h window) are re-verified 
 await check("J1 job health from internal_job.run audit rows: ok / stale / failing / never_seen", async () => {
   const now = new Date("2031-01-10T12:00:00Z");
   // Test-owned synthetic window (far future): clear a previous run's rows so re-runs are deterministic.
-  await prisma.auditLog.deleteMany({ where: { action: "internal_job.run", createdAt: { gte: new Date("2030-12-01T00:00:00Z") } } });
+  await deleteAuditLogsForTest(prisma, { where: { action: "internal_job.run", createdAt: { gte: new Date("2030-12-01T00:00:00Z") } } });
   await prisma.paymentOperationLease.deleteMany({ where: { key: { startsWith: "job_health_alert:", endsWith: ":2031-01-10" } } });
   const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000);
   const run = (path: string, status: number, minutesAgo: number) =>

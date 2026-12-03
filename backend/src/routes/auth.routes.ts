@@ -24,6 +24,7 @@ import { requireCaretipClientHeader } from "../middleware/requireCaretipClientHe
 import * as authController from "../controllers/auth.controller.js";
 import * as mobileWebHandoffController from "../controllers/mobileWebHandoff.controller.js";
 import * as facebookOAuthRedirectController from "../controllers/facebookOAuthRedirect.controller.js";
+import * as platformAdminsController from "../controllers/platformAdmins.controller.js";
 
 const router = Router();
 
@@ -137,6 +138,9 @@ router.post(
 );
 router.get("/verify-email", authController.verifyEmail);
 router.post("/forgot-password", forgotPasswordRateLimit, authController.forgotPassword);
+// Platform admin invitations (admin security phase 2): token-gated, single use, rate-limited.
+router.post("/admin-invitations/inspect", resetPasswordRateLimit, requireTrustedOrigin, platformAdminsController.inspectInvitation);
+router.post("/admin-invitations/accept", resetPasswordRateLimit, requireTrustedOrigin, platformAdminsController.acceptInvitation);
 router.post("/reset-password", resetPasswordRateLimit, authController.resetPassword);
 router.post("/change-password", authMiddleware, changePasswordRateLimit, authController.changePassword);
 router.post("/email-change/request", authMiddleware, changePasswordRateLimit, authController.requestOwnEmailChange);

@@ -40,7 +40,7 @@ async function main() {
   const target = dbTarget();
   console.log("Database target:", JSON.stringify(target, null, 2));
 
-  await seedWalkthroughDemo(prisma);
+  const seeded = await seedWalkthroughDemo(prisma);
 
   const managerAfterSeed = await prisma.user.findUnique({
     where: { email: WALKTHROUGH_DEMO_MANAGER_EMAIL },
@@ -87,7 +87,8 @@ async function main() {
     {
       label: "Platform Admin (SUPER_ADMIN)",
       email: WALKTHROUGH_DEMO_ADMIN_EMAIL,
-      password: WALKTHROUGH_DEMO_MANAGER_PASSWORD,
+      // Never the public demo password: a one-time password when just created, else unchanged/unknown.
+      password: seeded.demoAdminInitialPassword,
       intendedRole: "SUPER_ADMIN" as const,
       user: admin,
       businessId: null,
@@ -99,12 +100,17 @@ async function main() {
   for (const a of accounts) {
     console.log(`${a.label}`);
     console.log(`  Email:       ${a.email}`);
-    console.log(`  Password:    ${a.password}`);
+    console.log(`  Password:    ${a.password ?? "(existing — unchanged)"}`);
     console.log(`  User ID:     ${a.user?.id ?? "(missing)"}`);
     console.log(`  Business ID: ${a.businessId ?? "n/a"}`);
     console.log(`  Employee ID: ${a.employeeId ?? "n/a"}`);
     if (a.user && "role" in a.user) {
       console.log(`  Role:        ${a.user.role}`);
+    }
+    if (!a.password) {
+      console.log("  Auth:        skipped (password unchanged)
+");
+      continue;
     }
     try {
       const auth = await login({

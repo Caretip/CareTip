@@ -357,13 +357,14 @@ export function initSocketServer(httpServer: HttpServer, app?: Express): Server 
       } else if (userRow.role === "SUPER_ADMIN") {
         const row = await prisma.user.findUnique({
           where: { id: userId },
-          select: { role: true, isPlatformAdmin: true, isActive: true },
+          select: { role: true, isPlatformAdmin: true, isActive: true, passwordChangeRequired: true },
         });
         if (
           !row ||
           row.role !== Role.SUPER_ADMIN ||
           !row.isPlatformAdmin ||
-          !row.isActive
+          !row.isActive ||
+          row.passwordChangeRequired
         ) {
           return next(new Error("Forbidden"));
         }

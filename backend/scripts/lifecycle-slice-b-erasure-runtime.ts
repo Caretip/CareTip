@@ -2,6 +2,7 @@
  * GDPR lifecycle Slice B — safe employee erasure (F-01).
  * Run: npm run test:lifecycle-slice-b (from backend/)
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -105,7 +106,7 @@ async function main() {
   } catch (err) {
     fail(`run: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
-    await prisma.auditLog.deleteMany({ where: { userId: { in: [mgr.id, empUser.id] } } });
+    await deleteAuditLogsForTest(prisma, { where: { userId: { in: [mgr.id, empUser.id] } } });
     await prisma.transaction.deleteMany({ where: { businessId: bizId } });
     await prisma.employee.deleteMany({ where: { businessId: bizId } });
     await prisma.business.delete({ where: { id: bizId } }).catch(() => undefined);

@@ -2,6 +2,7 @@
  * GDPR lifecycle Slice C — schema expand + dual-write (no FK contract).
  * Run: npm run test:lifecycle-slice-c (from backend/)
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -93,7 +94,7 @@ async function main() {
     fail(`run: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
     if (empUserId) {
-      await prisma.auditLog.deleteMany({ where: { userId: empUserId } });
+      await deleteAuditLogsForTest(prisma, { where: { userId: empUserId } });
       await prisma.refreshToken.deleteMany({ where: { userId: empUserId } });
     }
     if (bizId) {

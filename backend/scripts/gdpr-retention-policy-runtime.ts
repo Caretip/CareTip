@@ -5,6 +5,7 @@
  * Does not enable production execute flags in committed env.
  * Does not delete shared financial production rows.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -606,7 +607,7 @@ async function main() {
     await prisma.tipRefund.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.qrScanEvent.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.notification.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
-    await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
+    await deleteAuditLogsForTest(prisma, { where: { userId: { in: userIds } } }).catch(() => undefined);
     await prisma.transaction.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.employee.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.business.deleteMany({ where: { id: { in: bizIds } } }).catch(() => undefined);

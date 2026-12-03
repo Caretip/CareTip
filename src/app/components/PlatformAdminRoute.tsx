@@ -17,6 +17,7 @@ import {
 } from "../context/AppLoadingManager";
 import { resolveAppLoadingContextMessage } from "../lib/appLoadingContexts";
 import { AppRouteGateShell } from "./AppRouteGateShell";
+import { PlatformAdminPasswordChangeGate } from "./platform/PlatformAdminPasswordChangeGate";
 import { navFlashLog } from "../lib/navigationFlashAudit";
 
 interface PlatformAdminRouteProps {
@@ -79,6 +80,11 @@ export function PlatformAdminRoute({ children }: PlatformAdminRouteProps) {
       reason: "wrong_role",
     });
     return <Navigate to="/unauthorized" replace state={{ area: "platform-admin" }} />;
+  }
+
+  // Seeded admins replace the initial password before any workspace access (the API enforces it too).
+  if (user.passwordChangeRequired === true && !user.impersonation) {
+    return <PlatformAdminPasswordChangeGate />;
   }
 
   navFlashLog("guard_resolved", { path: location.pathname, guard: "PlatformAdminRoute", decision: "allow" });

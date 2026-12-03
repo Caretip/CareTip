@@ -106,10 +106,12 @@ import {
 } from "../services/mfaAttemptLimit.service.js";
 
 async function issueRefreshSessionForUser(
+  req: Request,
   res: Response,
   userId: string,
 ): Promise<import("../services/auth.service.js").AuthResult> {
-  const rt = await issueRefreshToken(userId);
+  // Device hints for the admin session list (F9); never tokens or full IPs.
+  const rt = await issueRefreshToken(userId, auditService.auditRequestContext(req));
   const result = await authService.authResultForUserId(userId, { refreshSessionId: rt.id });
   setRefreshCookie(res, rt.token, { maxAgeMs: refreshCookieMaxAgeMs(rt.expiresAt) });
   return result;
@@ -702,7 +704,7 @@ export async function loginMfaEnable(req: Request, res: Response) {
       metadata: JSON.stringify({ path: req.originalUrl ?? req.url }),
     });
 
-    const result = await issueRefreshSessionForUser(res, admin.id);
+    const result = await issueRefreshSessionForUser(req, res, admin.id);
     void (async () => {
       try {
         const { ip, userAgent } = extractLoginRequestContext(req);
@@ -769,7 +771,7 @@ export async function loginMfaVerify(req: Request, res: Response) {
       metadata: JSON.stringify({ path: req.originalUrl ?? req.url }),
     });
 
-    const result = await issueRefreshSessionForUser(res, mfaUser.id);
+    const result = await issueRefreshSessionForUser(req, res, mfaUser.id);
     void (async () => {
       try {
         const { ip, userAgent } = extractLoginRequestContext(req);

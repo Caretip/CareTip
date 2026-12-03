@@ -17,15 +17,22 @@
  * Or with npm from repo root:
  *   cd backend && ADMIN_INITIAL_PASSWORD=... npm run admin:create -- admin@example.com
  *
- * The new admin must enrol MFA at first sign-in. See docs/ops/super-admin-procedures.md.
+ * The new admin must enrol MFA at first sign-in, then replace the initial password before any
+ * platform access (passwordChangeRequired). Without ADMIN_INITIAL_PASSWORD a random one-time
+ * password is generated and printed once.
+ * Non-local database: ADMIN_SEED_TARGET_HOST must name the exact hostname of DATABASE_URL.
+ * See docs/ops/super-admin-procedures.md.
  */
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
+import { randomBytes } from "node:crypto";
 import { prisma } from "../src/prisma.js";
+import { assertAdminSeedTarget, generateInitialAdminPassword } from "../src/lib/seedDatabaseTarget.js";
 
 const email = process.argv[2]?.trim().toLowerCase();
-const password = process.env.ADMIN_INITIAL_PASSWORD ?? process.argv[3];
+const suppliedPassword = process.env.ADMIN_INITIAL_PASSWORD ?? process.argv[3];
+const password = suppliedPassword || generateInitialAdminPassword(randomBytes);
 const production = process.env.NODE_ENV === "production";
 const operator = process.env.ADMIN_SEED_OPERATOR?.trim();
 const reason = process.env.ADMIN_SEED_REASON?.trim();
@@ -46,8 +53,8 @@ if (process.env.NODE_ENV === "production" && process.env.ALLOW_ADMIN_SEED_IN_PRO
   process.exit(1);
 }
 
-if (!email || !password) {
-  console.error("Usage: ADMIN_INITIAL_PASSWORD=... node scripts/createAdmin.js <email>");
+if (!email) {
+  console.error("Usage: [ADMIN_INITIAL_PASSWORD=...] node scripts/createAdmin.js <email>");
   process.exit(1);
 }
 
@@ -62,6 +69,8 @@ if (production && (process.argv[3] || !operator || !reason)) {
 }
 
 async function main() {
+  // Where this writes is decided from the actual connection, not NODE_ENV.
+  await assertAdminSeedTarget(prisma);
   const allowMultiple = process.env.ALLOW_MULTIPLE_SUPER_ADMINS === "true";
   if (!allowMultiple) {
     const other = await prisma.user.findFirst({
@@ -93,7 +102,7 @@ async function main() {
   const saved = existing
     ? await prisma.user.update({
         where: { id: existing.id },
-        data: { passwordHash, authTokenVersion: { increment: 1 } },
+        data: { passwordHash, passwordChangeRequired: true, authTokenVersion: { increment: 1 } },
         select: { id: true },
       })
     : await prisma.user.create({
@@ -104,9 +113,13 @@ async function main() {
           isPlatformAdmin: true,
           isActive: true,
           emailVerified: true,
+          passwordChangeRequired: true,
         },
         select: { id: true },
       });
+  if (existing) {
+    await prisma.refreshToken.updateMany({ where: { userId: saved.id, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
   await prisma.auditLog.create({
     data: {
       userId: saved.id,
@@ -114,7 +127,10 @@ async function main() {
       metadata: JSON.stringify({ operator: operator ?? null, reason: reason ?? null }),
     },
   });
-  console.log("Super Admin user saved.");
+  console.log("Super Admin user saved. At first sign-in: enrol MFA, then set a new password.");
+  if (!suppliedPassword) {
+    console.log(`One-time initial password (shown once): ${password}`);
+  }
 }
 
 main()

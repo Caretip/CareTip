@@ -8462,6 +8462,7 @@
       "system": {
         "health": "System Health",
         "settings": "System Settings",
+        "admins": "Administrators",
         "legalHold": "Legal Holds"
       }
     },
@@ -9194,6 +9195,200 @@
       }
     },
     "loading": "Loading…",
+    "mfaResets": {
+      "title": "Authenticator (MFA) resets",
+      "subtitle": "For an administrator who lost their authenticator. One administrator requests the reset; a different administrator — not the requester and not the person locked out — approves it. Requests expire after 24 hours.",
+      "requestButton": "Request MFA reset",
+      "loading": "Loading…",
+      "loadError": "MFA reset requests could not be loaded.",
+      "pendingTitle": "Awaiting approval",
+      "noPending": "No requests awaiting approval.",
+      "historyTitle": "History",
+      "noHistory": "No completed, rejected or expired requests yet.",
+      "colTarget": "Administrator",
+      "colRequestedBy": "Requested by",
+      "colReason": "Reason",
+      "colCreated": "Requested",
+      "colExpires": "Expires",
+      "colOutcome": "Outcome",
+      "colDecidedBy": "Decided by",
+      "colDecided": "Decided / expired",
+      "status": {
+        "pending": "Awaiting approval",
+        "completed": "Reset",
+        "rejected": "Rejected",
+        "expired": "Expired"
+      },
+      "unknownAdmin": "former administrator",
+      "awaitingOther": "Waiting for another administrator",
+      "aboutYou": "About you: another administrator must decide",
+      "approve": "Approve",
+      "reject": "Reject",
+      "rejectedBecause": "Rejected: {{reason}}",
+      "target": "Administrator who lost their authenticator",
+      "chooseTarget": "Choose an administrator…",
+      "reason": "Reason (how identity was confirmed)",
+      "code": "Your authenticator code",
+      "working": "Working…",
+      "cancel": "Cancel",
+      "confirm": {
+        "request": "Request reset",
+        "approve": "Approve and reset",
+        "reject": "Reject request"
+      },
+      "action": {
+        "request": "Request an MFA reset",
+        "approve": "Approve the MFA reset for {{email}}",
+        "reject": "Reject the MFA reset for {{email}}"
+      },
+      "actionHint": {
+        "request": "Confirm the person's identity outside CareTip first. Nothing changes until a second administrator approves.",
+        "approve": "Their authenticator is removed and they are signed out everywhere. They set up a new one at their next sign-in.",
+        "reject": "The request is closed and nothing changes for this administrator."
+      },
+      "done": {
+        "request": "Reset requested. Another administrator must approve it.",
+        "approve": "MFA reset. The administrator has been signed out everywhere.",
+        "reject": "Request rejected."
+      },
+      "validation": {
+        "target": "Choose the administrator.",
+        "reason": "Enter a reason.",
+        "code": "Enter the 6-digit code from your authenticator app."
+      },
+      "errors": {
+        "FORBIDDEN": "Not allowed, or the authenticator code is wrong or already used. Wait for a new code and try again.",
+        "SELF_APPROVAL": "A different administrator must approve this request.",
+        "ALREADY_PENDING": "A reset for this administrator is already waiting for approval.",
+        "ALREADY_DECIDED": "This request has already been decided.",
+        "EXPIRED": "This request has expired. Open a new one.",
+        "NOT_FOUND": "This request no longer exists.",
+        "INVALID_INPUT": "Check the reason and try again.",
+        "UNAVAILABLE": "The check is temporarily unavailable. Try again shortly.",
+        "AUDIT_UNAVAILABLE": "This action can't be recorded right now, so it was not carried out. Try again shortly.",
+        "RATE_LIMITED": "Too many attempts. Wait a few minutes and try again.",
+        "generic": "The action could not be completed."
+      }
+    },
+    "teamPage": {
+      "title": "Administrators",
+      "subtitle": "Invite, deactivate and reactivate platform administrators. Adding or restoring an administrator needs a second administrator's approval.",
+      "loading": "Loading…",
+      "loadError": "Administrators could not be loaded.",
+      "adminsTitle": "Platform administrators",
+      "colAdmin": "Administrator",
+      "colStatus": "Status",
+      "colSessions": "Sessions",
+      "colLastActive": "Last active",
+      "you": "you",
+      "status": {
+        "active": "Active",
+        "deactivated": "Deactivated",
+        "mfaPending": "MFA not set up",
+        "passwordPending": "Password change pending"
+      },
+      "deactivate": "Deactivate",
+      "reactivate": "Request reactivation",
+      "revokeSessions": "Sign out everywhere",
+      "requestsTitle": "Open requests",
+      "requestsHint": "A request can only be approved by a different administrator than the one who opened it.",
+      "noRequests": "No open requests.",
+      "colRequest": "Request",
+      "colReason": "Reason",
+      "colRequestedBy": "Requested by",
+      "colExpires": "Expires",
+      "kind": {
+        "invite": "Invitation",
+        "reactivate": "Reactivation"
+      },
+      "invitedSent": "invitation sent, not yet accepted",
+      "approve": "Approve",
+      "reject": "Reject",
+      "revokeInvitation": "Revoke invitation",
+      "awaitingOther": "Waiting for another administrator",
+      "inviteTitle": "Invite an administrator",
+      "inviteHint": "Use a new, dedicated address. After a second administrator approves, the person receives a single-use link valid for 72 hours, sets their own password and must set up an authenticator app.",
+      "inviteEmail": "Email address",
+      "inviteButton": "Request invitation",
+      "reason": "Reason",
+      "code": "Your authenticator code",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "codeRequired": "Enter the 6-digit code from your authenticator app.",
+      "reasonRequired": "Enter a reason.",
+      "failed": "The action could not be completed.",
+      "action": {
+        "invite": "Request an invitation for {{email}}",
+        "deactivate": "Deactivate {{email}}",
+        "reactivate": "Request reactivation of {{email}}",
+        "revokeSessions": "Sign {{email}} out everywhere",
+        "approve": "Approve request for {{subject}}",
+        "reject": "Reject request for {{subject}}"
+      },
+      "actionHint": {
+        "invite": "A second administrator must approve before the invitation is sent.",
+        "deactivate": "Signs this administrator out everywhere at once. Refused if it would leave no usable administrator.",
+        "reactivate": "A second administrator must approve the reactivation.",
+        "revokeSessions": "Ends every session and support view of this administrator at once.",
+        "approve": "Confirm with your own authenticator code.",
+        "reject": "The request is closed and nothing changes. An issued invitation link stops working."
+      },
+      "done": {
+        "invite": "Invitation requested. Another administrator must approve it.",
+        "deactivate": "Administrator deactivated and signed out.",
+        "reactivate": "Reactivation requested. Another administrator must approve it.",
+        "revokeSessions": "All sessions ended.",
+        "approve": "Request approved.",
+        "reject": "Request closed."
+      }
+    },
+    "mySessions": {
+      "title": "Your sessions",
+      "subtitle": "Where you are signed in as an administrator. Sessions end after 1 hour without activity and after 12 hours at most.",
+      "loadError": "Sessions could not be loaded.",
+      "colDevice": "Device",
+      "colNetwork": "Network",
+      "colStarted": "Signed in",
+      "colLastUsed": "Last used",
+      "colEnds": "Ends by",
+      "current": "This session",
+      "unknownDevice": "Unknown device",
+      "revoke": "Sign out",
+      "revokeOthers_one": "Sign out {{count}} other session",
+      "revokeOthers_other": "Sign out {{count}} other sessions",
+      "revoked": "Signed out.",
+      "failed": "The session could not be ended."
+    },
+    "acceptInvitation": {
+      "title": "Administrator invitation",
+      "checking": "Checking your invitation…",
+      "invalid": "This invitation link is invalid, already used or expired. Ask an administrator for a new one.",
+      "subtitle": "Set the password for {{email}}. At your first sign-in you will set up an authenticator app.",
+      "password": "Password",
+      "confirm": "Repeat password",
+      "rules": "At least 8 characters with an uppercase letter, a lowercase letter, a number and a special character.",
+      "mismatch": "The passwords do not match.",
+      "submit": "Create my administrator account",
+      "failed": "The invitation could not be accepted.",
+      "done": "Your administrator account is ready. Sign in to set up your authenticator app.",
+      "toLogin": "Go to sign-in"
+    },
+    "passwordChangeGate": {
+      "title": "Set your own password",
+      "subtitle": "Your account was set up with a one-time password. Choose your own before you continue. You will then sign in again with it and your authenticator code.",
+      "currentPlaceholder": "One-time password you were given",
+      "newPlaceholder": "New password",
+      "confirmPlaceholder": "Repeat new password",
+      "rules": "At least 8 characters with an uppercase letter, a lowercase letter, a number and a special character. It must differ from the one-time password.",
+      "required": "Enter the one-time password and a new password.",
+      "mismatch": "The new passwords do not match.",
+      "sameAsCurrent": "Choose a password that differs from the one-time password.",
+      "submit": "Save password",
+      "saving": "Saving…",
+      "success": "Password updated. Sign in with your new password.",
+      "failed": "The password could not be changed. Try again.",
+      "signOut": "Sign out"
+    },
     "loginPage": {
       "title": "Platform admin",
       "restricted": "Restricted",

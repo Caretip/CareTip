@@ -2,6 +2,7 @@
  * GDPR lifecycle Slice E — ownership transfer + async DSAR (F-08, F-09).
  * Run: npm run test:lifecycle-slice-e (from backend/)
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -391,7 +392,7 @@ async function main() {
   } catch (err) {
     fail(`run: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, {
       where: {
         action: {
           in: ["business.ownership_transferred", "dsar.export_created", "user.erasure_requested"],

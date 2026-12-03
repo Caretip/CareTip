@@ -2,6 +2,13 @@
  * Run `prisma migrate deploy` against Supabase using the Session pooler (5432).
  * Transaction pooler (6543) is unreliable for DDL and can hang.
  * Sets DATABASE_URL for the child process only; your .env can keep the 6543 app URL.
+ *
+ * FAIL-FAST (pre-release safeguard, 2026-12-03): `npm start` is
+ * `node scripts/runMigrateDeploy.mjs && node dist/index.js`. If the migration fails this script
+ * exits non-zero, so the API — and with it every in-process worker and scheduler — never starts.
+ * Previously the API started anyway on a half-migrated schema (e.g. admin auth reading columns
+ * that did not exist yet). On Render a deploy whose instance does not come up is marked failed
+ * and the previous healthy instance keeps serving.
  */
 import { execSync } from "node:child_process";
 import path from "node:path";
@@ -23,11 +30,13 @@ try {
     stdio: "inherit",
   });
 } catch (e) {
-  // In production, Prisma stops when a prior migration failed (P3009).
-  // Do not crash the whole API process; log a clear message so the operator can resolve.
-  console.error("[migrate] prisma migrate deploy failed; starting API anyway.");
+  console.error("");
+  console.error("[migrate] FATAL: prisma migrate deploy failed. The API will NOT start (fail-fast).");
+  console.error("[migrate] The previous deployment keeps serving if the platform preserves it.");
   console.error(
-    "[migrate] Resolve the failed migration, then redeploy. See: https://pris.ly/d/migrate-resolve",
+    "[migrate] Read the Prisma error above, fix or resolve the failed migration (https://pris.ly/d/migrate-resolve), then redeploy.",
   );
-  console.error(e);
+  console.error("[migrate] Exit status of prisma: " + (e && typeof e === "object" && "status" in e ? e.status : "unknown"));
+  process.exit(1);
 }
+console.log("[migrate] prisma migrate deploy succeeded; starting the API.");

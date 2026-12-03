@@ -14,7 +14,7 @@ import {
 } from "../lib/jwtConfig.js";
 import { isPendingMfaLoginJwt } from "../services/mfaLogin.service.js";
 import { isWriteBlockedDuringImpersonation } from "../lib/impersonationPolicy.js";
-import { writeAuditLog } from "../services/audit.service.js";
+import { auditRequestContext, writeAuditLog, writeAuditLogStrict } from "../services/audit.service.js";
 
 export interface JwtPayload {
   /** Canonical subject (user id). */
@@ -31,6 +31,8 @@ export interface JwtPayload {
   tv?: number;
   /** Present when a platform admin is acting as a business owner JWT. */
   impersonatedBy?: string;
+  /** Impersonation only: the admin's authTokenVersion when support view started. */
+  itv?: number;
 }
 
 /** DB row loaded once per authenticated request — reused by downstream middleware. */
@@ -44,6 +46,7 @@ export type AuthenticatedUserRow = {
   isPlatformAdmin: boolean;
   hasCompletedOnboarding: boolean;
   onboardingCompletedAt: Date | null;
+  passwordChangeRequired: boolean;
 };
 
 const AUTH_USER_SELECT = {
@@ -56,6 +59,7 @@ const AUTH_USER_SELECT = {
   isPlatformAdmin: true,
   hasCompletedOnboarding: true,
   onboardingCompletedAt: true,
+  passwordChangeRequired: true,
 } as const;
 
 declare global {
@@ -87,6 +91,7 @@ export function normalizeJwtPayload(decoded: DecodedAccessClaims): JwtPayload | 
     tv: typeof decoded.tv === "number" ? decoded.tv : undefined,
     impersonatedBy:
       typeof decoded.impersonatedBy === "string" ? decoded.impersonatedBy : undefined,
+    itv: typeof decoded.itv === "number" ? decoded.itv : undefined,
   };
 }
 
@@ -156,7 +161,66 @@ export async function assertAccessJwtStillValid(
     }
   }
 
+  // Support view never acts as a platform administrator (F8), whatever issued the token.
+  if (payload.impersonatedBy && (row.role === Role.SUPER_ADMIN || row.isPlatformAdmin === true)) {
+    return "SESSION_STALE";
+  }
+
+  // Support view lives only as long as the admin who opened it keeps platform access (F2): checked
+  // against the database on every request, so a deactivation or demotion on any instance ends it at
+  // once everywhere. Sockets re-check the same function on connect and in the periodic sweep.
+  if (payload.impersonatedBy) {
+    const admin = await authLookupDb().user.findUnique({
+      where: { id: payload.impersonatedBy },
+      select: AUTH_USER_SELECT,
+    });
+    if (!impersonatorStillAuthorized(admin, payload.itv)) {
+      void revokeImpersonationSession(payload);
+      return "SESSION_STALE";
+    }
+  }
+
   return null;
+}
+
+/** The admin behind a support view still has full platform access (same bar as requirePlatformAdmin). */
+export function impersonatorStillAuthorized(
+  admin: AuthenticatedUserRow | null,
+  impersonatorTokenVersion: number | undefined,
+): boolean {
+  if (
+    !admin ||
+    admin.role !== Role.SUPER_ADMIN ||
+    admin.isPlatformAdmin !== true ||
+    admin.isActive !== true ||
+    admin.accountStatus !== "active" ||
+    admin.emailVerified !== true ||
+    admin.passwordChangeRequired === true
+  ) {
+    return false;
+  }
+  return typeof impersonatorTokenVersion !== "number" || impersonatorTokenVersion === admin.authTokenVersion;
+}
+
+/** Best effort: close the support-view session row and record why (once per session). */
+async function revokeImpersonationSession(payload: JwtPayload): Promise<void> {
+  const sid = payload.sid?.trim();
+  if (!sid) return;
+  try {
+    const closed = await prisma.refreshToken.updateMany({
+      where: { id: sid, userId: payload.sub, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (closed.count > 0) {
+      await writeAuditLog({
+        userId: payload.impersonatedBy ?? null,
+        action: "platform.impersonation.revoked",
+        metadata: JSON.stringify({ targetUserId: payload.sub, reason: "admin_lost_platform_access" }),
+      });
+    }
+  } catch {
+    // The per-request check above already refuses the token; the row is closed on a later request.
+  }
 }
 
 async function resolveAuthUserForRequest(
@@ -257,8 +321,9 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
       if (payload.impersonatedBy) {
         const path = req.originalUrl ?? req.url;
         const blocked = isWriteBlockedDuringImpersonation(req.method, path);
-        if (req.method !== "GET" && req.method !== "HEAD") {
-          // Every write in support view is attributed to the admin, not just to the customer.
+        const isWrite = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
+        if (isWrite) {
+          // Every write attempt in support view — refused ones included — is attributed to the admin.
           res.once("finish", () => {
             void writeAuditLog({
               userId: payload.impersonatedBy ?? null,
@@ -269,6 +334,22 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
         }
         if (blocked) {
           return res.status(403).json({ message: "Insufficient permissions", code: "IMPERSONATION_FORBIDDEN" });
+        }
+        if (isWrite) {
+          // The intent of an allowed write is recorded strictly BEFORE it runs (F7): if it cannot be
+          // recorded, the write does not happen.
+          try {
+            await writeAuditLogStrict({
+              userId: payload.impersonatedBy,
+              action: "platform.impersonation.write_intent",
+              metadata: JSON.stringify({ method: req.method, path, targetUserId: payload.sub, ...auditRequestContext(req) }),
+            });
+          } catch {
+            return res.status(503).json({
+              message: "This action can't be recorded right now, so it was not carried out. Try again shortly.",
+              code: "AUDIT_UNAVAILABLE",
+            });
+          }
         }
       }
       next();
@@ -323,9 +404,9 @@ export function requireAdminRoleClaim(req: Request, res: Response, next: NextFun
     return res.status(403).json({ message: "Insufficient permissions" });
   }
 
-  // Support both the requested string "admin" and the app's canonical SUPER_ADMIN role.
-  const s = String(role).trim().toLowerCase();
-  if (s !== "admin" && role !== Role.SUPER_ADMIN) {
+  // Canonical role only (F10, 2026-12-03): the legacy "admin" alias is no longer accepted. The
+  // database-backed checks in requirePlatformAdmin (flag, active, verified) still follow.
+  if (role !== Role.SUPER_ADMIN) {
     return res.status(403).json({ message: "Insufficient permissions" });
   }
   next();
@@ -380,6 +461,11 @@ export async function requirePlatformAdmin(req: Request, res: Response, next: Ne
       !row.emailVerified
     ) {
       return res.status(403).json({ message: "Insufficient permissions" });
+    }
+    // Seeded admins must replace the operator-issued initial password first (F4). Only
+    // /api/auth/change-password (outside the platform router) is reachable until then.
+    if (row.passwordChangeRequired === true) {
+      return res.status(403).json({ message: "Set a new password to continue.", code: "PASSWORD_CHANGE_REQUIRED" });
     }
     next();
   } catch {

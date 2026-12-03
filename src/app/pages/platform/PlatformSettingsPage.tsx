@@ -3,6 +3,7 @@ import { Settings } from "lucide-react";
 import { PlatformPage, PlatformPageHeader } from "../../components/platform/PlatformPageChrome";
 import { PlatformLandingAiDiagnosticsPanel } from "../../components/platform/PlatformLandingAiDiagnosticsPanel";
 import { PlatformSettingsNotificationsPanel } from "../../components/platform/PlatformSettingsNotificationsPanel";
+import { PlatformMySessionsPanel } from "../../components/platform/PlatformMySessionsPanel";
 import { ThemeAppearanceControl } from "@/app/components/theme/ThemeAppearanceControl";
 import { changeAppLanguage, type AppLanguage } from "@/i18n/i18n";
 import { platformUi } from "../../components/platform/platformDashboardUi";
@@ -25,6 +26,7 @@ export function PlatformSettingsPage() {
       <div className="space-y-6">
         {isAiAssistantEnabled() ? <PlatformLandingAiDiagnosticsPanel /> : null}
         <PlatformSettingsNotificationsPanel />
+        <PlatformMySessionsPanel />
 
         <section className={platformUi.contentCard}>
           <h2 className={dashboardWorkspaceUi.sectionTitle}>

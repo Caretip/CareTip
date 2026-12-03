@@ -85,6 +85,8 @@ export type DecodedAccessClaims = jwt.JwtPayload & {
   sid?: string;
   tv?: number;
   impersonatedBy?: string;
+  /** Impersonation only: the admin's authTokenVersion when support view started. */
+  itv?: number;
 };
 
 /** Resolve subject from new (`sub`) or legacy (`userId` / `id`) access JWT claims. */
@@ -111,6 +113,8 @@ export function buildImpersonationJwtPayload(params: {
   platformAdminUserId: string;
   authTokenVersion: number;
   refreshSessionId: string;
+  /** The admin's authTokenVersion at start: their password change / sign-out-everywhere ends the support view. */
+  impersonatorTokenVersion?: number;
 }): Record<string, unknown> {
   return {
     sub: params.targetUserId,
@@ -119,6 +123,7 @@ export function buildImpersonationJwtPayload(params: {
     impersonatedBy: params.platformAdminUserId,
     tv: params.authTokenVersion,
     sid: params.refreshSessionId,
+    ...(typeof params.impersonatorTokenVersion === "number" ? { itv: params.impersonatorTokenVersion } : {}),
   };
 }
 

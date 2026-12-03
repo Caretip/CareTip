@@ -4,6 +4,7 @@
  *
  * Isolated fixtures only. Does not enable production destruction flags.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -412,7 +413,7 @@ async function main() {
         },
       },
     });
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, {
       where: {
         OR: [
           { userId: admin.id },

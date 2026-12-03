@@ -3,6 +3,7 @@
  * Covers T-F01-a/b/c, T-F02-a/b/c, T-F03-a/b, T-F10-a.
  * Run: npm run test:lifecycle-slice-d (from backend/)
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -260,7 +261,7 @@ async function main() {
     else pass("employee.service has no prisma.user.delete");
 
     // Cleanup empty biz users
-    await prisma.auditLog.deleteMany({ where: { userId: emptyMgr.id } });
+    await deleteAuditLogsForTest(prisma, { where: { userId: emptyMgr.id } });
     await prisma.business.delete({ where: { id: emptyBizId } }).catch(async () => {
       // Restrict: delete business then user
       await prisma.$executeRawUnsafe(`DELETE FROM businesses WHERE id = $1`, emptyBizId);
@@ -269,7 +270,7 @@ async function main() {
   } catch (err) {
     fail(`run: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, {
       where: { action: { in: ["slice_d.test_audit", "slice_d.null_actor", "business.soft_deleted"] } },
     });
     await prisma.tipRefund.deleteMany({ where: { businessId: bizId } });

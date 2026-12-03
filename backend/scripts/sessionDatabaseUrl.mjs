@@ -31,8 +31,14 @@ if (!raw) {
 }
 
 const u = new URL(raw);
-u.port = "5432";
+// A local (loopback) database is used as given: its own port, no forced TLS. Only remote databases
+// (Supabase / Render) are switched to the session pooler port with TLS required, as before.
+const host = u.hostname.toLowerCase();
+const isLoopback = host === "localhost" || host === "::1" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host);
+if (!isLoopback) {
+  u.port = "5432";
+  if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require");
+}
 u.searchParams.delete("pgbouncer");
 u.searchParams.delete("connection_limit");
-if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require");
 process.stdout.write(u.toString());

@@ -5,6 +5,7 @@
  * Isolated fixtures. Temporarily sets T_* / execute flags in-process only.
  * Does not invent committed retention values. Does not touch production data.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -361,10 +362,15 @@ async function main() {
     }
 
     setEnv({ RETENTION_T_AUDIT_DAYS: undefined, DATA_LIFECYCLE_AUDIT_EXECUTE: "true" });
-    await prisma.$executeRawUnsafe(
-      `UPDATE audit_logs SET created_at = TIMESTAMPTZ '2018-06-01 00:00:00+00' WHERE action = $1`,
-      "test.fc.audit",
-    );
+    // audit_logs is append-only (admin security phase 2): backdating a fixture row is test setup on
+    // a disposable database, done as the local superuser with triggers skipped for one transaction.
+    await prisma.$transaction([
+      prisma.$executeRawUnsafe("SET LOCAL session_replication_role = replica"),
+      prisma.$executeRawUnsafe(
+        `UPDATE audit_logs SET created_at = TIMESTAMPTZ '2018-06-01 00:00:00+00' WHERE action = $1`,
+        "test.fc.audit",
+      ),
+    ]);
     await prisma.$executeRawUnsafe(
       `UPDATE business_activity_events SET occurred_at = TIMESTAMPTZ '2018-06-01 00:00:00+00' WHERE dedupe_key = $1`,
       `fc-act-${tag}`,
@@ -650,7 +656,7 @@ async function main() {
     await prisma.transaction.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.employee.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.notification.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
-    await prisma.auditLog.deleteMany({ where: { action: "test.fc.audit" } }).catch(() => undefined);
+    await deleteAuditLogsForTest(prisma, { where: { action: "test.fc.audit" } }).catch(() => undefined);
     await prisma.business.deleteMany({ where: { id: { in: bizIds } } }).catch(() => undefined);
     await prisma.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined);
   }

@@ -64,6 +64,8 @@ export interface AuthUserDto {
   preferredLocale?: string | null;
   /** True only for platform operators (SUPER_ADMIN + DB flag). */
   isPlatformAdmin?: boolean;
+  /** Platform admins only: the operator-issued initial password must be replaced before platform access. */
+  passwordChangeRequired?: boolean;
 }
 
 export interface AuthResult {
@@ -124,7 +126,7 @@ export function signImpersonationToken(
   targetUserId: string,
   _targetEmail: string,
   platformAdminUserId: string,
-  session: { authTokenVersion: number; refreshSessionId: string },
+  session: { authTokenVersion: number; refreshSessionId: string; impersonatorTokenVersion?: number },
 ): string {
   return signJwt(
     buildImpersonationJwtPayload({
@@ -132,6 +134,7 @@ export function signImpersonationToken(
       platformAdminUserId,
       authTokenVersion: session.authTokenVersion,
       refreshSessionId: session.refreshSessionId,
+      impersonatorTokenVersion: session.impersonatorTokenVersion,
     }),
     impersonationJwtExpiresIn(),
   );
@@ -150,10 +153,18 @@ export async function issueImpersonationAccessToken(
   if (!target) {
     throw new Error("Business not found");
   }
+  const admin = await prisma.user.findUnique({
+    where: { id: platformAdminUserId },
+    select: { authTokenVersion: true },
+  });
+  if (!admin) {
+    throw new Error("Forbidden");
+  }
   const rt = await issueRefreshToken(targetUserId);
   return signImpersonationToken(targetUserId, targetEmail, platformAdminUserId, {
     authTokenVersion: target.authTokenVersion ?? 0,
     refreshSessionId: rt.id,
+    impersonatorTokenVersion: admin.authTokenVersion ?? 0,
   });
 }
 
@@ -271,6 +282,9 @@ function buildAuthUserDto(user: UserForAuthResult): AuthUserDto {
     preferredLocale: user.preferredLocale ?? null,
     isPlatformAdmin: user.role === "SUPER_ADMIN" && user.isPlatformAdmin === true,
   };
+  if (dto.isPlatformAdmin && user.passwordChangeRequired === true) {
+    dto.passwordChangeRequired = true;
+  }
 
   if (user.role === "MANAGER") {
     const completed = managerHasCompletedOnboarding(user);
@@ -737,7 +751,7 @@ export async function changePassword(
 ): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { passwordHash: true },
+    select: { passwordHash: true, passwordChangeRequired: true },
   });
   if (!user?.passwordHash) {
     throw new Error("Current password is incorrect");
@@ -752,11 +766,15 @@ export async function changePassword(
   if (!pwCheck.valid) {
     throw new Error(pwCheck.message ?? "Password is required");
   }
+  // Replacing an operator-issued password with itself would keep it known to the operator.
+  if (user.passwordChangeRequired === true && newPassword === currentPassword) {
+    throw new Error("Choose a new password that is different from the one you were given.");
+  }
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
   await prisma.user.update({
     where: { id: userId },
-    data: { passwordHash },
+    data: { passwordHash, passwordChangeRequired: false },
   });
 }
 

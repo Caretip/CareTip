@@ -6,6 +6,7 @@
  * Does not invent T_* values. Does not enable production destruction.
  * Isolated fixtures only.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import bcrypt from "bcrypt";
@@ -391,7 +392,7 @@ async function main() {
       where: { subjectId: { in: [...fixtureUserIds, ...fixtureBizIds] } },
     });
     await prisma.supportTicket.deleteMany({ where: { businessId: { in: fixtureBizIds } } });
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, {
       where: { userId: { in: fixtureUserIds } },
     });
     await prisma.transaction.deleteMany({ where: { businessId: { in: fixtureBizIds } } });

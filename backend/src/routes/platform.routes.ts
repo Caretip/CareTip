@@ -2,7 +2,8 @@ import type { NextFunction, Request, Response } from "express";
 import { mfaTotpRateLimit } from "../middleware/securityRateLimit.middleware.js";
 import { Router } from "express";
 import { authMiddleware, requireAdminRoleClaim, requirePlatformAdmin } from "../middleware/auth.middleware.js";
-import { auditPlatformAccess } from "../middleware/audit.middleware.js";
+import { auditPlatformAccess, auditPlatformWriteIntent } from "../middleware/audit.middleware.js";
+import * as platformAdminsController from "../controllers/platformAdmins.controller.js";
 import {
   platformUploadLogo,
   platformUploadVerification,
@@ -24,7 +25,7 @@ import * as platformPaymentDiscrepanciesController from "../controllers/platform
 
 const router = Router();
 
-router.use(authMiddleware, requireAdminRoleClaim, requirePlatformAdmin, auditPlatformAccess);
+router.use(authMiddleware, requireAdminRoleClaim, requirePlatformAdmin, auditPlatformAccess, auditPlatformWriteIntent);
 
 function multerHandler(
   mw: (req: Request, res: Response, next: NextFunction) => void,
@@ -56,6 +57,21 @@ router.post(
   platformPaymentDiscrepanciesController.postDiscrepancyAction,
 );
 router.get("/internal-jobs/health", platformPaymentDiscrepanciesController.getInternalJobsHealth);
+// Admin lifecycle + sessions (admin security phase 2). Step-up TOTP on every action that adds,
+// restores or removes access; mfaTotpRateLimit caps code guessing.
+router.get("/admins", platformAdminsController.listAdmins);
+router.post("/admins/invitations", mfaTotpRateLimit, platformAdminsController.createInvitationRequest);
+router.post("/admins/:id/reactivation-requests", mfaTotpRateLimit, platformAdminsController.createReactivationRequest);
+router.post("/admins/:id/deactivate", mfaTotpRateLimit, platformAdminsController.deactivateAdmin);
+router.post("/admins/:id/sessions/revoke", mfaTotpRateLimit, platformAdminsController.revokeAdminSessions);
+router.post("/admin-lifecycle-requests/:id/approve", mfaTotpRateLimit, platformAdminsController.approveLifecycleRequest);
+router.post("/admin-lifecycle-requests/:id/reject", platformAdminsController.rejectLifecycleRequest);
+router.get("/sessions/me", platformAdminsController.listMySessions);
+router.post("/sessions/me/revoke-others", platformAdminsController.revokeMyOtherSessions);
+router.post("/sessions/me/:id/revoke", platformAdminsController.revokeMySession);
+router.get("/admin-mfa-resets", platformController.listAdminMfaResets);
+router.post("/admin-mfa-resets/:id/approve", mfaTotpRateLimit, platformController.approveAdminMfaReset);
+router.post("/admin-mfa-resets/:id/reject", platformController.rejectAdminMfaReset);
 router.get(
   "/business-distribution-integrity",
   platformPaymentDiscrepanciesController.getBusinessDistributionIntegrity,

@@ -5,6 +5,7 @@
  * Isolated fixtures only. Does not execute production KYC destruction.
  * Does not invent or persist RETENTION_T_KYC_DAYS into project env files.
  */
+import { deleteAuditLogsForTest } from "./lib/testAuditCleanup.js";
 import "dotenv/config";
 import "../src/loadEnv.js";
 import { readFileSync, mkdirSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
@@ -608,7 +609,7 @@ async function main() {
     await prisma.tipRefund.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.transaction.deleteMany({ where: { businessId: { in: bizIds } } }).catch(() => undefined);
     await prisma.business.deleteMany({ where: { id: { in: bizIds } } }).catch(() => undefined);
-    await prisma.auditLog.deleteMany({
+    await deleteAuditLogsForTest(prisma, {
       where: {
         action: {
           in: ["business.kyc_secure_destroy_started", "business.kyc_secure_destroy_completed"],

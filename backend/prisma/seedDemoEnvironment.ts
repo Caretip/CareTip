@@ -1,8 +1,16 @@
 /**
  * CareTip demo environment — 5 businesses × 5 employees, consistent across dashboards.
  * Idempotent upserts; safe to re-run via `npm run db:seed`.
+ *
+ * LOCAL DATABASES ONLY (admin security phase 1, 2026-12-03). The demo manager / employee use the
+ * public DEMO_PASSWORD, so this seed refuses any database that is not local (checked from the
+ * actual connection, not NODE_ENV). The demo platform admin never uses a public password: it gets a
+ * random one-time password (printed once), must replace it at first sign-in, and an existing demo
+ * admin's password is never overwritten. Local run:
+ *   CARETIP_ISOLATED_POSTGRES_URL=postgresql://…@127.0.0.1:…/db node scripts/safe-test.mjs db:seed
  */
 import bcrypt from "bcrypt";
+import { randomBytes } from "node:crypto";
 import { DateTime } from "luxon";
 import {
   BillingCycle,
@@ -14,7 +22,8 @@ import {
   SubscriptionStatus,
 } from "@prisma/client";
 import { mapBusinessTierToPlanKey } from "../src/lib/subscription/mapSubscriptionPlanKey.js";
-import { seedPlatformAdminTeam } from "./seedPlatformAdminTeam.js";
+import { hasPlatformAdminTeamConfigured, seedPlatformAdminTeam } from "./seedPlatformAdminTeam.js";
+import { assertDemoSeedTarget, generateInitialAdminPassword } from "../src/lib/seedDatabaseTarget.js";
 import { seedDemoActivityCenter } from "./seedDemoActivityCenter.js";
 
 export const DEMO_PASSWORD = "Demo1234!";
@@ -644,30 +653,52 @@ async function seedDemoInboxNotifications(
   }
 }
 
-export async function seedDemoEnvironment(prisma: PrismaClient): Promise<void> {
+export type SeedDemoEnvironmentResult = {
+  /** One-time password of a newly created demo admin; null when an existing admin kept its password. */
+  demoAdminInitialPassword: string | null;
+  /** One-time passwords of team admins created/reset by this run (only when SEED_ADMIN_EMAILS is set). */
+  teamInitialPasswords: Record<string, string>;
+};
+
+/**
+ * The demo platform admin: created with a random one-time password and a forced change, or left
+ * alone when it already exists (password, MFA and status untouched). Never promotes a non-admin.
+ */
+async function ensureDemoPlatformAdmin(prisma: PrismaClient): Promise<{ id: string; initialPassword: string | null }> {
+  const existing = await prisma.user.findUnique({
+    where: { email: DEMO_ADMIN_EMAIL },
+    select: { id: true, role: true, isPlatformAdmin: true },
+  });
+  if (existing) {
+    if (existing.role !== "SUPER_ADMIN" || existing.isPlatformAdmin !== true) {
+      throw new Error(`Refusing to seed: ${DEMO_ADMIN_EMAIL} exists and is not a platform admin. A seed never promotes an account.`);
+    }
+    return { id: existing.id, initialPassword: null };
+  }
+  const initialPassword = generateInitialAdminPassword(randomBytes);
+  const created = await prisma.user.create({
+    data: {
+      email: DEMO_ADMIN_EMAIL,
+      passwordHash: await bcrypt.hash(initialPassword, 10),
+      role: "SUPER_ADMIN",
+      isPlatformAdmin: true,
+      isActive: true,
+      emailVerified: true,
+      hasCompletedOnboarding: true,
+      passwordChangeRequired: true,
+    },
+    select: { id: true },
+  });
+  return { id: created.id, initialPassword };
+}
+
+export async function seedDemoEnvironment(prisma: PrismaClient): Promise<SeedDemoEnvironmentResult> {
+  await assertDemoSeedTarget(prisma);
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
   await purgeSupersededDemoData(prisma);
 
-  const adminUser = await prisma.user.upsert({
-    where: { email: DEMO_ADMIN_EMAIL },
-    update: {
-      role: "SUPER_ADMIN",
-      isPlatformAdmin: true,
-      isActive: true,
-      emailVerified: true,
-      hasCompletedOnboarding: true,
-      passwordHash,
-    },
-    create: {
-      email: DEMO_ADMIN_EMAIL,
-      passwordHash,
-      role: "SUPER_ADMIN",
-      isPlatformAdmin: true,
-      isActive: true,
-      emailVerified: true,
-      hasCompletedOnboarding: true,
-    },
-  });
+  const demoAdmin = await ensureDemoPlatformAdmin(prisma);
+  const adminUser = { id: demoAdmin.id };
 
   let totalTips = 0;
   let totalFeedback = 0;
@@ -901,10 +932,12 @@ export async function seedDemoEnvironment(prisma: PrismaClient): Promise<void> {
 
   await seedDemoActivityCenter(prisma);
 
-  await prisma.auditLog.deleteMany({
+  // audit_logs is append-only (admin security phase 2): write the walkthrough entries once, never
+  // delete-and-recreate them on a re-seed.
+  const demoAuditRows = await prisma.auditLog.count({
     where: { userId: adminUser.id, action: { startsWith: "walkthrough_demo." } },
   });
-  await prisma.auditLog.createMany({
+  if (demoAuditRows === 0) await prisma.auditLog.createMany({
     data: [
       {
         userId: adminUser.id,
@@ -924,7 +957,7 @@ export async function seedDemoEnvironment(prisma: PrismaClient): Promise<void> {
     ],
   });
 
-  const teamSeed = await seedPlatformAdminTeam(prisma);
+  const teamSeed = hasPlatformAdminTeamConfigured() ? await seedPlatformAdminTeam(prisma) : null;
 
   console.log("");
   console.log("── CareTip demo environment ──");
@@ -934,15 +967,25 @@ export async function seedDemoEnvironment(prisma: PrismaClient): Promise<void> {
   console.log(`  Feedback:    ${totalFeedback} guest reviews`);
   console.log(`  Manager:     ${DEMO_MANAGER_EMAIL} / ${DEMO_PASSWORD}`);
   console.log(`  Employee:    ${DEMO_EMPLOYEE_EMAIL} / ${DEMO_PASSWORD}`);
-  console.log(`  Admin:       ${DEMO_ADMIN_EMAIL} / ${DEMO_PASSWORD}`);
-  console.log("  Team admins: albertina@caretip.de, fanny@caretip.de (see README for temp passwords)");
-  if (teamSeed.created.length > 0) {
+  console.log(
+    demoAdmin.initialPassword
+      ? `  Admin:       ${DEMO_ADMIN_EMAIL} / ${demoAdmin.initialPassword}  (one-time; set your own at first sign-in, MFA required)`
+      : `  Admin:       ${DEMO_ADMIN_EMAIL} (existing — password unchanged)`,
+  );
+  if (teamSeed?.created.length) {
     console.log(`  Team created: ${teamSeed.created.join(", ")}`);
   }
+  for (const [email, password] of Object.entries(teamSeed?.initialPasswords ?? {})) {
+    console.log(`  Team admin:  ${email} / ${password}  (one-time)`);
+  }
   console.log("  Other managers: harbor.demo@, salon.demo@, alpine.demo@, riverside.demo@ — same password");
+  return {
+    demoAdminInitialPassword: demoAdmin.initialPassword,
+    teamInitialPasswords: teamSeed?.initialPasswords ?? {},
+  };
 }
 
 /** @deprecated Alias for seedDemoEnvironment — kept for existing imports. */
-export async function seedWalkthroughDemo(prisma: PrismaClient): Promise<void> {
+export async function seedWalkthroughDemo(prisma: PrismaClient): Promise<SeedDemoEnvironmentResult> {
   return seedDemoEnvironment(prisma);
 }

@@ -35,6 +35,7 @@ const SPECS: readonly { prefix: string; loaders: readonly RouteImporter[] }[] = 
   { prefix: "/platform-admin/reports/commercial", loaders: [() => import("../pages/platform/reports/PlatformCommercialIntelligencePage")] },
   { prefix: "/platform-admin/system/health", loaders: [() => import("../pages/platform/PlatformSystemHealthPage")] },
   { prefix: "/platform-admin/system/settings", loaders: [() => import("../pages/platform/PlatformSettingsPage")] },
+  { prefix: "/platform-admin/system/admins", loaders: [() => import("../pages/platform/PlatformAdminTeamPage")] },
   { prefix: "/platform-admin/system/legal-hold", loaders: [() => import("../pages/platform/PlatformLegalHoldPage")] },
   { prefix: "/platform-admin/dashboard", loaders: [() => import("../components/AdminDashboard")] },
   { prefix: "/platform-admin/businesses", loaders: [() => import("../pages/platform/BusinessVerificationPage")] },

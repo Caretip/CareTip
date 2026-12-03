@@ -3,6 +3,12 @@ import * as accountRecovery from "../services/accountRecovery.service.js";
 import * as platformService from "../services/platform.service.js";
 import * as businessService from "../services/business.service.js";
 import { prisma } from "../prisma.js";
+import {
+  AdminMfaResetError,
+  approveAdminMfaResetRequest,
+  listAdminMfaResetRequests,
+  rejectAdminMfaResetRequest,
+} from "../services/adminMfaReset.service.js";
 import * as platformAnalyticsService from "../services/platformAnalytics.service.js";
 import {
   uploadPlatformBusinessLogoImage,
@@ -875,18 +881,88 @@ export async function resetUserMfa(req: Request, res: Response) {
     const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
     const adminCode = typeof body?.code === "string" ? body.code : "";
     if (!reason || !adminCode) return res.status(400).json({ message: "code and reason are required" });
-    await platformService.resetUserMfaAsPlatformAdmin({
+    const result = await platformService.resetUserMfaAsPlatformAdmin({
       adminUserId,
       adminCode,
       targetUserId: String(req.params.userId ?? ""),
       reason,
     });
-    return res.json({ ok: true });
+    if (result.status === "pending_approval") {
+      // Platform admin target: a second, different admin must approve (two-person rule).
+      return res.status(202).json({
+        ok: true,
+        status: "pending_approval",
+        requestId: result.requestId,
+        expiresAt: result.expiresAt.toISOString(),
+      });
+    }
+    return res.json({ ok: true, status: "completed" });
   } catch (err) {
+    if (err instanceof AdminMfaResetError) return respondAdminMfaResetError(res, err);
     const msg = err instanceof Error ? err.message : "";
     if (msg === "Forbidden") return res.status(403).json({ message: "Insufficient permissions" });
     if (msg === "User not found") return res.status(404).json({ message: msg });
     logServerError("platform.resetUserMfa", err);
+    return res.status(503).json({ message: "Please try again." });
+  }
+}
+
+function respondAdminMfaResetError(res: Response, err: AdminMfaResetError) {
+  const status: Record<AdminMfaResetError["code"], number> = {
+    FORBIDDEN: 403,
+    SELF_APPROVAL: 403,
+    NOT_FOUND: 404,
+    ALREADY_PENDING: 409,
+    ALREADY_DECIDED: 409,
+    EXPIRED: 410,
+    INVALID_INPUT: 400,
+    UNAVAILABLE: 503,
+  };
+  return res.status(status[err.code]).json({ message: err.message, code: err.code });
+}
+
+/** GET /platform/admin-mfa-resets — open and recent two-person admin MFA reset requests. */
+export async function listAdminMfaResets(_req: Request, res: Response) {
+  try {
+    return res.json({ requests: await listAdminMfaResetRequests() });
+  } catch (err) {
+    logServerError("platform.listAdminMfaResets", err);
+    return res.status(503).json({ message: "Please try again." });
+  }
+}
+
+/** POST /platform/admin-mfa-resets/:id/approve { code } — second admin, own TOTP. */
+export async function approveAdminMfaReset(req: Request, res: Response) {
+  try {
+    const adminUserId = req.user?.userId ?? req.user?.id;
+    if (!adminUserId) return res.status(401).json({ message: "Authentication required" });
+    if (req.user?.impersonatedBy) return res.status(403).json({ message: "Insufficient permissions" });
+    const code = typeof (req.body as { code?: unknown })?.code === "string" ? (req.body as { code: string }).code : "";
+    if (!code) return res.status(400).json({ message: "code is required" });
+    await approveAdminMfaResetRequest({ requestId: String(req.params.id ?? ""), approverUserId: adminUserId, code });
+    return res.json({ ok: true, status: "completed" });
+  } catch (err) {
+    if (err instanceof AdminMfaResetError) return respondAdminMfaResetError(res, err);
+    logServerError("platform.approveAdminMfaReset", err);
+    return res.status(503).json({ message: "Please try again." });
+  }
+}
+
+/** POST /platform/admin-mfa-resets/:id/reject { reason } — any platform admin; changes nothing on the target. */
+export async function rejectAdminMfaReset(req: Request, res: Response) {
+  try {
+    const adminUserId = req.user?.userId ?? req.user?.id;
+    if (!adminUserId) return res.status(401).json({ message: "Authentication required" });
+    if (req.user?.impersonatedBy) return res.status(403).json({ message: "Insufficient permissions" });
+    await rejectAdminMfaResetRequest({
+      requestId: String(req.params.id ?? ""),
+      adminUserId,
+      reason: (req.body as { reason?: unknown })?.reason,
+    });
+    return res.json({ ok: true, status: "rejected" });
+  } catch (err) {
+    if (err instanceof AdminMfaResetError) return respondAdminMfaResetError(res, err);
+    logServerError("platform.rejectAdminMfaReset", err);
     return res.status(503).json({ message: "Please try again." });
   }
 }
