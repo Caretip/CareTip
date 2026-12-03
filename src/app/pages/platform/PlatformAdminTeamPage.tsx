@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UserCog } from "lucide-react";
 import { toast } from "sonner";
@@ -50,6 +50,8 @@ export function PlatformAdminTeamPage() {
   const [reason, setReason] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,25 +74,41 @@ export function PlatformAdminTeamPage() {
 
   const emailOf = useMemo(() => new Map(admins.map((a) => [a.id, a.email])), [admins]);
   const when = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }) : "—";
+    iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }) : "";
 
   const open = (next: Action) => {
     setAction(next);
     setReason("");
     setCode("");
+    setFormError("");
   };
+
+  // The form opens right where it was asked for (under the row or the invite form): bring it into
+  // view and put the cursor in its first field.
+  useEffect(() => {
+    if (!action) return;
+    const el = panelRef.current;
+    el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    el?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+  }, [action]);
+
+  const isRowAction = (a: PlatformAdminRow) =>
+    !!action && (action.kind === "deactivate" || action.kind === "reactivate" || action.kind === "revokeSessions") && action.admin.id === a.id;
+  const isRequestAction = (r: PlatformAdminLifecycleRequest) =>
+    !!action && (action.kind === "approve" || action.kind === "reject") && action.request.id === r.id;
 
   const submit = async () => {
     if (!action) return;
     const c = code.replace(/\D/g, "").slice(0, 6);
-    if (NEEDS_CODE.includes(action.kind) && c.length !== 6) {
-      toast.error(t(`${K}.codeRequired`));
-      return;
-    }
     if (NEEDS_REASON.includes(action.kind) && !reason.trim()) {
-      toast.error(t(`${K}.reasonRequired`));
+      setFormError(t(`${K}.reasonRequired`));
       return;
     }
+    if (NEEDS_CODE.includes(action.kind) && c.length !== 6) {
+      setFormError(t(`${K}.codeRequired`));
+      return;
+    }
+    setFormError("");
     setBusy(true);
     try {
       switch (action.kind) {
@@ -118,7 +136,7 @@ export function PlatformAdminTeamPage() {
       setAction(null);
       await load();
     } catch (err) {
-      toast.error(toUserFriendlyMessage(err) || t(`${K}.failed`));
+      setFormError(toUserFriendlyMessage(err) || t(`${K}.failed`));
     } finally {
       setBusy(false);
     }
@@ -134,51 +152,58 @@ export function PlatformAdminTeamPage() {
         return t(`${K}.action.${a.kind}`, { email: a.admin.email });
       case "approve":
       case "reject":
-        return t(`${K}.action.${a.kind}`, { subject: a.request.email ?? emailOf.get(a.request.targetUserId ?? "") ?? "—" });
+        return t(`${K}.action.${a.kind}`, { subject: a.request.email ?? emailOf.get(a.request.targetUserId ?? "") ?? t(`${K}.unknownAdmin`) });
     }
   };
+
+  /** The reason / code form, rendered inline where the action was started. */
+  const actionPanel = (a: Action) => (
+    <div ref={panelRef} className="my-2 rounded-lg border border-border bg-muted/30 p-3 text-left" aria-live="polite" role="group" aria-label={actionTitle(a)}>
+      <h3 className="mb-1 text-sm font-semibold">{actionTitle(a)}</h3>
+      <p className="ac-field__hint mb-3">{t(`${K}.actionHint.${a.kind}`)}</p>
+      <div className="flex flex-col gap-3 sm:max-w-md">
+        {NEEDS_REASON.includes(a.kind) ? (
+          <label className="flex flex-col gap-1 text-xs">
+            {t(`${K}.reason`)}
+            <input className="ac-input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+          </label>
+        ) : null}
+        {NEEDS_CODE.includes(a.kind) ? (
+          <label className="flex flex-col gap-1 text-xs">
+            {t(`${K}.code`)}
+            <input
+              className="ac-input ac-mono"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void submit();
+              }}
+            />
+          </label>
+        ) : null}
+        {formError ? (
+          <p className="text-sm font-medium text-destructive" role="alert">{formError}</p>
+        ) : null}
+        <div className="flex gap-2">
+          <button type="button" className="ac-btn ac-btn--primary ac-btn--sm" disabled={busy} onClick={() => void submit()}>
+            {t(`${K}.confirm`)}
+          </button>
+          <button type="button" className="ac-btn ac-btn--ghost ac-btn--sm" disabled={busy} onClick={() => setAction(null)}>
+            {t(`${K}.cancel`)}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <PlatformPage>
       <PlatformPageHeader icon={UserCog} title={t(`${K}.title`)} subtitle={t(`${K}.subtitle`)} />
       <div className="space-y-6">
         {failed ? <p className="text-sm text-destructive">{t(`${K}.loadError`)}</p> : null}
-
-        {action ? (
-          <section className={platformUi.contentCard} aria-live="polite">
-            <h2 className="mb-1 text-sm font-semibold">{actionTitle(action)}</h2>
-            <p className="ac-field__hint mb-3">{t(`${K}.actionHint.${action.kind}`)}</p>
-            <div className="flex flex-col gap-3 sm:max-w-md">
-              {NEEDS_REASON.includes(action.kind) ? (
-                <label className="flex flex-col gap-1 text-xs">
-                  {t(`${K}.reason`)}
-                  <input className="ac-input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
-                </label>
-              ) : null}
-              {NEEDS_CODE.includes(action.kind) ? (
-                <label className="flex flex-col gap-1 text-xs">
-                  {t(`${K}.code`)}
-                  <input
-                    className="ac-input ac-mono"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  />
-                </label>
-              ) : null}
-              <div className="flex gap-2">
-                <button type="button" className="ac-btn ac-btn--primary ac-btn--sm" disabled={busy} onClick={() => void submit()}>
-                  {t(`${K}.confirm`)}
-                </button>
-                <button type="button" className="ac-btn ac-btn--ghost ac-btn--sm" disabled={busy} onClick={() => setAction(null)}>
-                  {t(`${K}.cancel`)}
-                </button>
-              </div>
-            </div>
-          </section>
-        ) : null}
 
         <section className={`${platformUi.contentCard} overflow-x-auto`}>
           <h2 className="mb-2 text-sm font-semibold">{t(`${K}.adminsTitle`)}</h2>
@@ -198,7 +223,8 @@ export function PlatformAdminTeamPage() {
                 const self = a.id === user?.id;
                 const active = a.isActive && a.accountStatus === "active";
                 return (
-                  <tr key={a.id} className="border-t border-border align-top">
+                  <Fragment key={a.id}>
+                  <tr className="border-t border-border align-top">
                     <td className="p-1 font-medium">
                       {a.email}
                       {self ? <span className="ml-1 text-muted-foreground">({t(`${K}.you`)})</span> : null}
@@ -211,7 +237,7 @@ export function PlatformAdminTeamPage() {
                       </div>
                     </td>
                     <td className="p-1 text-right tabular-nums">{a.activeSessions}</td>
-                    <td className="p-1">{when(a.lastActiveAt)}</td>
+                    <td className="p-1">{a.lastActiveAt ? when(a.lastActiveAt) : <span className="text-muted-foreground">{t(`${K}.noActiveSession`)}</span>}</td>
                     <td className="p-1 text-right">
                       <div className="flex flex-wrap justify-end gap-1">
                         {active && !self ? (
@@ -232,6 +258,12 @@ export function PlatformAdminTeamPage() {
                       </div>
                     </td>
                   </tr>
+                  {action && isRowAction(a) ? (
+                    <tr>
+                      <td colSpan={5} className="p-1">{actionPanel(action)}</td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -257,9 +289,10 @@ export function PlatformAdminTeamPage() {
               <tbody>
                 {requests.map((r) => {
                   const mine = r.initiatedById === user?.id;
-                  const subject = r.email ?? emailOf.get(r.targetUserId ?? "") ?? "—";
+                  const subject = r.email ?? emailOf.get(r.targetUserId ?? "") ?? t(`${K}.unknownAdmin`);
                   return (
-                    <tr key={r.id} className="border-t border-border align-top">
+                    <Fragment key={r.id}>
+                    <tr className="border-t border-border align-top">
                       <td className="p-1">
                         <span className="font-medium">{t(`${K}.kind.${r.kind}`)}</span> · {subject}
                         {r.status === "invited" ? <span className="ml-1 text-muted-foreground">({t(`${K}.invitedSent`)})</span> : null}
@@ -283,6 +316,12 @@ export function PlatformAdminTeamPage() {
                         </div>
                       </td>
                     </tr>
+                    {action && isRequestAction(r) ? (
+                      <tr>
+                        <td colSpan={5} className="p-1">{actionPanel(action)}</td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -315,6 +354,7 @@ export function PlatformAdminTeamPage() {
               {t(`${K}.inviteButton`)}
             </button>
           </form>
+          {action?.kind === "invite" ? actionPanel(action) : null}
         </section>
       </div>
     </PlatformPage>

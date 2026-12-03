@@ -86,7 +86,7 @@ export function PlatformMySessionsPanel() {
                   <span className="line-clamp-2 break-all">{s.userAgent ?? t(`${K}.unknownDevice`)}</span>
                   {s.current ? <PlatformAdminStatusBadge label={t(`${K}.current`)} tone="success" className="mt-1" /> : null}
                 </td>
-                <td className="p-1 font-mono">{s.ipPrefix ?? "—"}</td>
+                <td className="p-1 font-mono">{s.ipPrefix ?? <span className="font-sans text-muted-foreground">{t(`${K}.unknownNetwork`)}</span>}</td>
                 <td className="p-1">{when(s.startedAt)}</td>
                 <td className="p-1">{when(s.lastUsedAt)}</td>
                 <td className="p-1">{when(s.expiresAt)}</td>

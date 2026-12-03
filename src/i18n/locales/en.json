@@ -9196,8 +9196,10 @@
     },
     "loading": "Loading…",
     "mfaResets": {
+      "expiredAutomatically": "Expired automatically",
+      "noOne": "No one",
       "title": "Authenticator (MFA) resets",
-      "subtitle": "For an administrator who lost their authenticator. One administrator requests the reset; a different administrator — not the requester and not the person locked out — approves it. Requests expire after 24 hours.",
+      "subtitle": "For an administrator who lost their authenticator. One administrator requests the reset and a different administrator approves it. Neither the requester nor the administrator who lost access can approve. Requests expire after 24 hours.",
       "requestButton": "Request MFA reset",
       "loading": "Loading…",
       "loadError": "MFA reset requests could not be loaded.",
@@ -9271,6 +9273,8 @@
       }
     },
     "teamPage": {
+      "unknownAdmin": "former administrator",
+      "noActiveSession": "No active session",
       "title": "Administrators",
       "subtitle": "Invite, deactivate and reactivate platform administrators. Adding or restoring an administrator needs a second administrator's approval.",
       "loading": "Loading…",
@@ -9343,6 +9347,7 @@
       }
     },
     "mySessions": {
+      "unknownNetwork": "Unknown",
       "title": "Your sessions",
       "subtitle": "Where you are signed in as an administrator. Sessions end after 1 hour without activity and after 12 hours at most.",
       "loadError": "Sessions could not be loaded.",

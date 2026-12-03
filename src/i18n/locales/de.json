@@ -9194,8 +9194,10 @@
     },
     "loading": "Laden…",
     "mfaResets": {
+      "expiredAutomatically": "Automatisch abgelaufen",
+      "noOne": "Niemand",
       "title": "Zurücksetzen der Authenticator-App (MFA)",
-      "subtitle": "Für Administratoren, die ihre Authenticator-App verloren haben. Ein Administrator beantragt das Zurücksetzen, ein anderer – weder der Antragsteller noch die betroffene Person – gibt es frei. Anfragen laufen nach 24 Stunden ab.",
+      "subtitle": "Für Administratoren, die ihre Authenticator App verloren haben. Ein Administrator beantragt das Zurücksetzen und ein anderer Administrator gibt es frei. Weder der Antragsteller noch die betroffene Person können freigeben. Anfragen laufen nach 24 Stunden ab.",
       "requestButton": "MFA-Zurücksetzung beantragen",
       "loading": "Wird geladen…",
       "loadError": "MFA-Anfragen konnten nicht geladen werden.",
@@ -9269,6 +9271,8 @@
       }
     },
     "teamPage": {
+      "unknownAdmin": "ehemaliger Administrator",
+      "noActiveSession": "Keine aktive Sitzung",
       "title": "Administratoren",
       "subtitle": "Plattform-Administratoren einladen, deaktivieren und reaktivieren. Hinzufügen oder Wiederherstellen erfordert die Freigabe durch einen zweiten Administrator.",
       "loading": "Wird geladen…",
@@ -9341,6 +9345,7 @@
       }
     },
     "mySessions": {
+      "unknownNetwork": "Unbekannt",
       "title": "Ihre Sitzungen",
       "subtitle": "Wo Sie als Administrator angemeldet sind. Sitzungen enden nach 1 Stunde Inaktivität und spätestens nach 12 Stunden.",
       "loadError": "Sitzungen konnten nicht geladen werden.",

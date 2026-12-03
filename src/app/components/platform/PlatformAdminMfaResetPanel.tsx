@@ -25,8 +25,8 @@ const STATUS_TONE = { pending: "pending", completed: "success", rejected: "neutr
 
 /**
  * Two-person reset of a platform administrator's authenticator (Phase 1 endpoints). One admin opens a
- * request with a reason and their own code; a different admin — never the requester, never the
- * target — approves with their own code. The page only hides buttons that cannot succeed: every rule
+ * request with a reason and their own code; a different admin (never the requester, never the
+ * target) approves with their own code. The page only hides buttons that cannot succeed: every rule
  * (step-up, second approver, expiry, one open request per admin, rate limit, audit) is the server's.
  */
 export function PlatformAdminMfaResetPanel({
@@ -65,9 +65,9 @@ export function PlatformAdminMfaResetPanel({
   }, [load]);
 
   const emailOf = useMemo(() => new Map(admins.map((a) => [a.id, a.email])), [admins]);
-  const who = (id: string | null) => (id ? emailOf.get(id) ?? t(`${K}.unknownAdmin`) : "—");
+  const who = (id: string | null) => (id ? emailOf.get(id) ?? t(`${K}.unknownAdmin`) : t(`${K}.noOne`));
   const when = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }) : "—";
+    iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }) : "";
   const candidates = admins.filter((a) => a.id !== currentUserId);
   const pending = (requests ?? []).filter((r) => r.status === "pending");
   const history = (requests ?? []).filter((r) => r.status !== "pending");
@@ -257,7 +257,9 @@ export function PlatformAdminMfaResetPanel({
                       <PlatformAdminStatusBadge label={t(`${K}.status.${r.status}`)} tone={STATUS_TONE[r.status]} />
                     </td>
                     <td className="p-1">{who(r.initiatedById)}</td>
-                    <td className="p-1">{r.status === "completed" ? who(r.approvedById) : r.status === "rejected" ? who(r.rejectedById) : "—"}</td>
+                    <td className="p-1">
+                      {r.status === "completed" ? who(r.approvedById) : r.status === "rejected" ? who(r.rejectedById) : <span className="text-muted-foreground">{t(`${K}.expiredAutomatically`)}</span>}
+                    </td>
                     <td className="p-1">
                       {r.reason}
                       {r.rejectionReason ? <div className="text-muted-foreground">{t(`${K}.rejectedBecause`, { reason: r.rejectionReason })}</div> : null}
