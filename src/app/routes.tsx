@@ -25,6 +25,7 @@ import {
   routeLazyDefault,
   businessLayoutLazy,
   employeeLayoutLazy,
+  platformAdminShellLazy,
   forgotPasswordPageLazy,
   resetPasswordPageLazy,
   emailChangePageLazy,
@@ -69,6 +70,7 @@ import { AuthLogoutHandoffCover } from "./components/auth/AuthLogoutHandoffCover
 import { RootSpaRouteHold } from "./routing/RootSpaRouteHold";
 import { AuthBootstrapShell } from "./components/auth/AuthBootstrapShell";
 import { useSessionEndNotice } from "./hooks/useSessionEndNotice";
+import { SessionConnectivityBanner } from "./components/SessionConnectivityBanner";
 import { isAuthenticatedAppShellPath } from "./lib/publicRoutes";
 import { AuthEntrySkeleton } from "./components/auth/AuthEntrySkeleton";
 import { requiresAuthBootstrapBeforeLoginPaint } from "./lib/authBootstrapUi";
@@ -81,7 +83,7 @@ import {
 import { hasClientSessionHint } from "./lib/authSessionHint";
 import { runWhenIdle } from "./lib/runWhenIdle";
 import { LandingHeroPersistenceLayer } from "./components/landing/LandingHeroPersistenceLayer";
-import { isChunkLoadFailure, isRouteModuleTimeout } from "./lib/chunkLoadRecovery";
+import { isChunkLoadFailure, isRouteModuleTimeout, loadRouteModuleWithRetry } from "./lib/chunkLoadRecovery";
 import { handleChunkLoadFailure } from "./lib/deployUpdate/runtime";
 
 const AuthPageChunk = lazy(() => authPageLazy().then(({ Component }) => ({ default: Component })));
@@ -274,6 +276,7 @@ function RootLayout() {
         </React.Suspense>
       ) : null}
       <SessionEndNotice />
+      <SessionConnectivityBanner />
       <IdleSessionController />
       <DeployUpdateRouteObserver />
       <ScrollToTop />
@@ -302,6 +305,16 @@ function RootLayout() {
       </Suspense>
     </>
   );
+}
+
+/**
+ * A page route whose code is split. Its error screen lives on an eager route and the code loads in
+ * the index child: React Router cannot render the errorElement of a route whose own `lazy` failed (the
+ * route keeps `lazy`, counts as still loading, and only the root renders), so a page whose code did not
+ * arrive (deploy swapped the hashed files, dropped connection) showed a completely white screen.
+ */
+function lazyPageRoute(path: string, lazy: NonNullable<RouteObject["lazy"]>): RouteObject {
+  return { path, element: <Outlet />, errorElement: <ErrorBoundary />, children: [{ index: true, lazy }] };
 }
 
 const routes: RouteObject[] = [
@@ -337,21 +350,9 @@ const routes: RouteObject[] = [
     Component: AuthPage,
     errorElement: <ErrorBoundary />,
   },
-  {
-    path: '/mobile-auth',
-    lazy: routeLazy(() => import('./pages/MobileAuthHandoffPage'), 'MobileAuthHandoffPage'),
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/auth/google/complete',
-    lazy: routeLazy(() => import('./pages/GoogleOAuthCompletePage'), 'GoogleOAuthCompletePage'),
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/auth/facebook/complete',
-    lazy: routeLazy(() => import('./pages/FacebookOAuthCompletePage'), 'FacebookOAuthCompletePage'),
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/mobile-auth', routeLazy(() => import('./pages/MobileAuthHandoffPage'), 'MobileAuthHandoffPage')),
+  lazyPageRoute('/auth/google/complete', routeLazy(() => import('./pages/GoogleOAuthCompletePage'), 'GoogleOAuthCompletePage')),
+  lazyPageRoute('/auth/facebook/complete', routeLazy(() => import('./pages/FacebookOAuthCompletePage'), 'FacebookOAuthCompletePage')),
   {
     path: '/business/login',
     element: <Navigate to="/login" replace />,
@@ -362,66 +363,50 @@ const routes: RouteObject[] = [
     Component: AuthPage,
     errorElement: <ErrorBoundary />,
   },
-  {
-    path: '/awaiting-approval',
-    lazy: async () => {
-      const { BusinessAwaitingApprovalPage } = await import('./pages/business/BusinessAwaitingApprovalPage');
-      function AwaitingApprovalRoute() {
-        return (
-          <ProtectedRoute allowedRoles={['business']}>
-            <BusinessAwaitingApprovalPage />
-          </ProtectedRoute>
-        );
-      }
-      return { Component: AwaitingApprovalRoute };
-    },
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/onboarding',
-    lazy: async () => {
-      const { BusinessOnboardingPage } = await import('./pages/BusinessOnboardingPage');
-      function OnboardingRoute() {
-        return (
-          <ProtectedRoute allowedRoles={['business']}>
-            <BusinessOnboardingPage />
-          </ProtectedRoute>
-        );
-      }
-      return { Component: OnboardingRoute };
-    },
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/subscription/success',
-    lazy: async () => {
-      const { SubscriptionSuccessPage } = await import('./pages/SubscriptionSuccessPage');
-      function SubscriptionSuccessRoute() {
-        return (
-          <ProtectedRoute allowedRoles={['business']}>
-            <SubscriptionSuccessPage />
-          </ProtectedRoute>
-        );
-      }
-      return { Component: SubscriptionSuccessRoute };
-    },
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/subscription/canceled',
-    lazy: async () => {
-      const { SubscriptionCanceledPage } = await import('./pages/SubscriptionCanceledPage');
-      function SubscriptionCanceledRoute() {
-        return (
-          <ProtectedRoute allowedRoles={['business']}>
-            <SubscriptionCanceledPage />
-          </ProtectedRoute>
-        );
-      }
-      return { Component: SubscriptionCanceledRoute };
-    },
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/awaiting-approval', async () => {
+    const { BusinessAwaitingApprovalPage } = await loadRouteModuleWithRetry(() => import('./pages/business/BusinessAwaitingApprovalPage'));
+    function AwaitingApprovalRoute() {
+      return (
+        <ProtectedRoute allowedRoles={['business']}>
+          <BusinessAwaitingApprovalPage />
+        </ProtectedRoute>
+      );
+    }
+    return { Component: AwaitingApprovalRoute };
+  }),
+  lazyPageRoute('/onboarding', async () => {
+    const { BusinessOnboardingPage } = await loadRouteModuleWithRetry(() => import('./pages/BusinessOnboardingPage'));
+    function OnboardingRoute() {
+      return (
+        <ProtectedRoute allowedRoles={['business']}>
+          <BusinessOnboardingPage />
+        </ProtectedRoute>
+      );
+    }
+    return { Component: OnboardingRoute };
+  }),
+  lazyPageRoute('/subscription/success', async () => {
+    const { SubscriptionSuccessPage } = await loadRouteModuleWithRetry(() => import('./pages/SubscriptionSuccessPage'));
+    function SubscriptionSuccessRoute() {
+      return (
+        <ProtectedRoute allowedRoles={['business']}>
+          <SubscriptionSuccessPage />
+        </ProtectedRoute>
+      );
+    }
+    return { Component: SubscriptionSuccessRoute };
+  }),
+  lazyPageRoute('/subscription/canceled', async () => {
+    const { SubscriptionCanceledPage } = await loadRouteModuleWithRetry(() => import('./pages/SubscriptionCanceledPage'));
+    function SubscriptionCanceledRoute() {
+      return (
+        <ProtectedRoute allowedRoles={['business']}>
+          <SubscriptionCanceledPage />
+        </ProtectedRoute>
+      );
+    }
+    return { Component: SubscriptionCanceledRoute };
+  }),
   {
     path: '/get-started',
     element: <Navigate to="/signup" replace />,
@@ -447,51 +432,19 @@ const routes: RouteObject[] = [
     Component: AuthPage,
     errorElement: <ErrorBoundary />,
   },
-  {
-    path: '/forgot-password',
-    lazy: forgotPasswordPageLazy,
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/reset-password/:token',
-    lazy: resetPasswordPageLazy,
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/activate',
-    lazy: activateEmployeePageLazy,
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/account/recovery/:step?',
-    lazy: accountRecoveryPageLazy,
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/account/email-change/:step',
-    lazy: emailChangePageLazy,
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/verify-email',
-    lazy: checkEmailPageLazy,
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/forgot-password', forgotPasswordPageLazy),
+  lazyPageRoute('/reset-password/:token', resetPasswordPageLazy),
+  lazyPageRoute('/activate', activateEmployeePageLazy),
+  lazyPageRoute('/account/recovery/:step?', accountRecoveryPageLazy),
+  lazyPageRoute('/account/email-change/:step', emailChangePageLazy),
+  lazyPageRoute('/verify-email', checkEmailPageLazy),
   {
     path: '/check-email',
     element: <Navigate to="/verify-email" replace />,
     errorElement: <ErrorBoundary />,
   },
-  {
-    path: '/verify',
-    lazy: verifyEmailPageLazy,
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/unauthorized',
-    lazy: unauthorizedPageLazy,
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/verify', verifyEmailPageLazy),
+  lazyPageRoute('/unauthorized', unauthorizedPageLazy),
   {
     path: '/verification-pending',
     element: (
@@ -622,12 +575,8 @@ const routes: RouteObject[] = [
     Component: PlatformAdminLoginPage,
     errorElement: <ErrorBoundary />,
   },
-  {
-    // Approved platform-admin invitation (token in the URL fragment). Public; the API enforces it.
-    path: '/platform-admin/accept-invitation',
-    lazy: routeLazy(() => import('./pages/platform/PlatformAdminAcceptInvitationPage'), 'PlatformAdminAcceptInvitationPage'),
-    errorElement: <ErrorBoundary />,
-  },
+  // Approved platform-admin invitation (token in the URL fragment). Public; the API enforces it.
+  lazyPageRoute('/platform-admin/accept-invitation', routeLazy(() => import('./pages/platform/PlatformAdminAcceptInvitationPage'), 'PlatformAdminAcceptInvitationPage')),
   {
     path: '/platform-admin/signup',
     element: <Navigate to="/platform-admin/login" replace />,
@@ -635,22 +584,14 @@ const routes: RouteObject[] = [
   },
   {
     path: '/platform-admin',
-    lazy: async () => {
-      const [, { PlatformAdminRoute }, { SuperAdminLayout }] = await Promise.all([
-        import("@/styles/bundles/dashboard.css"),
-        import('./components/PlatformAdminRoute'),
-        import('./layouts/SuperAdminLayout'),
-      ]);
-      function PlatformAdminShell() {
-        return (
-          <PlatformAdminRoute>
-            <SuperAdminLayout />
-          </PlatformAdminRoute>
-        );
-      }
-      return { Component: PlatformAdminShell };
-    },
+    // Eager boundary owner; the guard + layout load in the pathless child below (same shape as the
+    // business and employee shells). A route cannot show its own errorElement when its own `lazy`
+    // fails, so the shell code failing to arrive after sign-in rendered a completely white page.
+    element: <Outlet />,
     errorElement: <ErrorBoundary />,
+    children: [
+    {
+    lazy: platformAdminShellLazy,
     children: [
       { path: 'dashboard', lazy: routeLazy(() => import('./components/AdminDashboard'), 'AdminDashboard') },
       { path: 'account-recovery', lazy: routeLazy(() => import('./pages/platform/AccountRecoveryQueuePage'), 'AccountRecoveryQueuePage') },
@@ -705,6 +646,8 @@ const routes: RouteObject[] = [
       { path: 'notifications', element: <Navigate to="/platform-admin/communication/inbox" replace /> },
       { path: 'announcements', element: <Navigate to="/platform-admin/communication/broadcasts" replace /> },
       { index: true, element: <Navigate to="/platform-admin/dashboard" replace /> },
+    ],
+    },
     ],
   },
   {
@@ -766,29 +709,13 @@ const routes: RouteObject[] = [
   // Internal design demos (placeholder copy) — development builds only, never reachable in production.
   ...(import.meta.env.DEV
     ? ([
-        {
-          path: '/hero-demo',
-          lazy: routeLazyDefault(() => import('./pages/HeroSectionDemoPage')),
-          errorElement: <ErrorBoundary />,
-        },
-        {
-          path: '/hero-animation-demo',
-          lazy: routeLazy(() => import('./pages/HeroAnimationDemoPage'), 'HeroAnimationDemoPage'),
-          errorElement: <ErrorBoundary />,
-        },
-        {
-          path: '/saas-3d-hero',
-          lazy: routeLazyDefault(() => import('./pages/SaasDashboard3DHeroPage')),
-          errorElement: <ErrorBoundary />,
-        },
+        lazyPageRoute('/hero-demo', routeLazyDefault(() => import('./pages/HeroSectionDemoPage'))),
+        lazyPageRoute('/hero-animation-demo', routeLazy(() => import('./pages/HeroAnimationDemoPage'), 'HeroAnimationDemoPage')),
+        lazyPageRoute('/saas-3d-hero', routeLazyDefault(() => import('./pages/SaasDashboard3DHeroPage'))),
       ] satisfies RouteObject[])
     : []),
   // Customer Flow Pages
-  {
-    path: '/staff/:slug',
-    lazy: routeLazy(() => import('./pages/customer/StaffLandingPage'), 'StaffLandingPage'),
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/staff/:slug', routeLazy(() => import('./pages/customer/StaffLandingPage'), 'StaffLandingPage')),
   {
     path: '/qr/business/:businessId',
     Component: RedirectQrBusiness,
@@ -799,16 +726,8 @@ const routes: RouteObject[] = [
     Component: EmployeeQrEntryPage,
     errorElement: <ErrorBoundary />,
   },
-  {
-    path: '/qr/location/:locationId',
-    lazy: routeLazy(() => import('./pages/customer/LocationQrLandingPage'), 'LocationQrLandingPage'),
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/qr/table/:tableId',
-    lazy: routeLazy(() => import('./pages/customer/TableQrLandingPage'), 'TableQrLandingPage'),
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/qr/location/:locationId', routeLazy(() => import('./pages/customer/LocationQrLandingPage'), 'LocationQrLandingPage')),
+  lazyPageRoute('/qr/table/:tableId', routeLazy(() => import('./pages/customer/TableQrLandingPage'), 'TableQrLandingPage')),
   {
     path: '/qr-landing/:businessId?',
     // Eager: primary business/table QR team picker — cold scan must not suspend Outlet under HTML boot.
@@ -830,11 +749,7 @@ const routes: RouteObject[] = [
     Component: TipAmountPage,
     errorElement: <ErrorBoundary />,
   },
-  {
-    path: '/payment',
-    lazy: routeLazy(() => import('./pages/customer/PaymentPage'), 'PaymentPage'),
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/payment', routeLazy(() => import('./pages/customer/PaymentPage'), 'PaymentPage')),
   {
     path: '/success',
     // Eager: RR `lazy` does not suspend Outlet — Stripe return must not leave #root empty.
@@ -847,11 +762,7 @@ const routes: RouteObject[] = [
     Component: RatingPage,
     errorElement: <ErrorBoundary />,
   },
-  {
-    path: '/tip-complete',
-    lazy: routeLazy(() => import('./pages/customer/TipCompletionPage'), 'TipCompletionPage'),
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/tip-complete', routeLazy(() => import('./pages/customer/TipCompletionPage'), 'TipCompletionPage')),
   // Employee Dashboard Pages (staff only) — shared shell for walkthrough ribbon
   {
     path: '/employee',
@@ -956,16 +867,8 @@ const routes: RouteObject[] = [
     errorElement: <ErrorBoundary />,
   },
   // Canonical public slug routes (must stay last so static paths win over params)
-  {
-    path: '/:businessSlug/:employeeSlug',
-    lazy: routeLazy(() => import('./pages/customer/StaffTipByPublicPathPage'), 'StaffTipByPublicPathPage'),
-    errorElement: <ErrorBoundary />,
-  },
-  {
-    path: '/:businessSlug',
-    lazy: routeLazy(() => import('./pages/customer/BusinessStaffDirectoryPage'), 'BusinessStaffDirectoryPage'),
-    errorElement: <ErrorBoundary />,
-  },
+  lazyPageRoute('/:businessSlug/:employeeSlug', routeLazy(() => import('./pages/customer/StaffTipByPublicPathPage'), 'StaffTipByPublicPathPage')),
+  lazyPageRoute('/:businessSlug', routeLazy(() => import('./pages/customer/BusinessStaffDirectoryPage'), 'BusinessStaffDirectoryPage')),
     ],
   },
 ];

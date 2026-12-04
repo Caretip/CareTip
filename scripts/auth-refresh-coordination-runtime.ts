@@ -103,7 +103,9 @@ function createSerializingWebLocks() {
   let held = false;
 
   const locks = {
-    request: async (_name: string, callback: (lock: unknown) => Promise<unknown>) => {
+    // Accepts the spec's (name, callback) and (name, options, callback) forms.
+    request: async (_name: string, a: unknown, b?: unknown) => {
+      const callback = (typeof a === "function" ? a : b) as (lock: unknown) => Promise<unknown>;
       const run = async () => {
         inCritical += 1;
         maxConcurrent = Math.max(maxConcurrent, inCritical);

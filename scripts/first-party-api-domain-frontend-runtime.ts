@@ -333,7 +333,8 @@ reload({ cachedUser: true });
 {
   let chain: Promise<unknown> = Promise.resolve();
   authRefreshCoordinationTestHooks.setWebLocksOverride({
-    request: (_n: string, cb: (l: unknown) => Promise<unknown>) => {
+    request: (_n: string, a: unknown, b?: unknown) => {
+      const cb = (typeof a === "function" ? a : b) as (l: unknown) => Promise<unknown>;
       const result = chain.then(() => cb({}), () => cb({}));
       chain = result.catch(() => undefined);
       return result;

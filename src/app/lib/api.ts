@@ -80,6 +80,7 @@ import {
 import { clearSessionExpiredNotice, markSessionExpiredNotice } from "./sessionExpiredNotice";
 import { getSessionEpoch } from "./authSessionEpoch";
 import { clearSessionConnectivityDegraded } from "./authSessionBootstrap";
+import { subscribeAppResume } from "./appResume";
 import { recordAuthSessionDiagnostic } from "./authSessionDiagnostics";
 import {
   AUTH_REFRESH_PATHNAME,
@@ -802,31 +803,72 @@ export function isUnsafeToReplay(pathname: string, method: string | undefined): 
   );
 }
 
-/** Bounds how long an /api read waits for response headers. Writes are never timed out: their outcome would be unknown. */
+/** /api reads waiting for response headers, so a resume can restart the ones the pause cut off. */
+const inFlightReads = new Set<{ startedAt: number; interrupt: () => void }>();
+let readResumeHookInstalled = false;
+
+/**
+ * A read sent before the tab was backgrounded, frozen or put to sleep often rode a connection the OS
+ * dropped meanwhile: it never answers and only gives up at {@link API_READ_TIMEOUT_MS}. The dashboard's
+ * own refetch on return then joined that same dead read (identical reads are shared), so the page kept
+ * its spinners for the whole timeout. On resume, such reads restart once on a fresh connection.
+ */
+function installReadResumeHook(): void {
+  if (readResumeHookInstalled) return;
+  readResumeHookInstalled = true;
+  subscribeAppResume(({ pausedSince }) => {
+    for (const read of [...inFlightReads]) {
+      if (read.startedAt <= pausedSince) read.interrupt();
+    }
+  });
+}
+
+/**
+ * Bounds how long an /api read waits for response headers. Writes are never timed out or restarted:
+ * their outcome would be unknown. A read cut off by a pause is restarted once (reads are safe to repeat).
+ */
 async function fetchWithReadTimeout(url: string, init?: RequestInit): Promise<Response> {
   const verb = (init?.method ?? "GET").toUpperCase();
   if ((verb !== "GET" && verb !== "HEAD") || !requestUrlPathname(url).startsWith("/api/")) {
     return fetch(url, init);
   }
+  installReadResumeHook();
   const callerSignal = init?.signal ?? undefined;
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, API_READ_TIMEOUT_MS);
-  const forwardAbort = () => controller.abort();
-  if (callerSignal?.aborted) controller.abort();
-  else callerSignal?.addEventListener("abort", forwardAbort, { once: true });
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } catch (err) {
-    // A TypeError takes the same path as a dropped connection, including the single retry below.
-    if (timedOut) throw new TypeError("Failed to fetch: request timed out");
-    throw err;
-  } finally {
-    clearTimeout(timer);
-    callerSignal?.removeEventListener("abort", forwardAbort);
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    let timedOut = false;
+    let interruptedByPause = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, API_READ_TIMEOUT_MS);
+    const forwardAbort = () => controller.abort();
+    if (callerSignal?.aborted) controller.abort();
+    else callerSignal?.addEventListener("abort", forwardAbort, { once: true });
+    const entry = {
+      startedAt: Date.now(),
+      interrupt: () => {
+        if (attempt > 0) return;
+        interruptedByPause = true;
+        controller.abort();
+      },
+    };
+    inFlightReads.add(entry);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      if (interruptedByPause && !timedOut && !callerSignal?.aborted) {
+        authDebug("api_read_restarted_after_pause", { path: requestUrlPathname(url) });
+        continue;
+      }
+      // A TypeError takes the same path as a dropped connection, including the single retry below.
+      if (timedOut) throw new TypeError("Failed to fetch: request timed out");
+      throw err;
+    } finally {
+      inFlightReads.delete(entry);
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", forwardAbort);
+    }
   }
 }
 

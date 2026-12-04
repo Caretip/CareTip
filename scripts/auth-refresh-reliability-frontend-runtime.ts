@@ -159,7 +159,8 @@ function reset(replies: Reply[]): void {
 function serializingLocks() {
   let chain: Promise<unknown> = Promise.resolve();
   return {
-    request: (_name: string, cb: (lock: unknown) => Promise<unknown>) => {
+    request: (_name: string, a: unknown, b?: unknown) => {
+      const cb = (typeof a === "function" ? a : b) as (lock: unknown) => Promise<unknown>;
       const run = () => cb({});
       const result = chain.then(run, run);
       chain = result.catch(() => undefined);

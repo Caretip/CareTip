@@ -51,6 +51,7 @@ import {
   shouldAttemptBootstrapRefresh,
 } from "../lib/authSessionHint";
 import { recordAuthSessionDiagnostic } from "../lib/authSessionDiagnostics";
+import { subscribeAppResume } from "../lib/appResume";
 
 const USER_STORAGE_KEY = "caretip_user";
 
@@ -197,6 +198,9 @@ export function useAuthInitializer(): void {
     let transientRetryTimer: number | null = null;
     let transientSettleTimer: number | null = null;
     let transientRetryAttempt = 0;
+    /** Epoch of the session still waiting on a transient-failure retry (null when none is pending). */
+    let transientEpoch: number | null = null;
+    let transientRetryInFlight = false;
 
     const clearTransientTimers = () => {
       if (transientRetryTimer != null) {
@@ -210,6 +214,7 @@ export function useAuthInitializer(): void {
     };
 
     const scheduleTransientRetry = (epochAtStart: number, delayMs: number) => {
+      transientEpoch = epochAtStart;
       transientRetryTimer = window.setTimeout(() => {
         transientRetryTimer = null;
         if (getSessionEpoch() !== epochAtStart) return;
@@ -217,10 +222,15 @@ export function useAuthInitializer(): void {
           return;
         }
 
+        transientRetryInFlight = true;
         void refreshSessionAPI()
+          .finally(() => {
+            transientRetryInFlight = false;
+          })
           .then((data) => {
             if (getSessionEpoch() !== epochAtStart) return;
             clearTransientTimers();
+            transientEpoch = null;
             transientRetryAttempt = 0;
             setAuthUser(persistAuthResponse(data));
             markOnboardingStatusFromServer();
@@ -234,6 +244,7 @@ export function useAuthInitializer(): void {
             }
             if (isDefinitiveRefreshFailure(err)) {
               clearTransientTimers();
+              transientEpoch = null;
               const deactivated = isApiRequestError(err) && err.code === ACCOUNT_DEACTIVATED_CODE;
               applyBootstrapResult(
                 forceDefinitiveLogout("transient_retry_auth_invalid", deactivated),
@@ -264,6 +275,24 @@ export function useAuthInitializer(): void {
 
       scheduleTransientRetry(epochAtStart, TRANSIENT_BOOTSTRAP_RETRY_MS);
     };
+
+    /**
+     * The session could not be confirmed (network down, API unreachable) and the next retry is on a
+     * timer of up to 16s. When the app resumes, the network returns, or the user asks, try now.
+     */
+    const retryTransientNow = () => {
+      if (transientEpoch == null || transientRetryInFlight) return;
+      if (getSessionEpoch() !== transientEpoch) return;
+      const flags = getAuthSessionFlags();
+      if (flags.sessionValidated && !flags.sessionConnectivityDegraded) return;
+      if (transientRetryTimer != null) {
+        window.clearTimeout(transientRetryTimer);
+        transientRetryTimer = null;
+      }
+      scheduleTransientRetry(transientEpoch, 0);
+    };
+    const unsubscribeResume = subscribeAppResume(retryTransientNow);
+    sessionReconnectRequest = retryTransientNow;
 
     ensureAuthSessionBootstrap(
       async () => {
@@ -321,12 +350,22 @@ export function useAuthInitializer(): void {
           scheduleTransientRecovery(epochAtStart);
         } else {
           clearTransientTimers();
+          transientEpoch = null;
         }
       },
     );
 
     return () => {
       clearTransientTimers();
+      unsubscribeResume();
+      if (sessionReconnectRequest === retryTransientNow) sessionReconnectRequest = null;
     };
   }, []);
+}
+
+let sessionReconnectRequest: (() => void) | null = null;
+
+/** "Try again" while the session is unconfirmed: retries the refresh now instead of on the timer. */
+export function requestSessionReconnect(): void {
+  sessionReconnectRequest?.();
 }

@@ -223,6 +223,13 @@
     },
     "copied": "Kopiert",
     "unableToCopy": "Kopieren nicht möglich",
+    "connectivity": {
+      "reconnectingTitle": "Verbindung wird wiederhergestellt …",
+      "offlineTitle": "Sie sind offline",
+      "body": "Ihre Daten werden automatisch aktualisiert, sobald die Verbindung wieder besteht.",
+      "retry": "Erneut versuchen",
+      "restored": "Verbindung wiederhergestellt. Ihre Daten werden aktualisiert …"
+    },
     "errorScreen": {
       "crashTitle": "Diese Ansicht konnte nicht angezeigt werden",
       "crashBody": "Bitte laden Sie die Seite neu. Wenn das Problem weiterhin besteht, wenden Sie sich an den Support und beschreiben Sie kurz, was Sie gerade getan haben.",

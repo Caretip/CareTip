@@ -223,6 +223,13 @@
     },
     "copied": "Copied",
     "unableToCopy": "Unable to copy",
+    "connectivity": {
+      "reconnectingTitle": "Reconnecting…",
+      "offlineTitle": "You're offline",
+      "body": "Your information will refresh automatically when the connection is back.",
+      "retry": "Try again",
+      "restored": "Connection restored. Refreshing your information…"
+    },
     "errorScreen": {
       "crashTitle": "This screen couldn't be displayed",
       "crashBody": "Please refresh the page. If the problem continues, contact support and tell us what you were doing.",

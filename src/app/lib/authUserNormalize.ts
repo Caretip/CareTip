@@ -90,6 +90,10 @@ export function normalizeStoredUser(raw: unknown): User | null {
           : undefined,
     avatar: typeof o.avatar === "string" ? o.avatar : undefined,
     status: o.status as User["status"],
+    // Required by canAccessPlatformAdminWorkspace. Dropping it sent platform admins to /unauthorized
+    // whenever start-up ran on this snapshot (refresh slow or unreachable, e.g. a reloaded background
+    // tab), and they stayed there after the session recovered. Admin APIs still require a server JWT.
+    isPlatformAdmin: o.isPlatformAdmin === true,
     impersonation: o.impersonation === true,
     impersonatedBy: typeof o.impersonatedBy === "string" ? o.impersonatedBy : undefined,
     preferredLocale: typeof o.preferredLocale === "string" ? o.preferredLocale : null,

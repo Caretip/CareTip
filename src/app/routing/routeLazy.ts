@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { createElement, type ComponentType } from "react";
 import { loadRouteModuleWithRetry } from "../lib/chunkLoadRecovery";
 
 /**
@@ -38,6 +38,27 @@ export const employeeLayoutLazy = async (): Promise<LazyRouteResult> => {
     Promise.all([import("@/styles/bundles/dashboard.css"), import("../layouts/EmployeeLayout")]),
   );
   return { Component: mod.EmployeeLayout as ComponentType<object> };
+};
+
+/**
+ * Platform admin shell: guard + layout, code-split like the business/employee shells and loaded with
+ * the same retry (chunk failure) and deadline (hung import). It must be a pathless child of an eager
+ * `/platform-admin` route that owns the `errorElement`: React Router cannot render the error screen
+ * of a route whose own `lazy` failed (the route keeps `lazy`, counts as still loading, and only the
+ * root renders), which left a completely white page after sign-in when this code did not arrive.
+ */
+export const platformAdminShellLazy = async (): Promise<LazyRouteResult> => {
+  const [, { PlatformAdminRoute }, { SuperAdminLayout }] = await loadRouteModuleWithRetry(() =>
+    Promise.all([
+      import("@/styles/bundles/dashboard.css"),
+      import("../components/PlatformAdminRoute"),
+      import("../layouts/SuperAdminLayout"),
+    ]),
+  );
+  function PlatformAdminShell() {
+    return createElement(PlatformAdminRoute, null, createElement(SuperAdminLayout));
+  }
+  return { Component: PlatformAdminShell };
 };
 
 /** Shared with {@link prefetchAuthLoginRoute} so logout can warm the same promise RR awaits. */

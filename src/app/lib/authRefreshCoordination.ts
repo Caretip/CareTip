@@ -25,6 +25,20 @@ export const REFRESH_COORD_TIMEOUT_MS = 12_000;
 /** After aborting a timed-out refresh, keep the mutex at most this long waiting for it to settle. */
 export const REFRESH_ABORT_SETTLE_MAX_MS = 5_000;
 
+/**
+ * Longest wait for the Web Lock before the holder is treated as suspended.
+ *
+ * A running holder always releases within REFRESH_COORD_TIMEOUT_MS + REFRESH_ABORT_SETTLE_MAX_MS:
+ * its own deadline aborts the request. A tab the browser froze or suspended (mobile app switch,
+ * background-tab freezing) inside that critical section cannot run its deadline, so it keeps the lock
+ * until it is woken, which may be never. Waiting on it without a limit left every refresh in this tab
+ * pending forever and, with it, every protected request: the page stayed on skeletons with no error.
+ * Past this limit the lock is taken over (`steal`). That is safe for rotation: both tabs send the
+ * current cookie from the shared jar, and the server answers a concurrent use with 409 (nothing
+ * changed, retried) or honours it inside its rotation grace window.
+ */
+export const REFRESH_LOCK_WAIT_MAX_MS = REFRESH_COORD_TIMEOUT_MS + REFRESH_ABORT_SETTLE_MAX_MS + 3_000;
+
 export type RefreshRunner<T> = (signal: AbortSignal) => Promise<T>;
 
 /** Peer completion signal window for hasRecentPeerRefreshSuccess. */
@@ -325,14 +339,36 @@ async function coordinateWithWebLocks<T>(runner: RefreshRunner<T>): Promise<T> {
   if (!locks) {
     throw new Error("Web Locks unavailable despite availability check");
   }
-  return locks.request(WEB_LOCK_NAME, async () => {
-    authDebug("refresh_coord.web_lock.acquired", { tabId, attemptId });
-    try {
-      return await executeRefreshCriticalSection(runner, "web-locks", attemptId);
-    } finally {
-      authDebug("refresh_coord.web_lock.released", { tabId, attemptId });
-    }
-  });
+
+  // Assigned inside the lock callback; the cast keeps TypeScript from narrowing it to `null` below.
+  let critical = null as Promise<T> | null;
+  const waitAbort = new AbortController();
+  const waitTimer = setTimeout(() => waitAbort.abort(), REFRESH_LOCK_WAIT_MAX_MS);
+  const onGranted = (how: "acquired" | "stolen") => (): Promise<T> => {
+    clearTimeout(waitTimer);
+    authDebug(`refresh_coord.web_lock.${how}`, { tabId, attemptId });
+    critical = (async () => {
+      try {
+        return await executeRefreshCriticalSection(runner, "web-locks", attemptId);
+      } finally {
+        authDebug("refresh_coord.web_lock.released", { tabId, attemptId });
+      }
+    })();
+    return critical;
+  };
+
+  try {
+    return await locks.request(WEB_LOCK_NAME, { signal: waitAbort.signal }, onGranted("acquired"));
+  } catch (err) {
+    // Another tab took the lock over while this refresh ran (this tab had been suspended). The
+    // refresh itself still finishes under its own deadline: report its outcome, not the takeover.
+    if (critical) return await critical;
+    if (!waitAbort.signal.aborted) throw err;
+    authDebug("refresh_coord.web_lock.holder_suspended", { tabId, attemptId, waitedMs: REFRESH_LOCK_WAIT_MAX_MS });
+    return await locks.request(WEB_LOCK_NAME, { steal: true }, onGranted("stolen"));
+  } finally {
+    clearTimeout(waitTimer);
+  }
 }
 
 async function coordinateWithLocalStorageFallback<T>(runner: RefreshRunner<T>): Promise<T> {
