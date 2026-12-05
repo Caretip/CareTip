@@ -8,18 +8,17 @@ import { landingCopyVisible, landingUi } from "@/components/landing/landingUi";
 import { parseLandingHeadline } from "@/components/landing/landingRichText";
 import { AnimatedHeadingLazy } from "@/components/ui/AnimatedHeading.lazy";
 import { cn } from "@/lib/utils";
-import akonaHotelImg from "@/assets/landing/customerjourney/akona-hotel.webp";
-import teamselectionImg from "@/assets/landing/customerjourney/teamselection.webp";
-import tipamountImg from "@/assets/landing/customerjourney/tipamount.webp";
-import tipsuccessImg from "@/assets/landing/customerjourney/tipcomplete.webp";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
-import { warmLandingCustomerJourneyImages } from "@/app/components/landing/warmLandingCustomerJourneyAssets";
+import {
+  landingJourneyImages,
+  warmLandingCustomerJourneyImages,
+} from "@/app/components/landing/warmLandingCustomerJourneyAssets";
 
 const JOURNEY_STEPS = [
-  { id: "scan", image: akonaHotelImg, visualClass: "caretip-customerjourney__visual_akona-hotel" },
-  { id: "choose", image: teamselectionImg, visualClass: undefined },
-  { id: "pay", image: tipamountImg, visualClass: undefined },
-  { id: "team", image: tipsuccessImg, visualClass: undefined },
+  { id: "scan", visualClass: "caretip-customerjourney__visual_akona-hotel" },
+  { id: "choose", visualClass: undefined },
+  { id: "pay", visualClass: undefined },
+  { id: "team", visualClass: undefined },
 ] as const;
 
 const HIGHLIGHT_CLASS =
@@ -39,24 +38,26 @@ export function LandingCustomerJourneySection() {
     t("landing.customerJourney.title"),
   );
 
-  const steps = useMemo(
-    () =>
-      JOURNEY_STEPS.map((def, index) => ({
+  const steps = useMemo(() => {
+    // Mockups follow the UI language (German or English screens).
+    const images = landingJourneyImages(i18n.resolvedLanguage ?? i18n.language);
+    return JOURNEY_STEPS.map((def, index) => ({
         ...def,
+        image: images[def.id],
         stepNumber: index + 1,
         title: t(`landing.customerJourney.steps.${def.id}.title`),
         body: t(`landing.customerJourney.steps.${def.id}.body`),
         alt: t(`landing.customerJourney.steps.${def.id}.imageAlt`),
-      })),
-    [t, i18n.language],
-  );
+      }));
+  }, [t, i18n.language, i18n.resolvedLanguage]);
 
   const eyebrow = t("landing.customerJourney.eyebrow");
   const subtitle = t("landing.customerJourney.subtitle");
 
+  const journeyLanguage = i18n.resolvedLanguage ?? i18n.language;
   useEffect(() => {
-    warmLandingCustomerJourneyImages("high");
-  }, []);
+    warmLandingCustomerJourneyImages("high", journeyLanguage);
+  }, [journeyLanguage]);
 
   const syncActiveIndex = useCallback(() => {
     const track = trackRef.current;
