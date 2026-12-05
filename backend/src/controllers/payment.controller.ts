@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { isPlausibleCheckoutSessionId } from "../lib/stripeCheckoutSessionId.js";
 import {
+  checkGuestTipAvailability,
   createTipCheckoutSession,
   getTipCheckoutContext,
   isStripeConfigured,
@@ -141,6 +142,8 @@ export async function createTipSession(req: Request, res: Response) {
         ? body.qrScanSessionId.trim().slice(0, 64)
         : resolveScanSessionId(req);
     const guestPresentationLocale = parseTipGuestPresentationLocale(body.locale);
+    // Optional; validated and bound to the session parameters in the service.
+    const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : null;
 
     if (!employeeId || !businessId) {
       return res.status(400).json({ message: "employeeId and businessId are required" });
@@ -171,6 +174,7 @@ export async function createTipSession(req: Request, res: Response) {
       feedback: feedback ?? null,
       qrScanSessionId,
       locale: guestPresentationLocale,
+      idempotencyKey,
     });
 
     recordQrFunnelEvent({
@@ -206,6 +210,31 @@ export async function createTipSession(req: Request, res: Response) {
     return res.status(400).json({
       message: clientSafeMessage(err, CLIENT_FALLBACK.payment),
     });
+  }
+}
+
+/**
+ * GET /api/payments/tip-availability?employeeId=&businessId=
+ * Public — tells the guest tip page up front whether a tip could start (same gates as checkout).
+ * Answers only { acceptingTips } and, when false, "staff" | "venue". Unknown → 503 (the page then
+ * behaves as before and lets checkout decide).
+ */
+const GUEST_RECORD_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+export async function getTipAvailability(req: Request, res: Response) {
+  const employeeId = typeof req.query.employeeId === "string" ? req.query.employeeId.trim() : "";
+  const businessId = typeof req.query.businessId === "string" ? req.query.businessId.trim() : "";
+  // Record ids only (cuid-like): anything else is refused before it reaches the database.
+  if (!GUEST_RECORD_ID_RE.test(employeeId) || !GUEST_RECORD_ID_RE.test(businessId)) {
+    return res.status(400).json({ message: "employeeId and businessId are required" });
+  }
+  try {
+    const availability = await checkGuestTipAvailability(employeeId, businessId);
+    res.setHeader("Cache-Control", "no-store");
+    return res.json(availability);
+  } catch (err) {
+    logServerError("payment.getTipAvailability", err);
+    return res.status(503).json({ message: clientSafeMessage(err, CLIENT_FALLBACK.payment) });
   }
 }
 

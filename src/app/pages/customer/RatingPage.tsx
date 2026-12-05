@@ -29,6 +29,8 @@ const FEEDBACK_TAGS = [
 ] as const;
 
 const COMMENT_MAX = 1500;
+/** After this long on "confirming your tip", reassure the guest (verification may poll ~60s). */
+const CONFIRM_SLOW_NOTICE_MS = 10_000;
 
 export function RatingPage() {
   const { t } = useTranslation();
@@ -86,6 +88,17 @@ export function RatingPage() {
       });
     }
   }, [effectiveSessionId, navigate, t, verification.phase]);
+
+  const verifying = verification.phase === "loading" || verification.phase === "pending";
+  const [confirmSlow, setConfirmSlow] = useState(false);
+  useEffect(() => {
+    if (!verifying) {
+      setConfirmSlow(false);
+      return;
+    }
+    const id = window.setTimeout(() => setConfirmSlow(true), CONFIRM_SLOW_NOTICE_MS);
+    return () => window.clearTimeout(id);
+  }, [verifying]);
 
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
@@ -168,12 +181,14 @@ export function RatingPage() {
     readyContext?.employee?.name ?? employeeName ?? t("tipFlow.common.aTeamMember");
   const displayEmployeeAvatar = readyContext?.employee?.avatar ?? employeeAvatar ?? null;
 
-  if (sessionId && (verification.phase === "loading" || verification.phase === "pending")) {
+  if (sessionId && verifying) {
     return (
       <CareTipPageLoader
         variant="wait"
         context="stripeReturn"
         registrationKey="rating-page-verification"
+        // Confirmation can take up to a minute when Stripe or our API is slow: say so after a while.
+        message={confirmSlow ? t("tipFlow.completion.confirmSlow") : undefined}
       />
     );
   }

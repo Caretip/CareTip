@@ -1,10 +1,9 @@
-import { useNavigate, useParams, Link, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useEffect, useState } from "react";
 import { Heart } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTipFlow } from "../../context/TipFlowContext";
 import { getStaffByBusinessEmployeeSlug, recordGuestQrScanOnce, type StaffBySlugResponse } from "../../lib/api";
-import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { logClientError } from "../../lib/clientLog";
 import { prefetchCustomerFlowRoutes } from "../../lib/prefetchCustomerRoutes";
 import { CustomerFlowShell } from "./CustomerFlowShell";
@@ -18,6 +17,7 @@ import { markCustomerFlowEntered } from "../../lib/customerFlowGuard";
 import { formatEur } from "../../lib/formatEur";
 import { startGuestTipCheckout } from "../../lib/startGuestTipCheckout";
 import { customerFlowUi as cf } from "./customerFlowUi";
+import { classifyGuestEntryError, GuestEntryErrorState, type GuestEntryError } from "./GuestEntryErrorState";
 import {
   type CustomerEntryPhase,
   isCustomerEntryPending,
@@ -44,7 +44,7 @@ export function StaffTipByPublicPathPage() {
   }>();
   const { setBusinessId, setEmployee, setStaffTipReturnPath, setAmount, setTippingVenue } = useTipFlow();
   const [phase, setPhase] = useState<CustomerEntryPhase>("loading");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | GuestEntryError | null>(null);
   const [staff, setStaff] = useState<StaffBySlugResponse | null>(null);
   const [showRepeatPrompt, setShowRepeatPrompt] = useState(false);
   const [repeatAmount, setRepeatAmount] = useState<number | null>(null);
@@ -129,7 +129,7 @@ export function StaffTipByPublicPathPage() {
       } catch (err) {
         logClientError("StaffTipByPublicPathPage", err);
         if (!cancelled) {
-          setError(toUserFriendlyMessage(err));
+          setError(classifyGuestEntryError(err, "teamMember"));
           setPhase("error");
         }
       }
@@ -215,12 +215,7 @@ export function StaffTipByPublicPathPage() {
 
   if (shouldShowCustomerEntryFailure(phase, { error, hasContent: Boolean(staff) })) {
     return (
-      <div className={cf.stateCenter}>
-        <p className={cf.stateError}>{error ?? t("tipFlow.common.notFound")}</p>
-        <Link to="/" className="mt-4 text-sm font-semibold text-primary underline-offset-2 hover:underline">
-          {t("tipFlow.staffLanding.goHome")}
-        </Link>
-      </div>
+      <GuestEntryErrorState error={error ?? { kind: "notFound", subject: "teamMember" }} />
     );
   }
 

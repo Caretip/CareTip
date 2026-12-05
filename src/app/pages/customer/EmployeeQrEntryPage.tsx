@@ -1,10 +1,9 @@
-import { useNavigate, useParams, Link } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useTipFlow } from "../../context/TipFlowContext";
 import { getEmployeeById, recordGuestQrScanOnce } from "../../lib/api";
-import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { logClientError } from "../../lib/clientLog";
 import { CareTipPageLoader } from "../../components/CareTipPageLoader";
 import { getRepeatTipDataForBusiness } from "../../lib/repeatTip";
@@ -12,6 +11,7 @@ import { markCustomerFlowEntered } from "../../lib/customerFlowGuard";
 import { formatEur } from "../../lib/formatEur";
 import { startGuestTipCheckout } from "../../lib/startGuestTipCheckout";
 import { customerFlowUi as cf } from "./customerFlowUi";
+import { classifyGuestEntryError, GuestEntryErrorState, type GuestEntryError } from "./GuestEntryErrorState";
 import { CustomerJourneyLanguageSwitcher } from "./CustomerJourneyLanguageSwitcher";
 import { CustomerRepeatTipPrompt } from "./CustomerRepeatTipPrompt";
 import {
@@ -32,7 +32,7 @@ export function EmployeeQrEntryPage() {
   const navigate = useNavigate();
   const { employeeId } = useParams<{ employeeId: string }>();
   const { setBusinessId, setEmployee, setStaffProfileSlug, setAmount, setTippingVenue } = useTipFlow();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | GuestEntryError | null>(null);
   const [phase, setPhase] = useState<CustomerEntryPhase>("loading");
   const [emp, setEmp] = useState<{
     id: string;
@@ -104,7 +104,7 @@ export function EmployeeQrEntryPage() {
       } catch (e) {
         logClientError("EmployeeQrEntryPage", e);
         if (!cancelled) {
-          setError(toUserFriendlyMessage(e));
+          setError(classifyGuestEntryError(e, "teamMember"));
           setPhase("error");
         }
       }
@@ -116,12 +116,7 @@ export function EmployeeQrEntryPage() {
 
   if (error) {
     return (
-      <div className={cf.stateCenter}>
-        <p className={cf.stateError}>{error}</p>
-        <Link to="/" className="mt-4 text-sm font-semibold text-primary underline-offset-2 hover:underline">
-          {t("tipFlow.common.goHomeLink")}
-        </Link>
-      </div>
+      <GuestEntryErrorState error={error ?? { kind: "notFound", subject: "teamMember" }} />
     );
   }
 

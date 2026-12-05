@@ -2178,6 +2178,22 @@
     }
   },
   "tipFlow": {
+    "entryError": {
+      "notFoundTitle": {
+        "teamMember": "We couldn't find this team member",
+        "venue": "We couldn't find this venue",
+        "table": "We couldn't find this table",
+        "location": "We couldn't find this location"
+      },
+      "notFoundBody": "This QR code may be out of date. Please ask the team for the current code.",
+      "inactiveTitle": "This QR code isn't active yet",
+      "inactiveBody": "Tips can't be given through this code right now. Please ask the team.",
+      "connectionTitle": "No connection",
+      "connectionBody": "We couldn't reach CareTip just now. Please check your internet connection and try again.",
+      "unavailableTitle": "This page couldn't be loaded",
+      "unavailableBody": "Something went wrong on our side. Please try again in a moment.",
+      "retry": "Try again"
+    },
     "notFoundPage": {
       "title": "We couldn't find this page",
       "body": "The link may be mistyped, or this business is no longer on CareTip. If you scanned a QR code, please ask the team for a current one.",
@@ -2356,6 +2372,13 @@
       "enterCustom": "Enter custom amount",
       "tipAmountLabel": "Tip amount",
       "amountPlaceholder": "0.00",
+      "rangeHint": "Enter an amount between {{min}} and {{max}}.",
+      "unavailable": {
+        "staffTitle": "{{name}} can't receive tips right now",
+        "staffBody": "Please try again later, or tip another member of the team.",
+        "venueTitle": "Tips aren't possible here right now",
+        "venueBody": "This venue can't accept payments at the moment. Please ask the team."
+      },
       "emailLabel": "Email for confirmation",
       "emailHint": "Optional. We send a tip confirmation to this address.",
       "emailPlaceholder": "you@example.com",
@@ -2416,6 +2439,7 @@
       "redirectingCheckout": "Taking you to secure checkout…",
       "payAmount": "Pay {{amount}}",
       "checkoutStartError": "Could not start checkout. Please try again.",
+      "checkoutTimeout": "The payment page took too long to open. No payment has been taken — please try again.",
       "methods": {
         "applePay": "Apple Pay",
         "applePayDesc": "Pay with Apple Pay",
@@ -2426,6 +2450,7 @@
       }
     },
     "completion": {
+      "confirmSlow": "This is taking a little longer than usual. Please keep this page open while we confirm your tip.",
       "defaultThankYou": "Thank you for your kindness.",
       "tipSentTo": "Your tip was sent to {{name}}.",
       "thankYouTipping": "Thank you for tipping {{name}}",

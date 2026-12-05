@@ -11,12 +11,12 @@ import {
   type BusinessDirectoryEmployee,
   type BusinessDirectoryResponse,
 } from "../../lib/api";
-import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { logClientError } from "../../lib/clientLog";
 import { CareTipPageLoader } from "../../components/CareTipPageLoader";
 import { usePublicSocket } from "../../hooks/usePublicSocket";
 import { useRealtimeFallback } from "../../hooks/useRealtimeFallback";
 import { customerFlowUi as cf } from "./customerFlowUi";
+import { classifyGuestEntryError, guestEntryErrorBody } from "./GuestEntryErrorState";
 import { CustomerJourneyHeader, CustomerJourneyHomeButton } from "./CustomerJourneyHeader";
 import { CustomerJourneyAttributionFooter } from "./CustomerJourneyCareTipAttribution";
 import { venueBrandFromBusiness } from "./customerJourneyBrand";
@@ -76,7 +76,7 @@ export function BusinessStaffDirectoryPage() {
         logClientError("BusinessStaffDirectoryPage", e);
         if (!cancelled) {
           setNotFound(isApiRequestError(e) && e.status === 404);
-          setError(toUserFriendlyMessage(e));
+          setError(guestEntryErrorBody(classifyGuestEntryError(e, "venue"), t));
           setData(null);
         }
       } finally {

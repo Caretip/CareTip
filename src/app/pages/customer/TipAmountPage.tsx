@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { Check, Clock, Lock, PenLine } from "lucide-react";
 
 /** When the checkout loader switches to "still connecting, keep this page open". */
 const CHECKOUT_SLOW_NOTICE_MS = 4000;
@@ -26,12 +27,15 @@ import {
   tippingVenueFromGuestSearchParams,
 } from "../../lib/guestEmployeeTippingVenue";
 import { formatEur } from "../../lib/formatEur";
-import { isTipAmountInRangeEur, MIN_TIP_AMOUNT_EUR } from "../../lib/tipAmountLimits";
+import { isTipAmountInRangeEur, MAX_TIP_AMOUNT_EUR, MIN_TIP_AMOUNT_EUR } from "../../lib/tipAmountLimits";
+import { parseTipAmountInput, sanitizeTipAmountInput, tipAmountInputState } from "../../lib/guestTipAmountInput";
 import { customerFlowUi as cf } from "./customerFlowUi";
 import { CustomerFlowShell } from "./CustomerFlowShell";
 import { CustomerJourneyBackButton } from "./CustomerJourneyHeader";
 import { resolveAppLoadingContextMessage } from "../../lib/appLoadingContexts";
 import { CustomerJourneyPrivacyNotice } from "./CustomerJourneyPrivacyNotice";
+import { classifyGuestEntryError, GuestEntryErrorState, type GuestEntryError } from "./GuestEntryErrorState";
+import { getGuestTipAvailability, type GuestTipAvailability } from "../../lib/api";
 
 export function TipAmountPage() {
   const { t } = useTranslation();
@@ -67,6 +71,9 @@ export function TipAmountPage() {
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [guestEmail, setGuestEmail] = useState("");
   const [processing, setProcessing] = useState(false);
+  const [resolveError, setResolveError] = useState<GuestEntryError | null>(null);
+  /** Same gates as checkout, asked up front; null = not known (page behaves as before). */
+  const [availability, setAvailability] = useState<GuestTipAvailability | null>(null);
   // After a few seconds on the checkout loader, reassure the guest that it is still working.
   const [checkoutSlow, setCheckoutSlow] = useState(false);
   useEffect(() => {
@@ -179,7 +186,9 @@ export function TipAmountPage() {
       } catch (err) {
         if (cancelled) return;
         logClientError("TipAmountPage.resolve", err);
-        navigate("/", { replace: true });
+        // Say what happened (staff member gone, no connection) instead of dropping the guest
+        // on the marketing homepage without a word.
+        setResolveError(classifyGuestEntryError(err, "teamMember"));
       }
     })();
 
@@ -215,6 +224,19 @@ export function TipAmountPage() {
     navigate(businessId ? `/qr-landing/${businessId}` : "/", { replace: true });
   }, [employeeId, businessId, navigate]);
 
+  const availabilityEmployeeId = employeeId ?? employeeIdCtx;
+  useEffect(() => {
+    if (!contextReady || !availabilityEmployeeId || !businessId) return;
+    const controller = new AbortController();
+    void getGuestTipAvailability(availabilityEmployeeId, businessId, { signal: controller.signal }).then(
+      (result) => {
+        if (!controller.signal.aborted) setAvailability(result);
+      },
+    );
+    return () => controller.abort();
+  }, [contextReady, availabilityEmployeeId, businessId]);
+  const tipsUnavailable = availability?.acceptingTips === false ? availability.reason : null;
+
   useEffect(() => {
     if (searchParams.get("canceled") === "1") {
       toast.message(t("tipFlow.payment.canceledTitle"), {
@@ -237,15 +259,14 @@ export function TipAmountPage() {
   };
 
   const handleCustomInput = (value: string) => {
-    const numValue = parseFloat(value);
-    if (!isNaN(numValue) && isTipAmountInRangeEur(numValue)) {
-      setCustomAmount(value);
-      setSelectedAmount(numValue);
-    } else {
-      setCustomAmount(value);
-      setSelectedAmount(null);
-    }
+    // Ignore keystrokes that would not be an amount ("7,5,0", letters): the field keeps what was valid.
+    const next = sanitizeTipAmountInput(value);
+    if (next == null) return;
+    setCustomAmount(next);
+    const amount = parseTipAmountInput(next);
+    setSelectedAmount(amount != null && isTipAmountInRangeEur(amount) ? amount : null);
   };
+  const customAmountState = tipAmountInputState(customAmount);
 
   const handleBack = () => {
     if (returnBusinessSlug && returnEmployeeSlug) {
@@ -304,6 +325,12 @@ export function TipAmountPage() {
   };
 
   const employeeDisplayName = employeeName ?? t("tipFlow.common.teamMember");
+  const formatTipAmount = (value: number) =>
+    formatEur(value, Number.isInteger(value) ? { minFrac: 0, maxFrac: 0 } : { minFrac: 2, maxFrac: 2 });
+
+  if (resolveError) {
+    return <GuestEntryErrorState error={resolveError} />;
+  }
 
   if (!employeeId) {
     return (
@@ -332,14 +359,14 @@ export function TipAmountPage() {
           name: employeeDisplayName,
           avatar: employeeAvatar ?? null,
         }}
-        stepTitle={t("tipFlow.tipAmount.choosePrompt")}
+        stepTitle={tipsUnavailable ? undefined : t("tipFlow.tipAmount.choosePrompt")}
       loading={journeyLoading}
       loadingContext={journeyLoadingContext}
       loadingMessage={processing && checkoutSlow ? t("common.loading.stripeRedirectSlow") : undefined}
       loadingRegistrationKey="customer-tip-journey"
       mainClassName={cf.mainCompact}
       bottomBar={
-        selectedAmount && !processing ? (
+        selectedAmount && !processing && !tipsUnavailable ? (
           <div className={cf.fixedBottomBar}>
             <div className={cf.fixedBottomInner}>
               <div className={cf.journeyCtaStack}>
@@ -347,11 +374,17 @@ export function TipAmountPage() {
                   type="button"
                   onClick={() => void handleContinue()}
                   disabled={!businessId || processing}
-                  className={cf.btnPrimaryLg}
+                  className={`${cf.btnPrimaryLg} guest-pay-cta`}
                   aria-busy={processing}
                 >
-                  {t("tipFlow.tipAmount.continuePayment")}
+                  <span>{t("tipFlow.tipAmount.continuePayment")}</span>
+                  {/* The amount on the button: the guest confirms exactly what they will pay. */}
+                  <span className="guest-pay-cta__amount">{formatTipAmount(selectedAmount)}</span>
                 </button>
+                <p className="guest-trust">
+                  <Lock className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
+                  {t("tipFlow.qrLanding.secureFooter")}
+                </p>
                 <CustomerJourneyPrivacyNotice />
               </div>
             </div>
@@ -359,39 +392,62 @@ export function TipAmountPage() {
         ) : undefined
       }
     >
-      <section className="space-y-3" aria-label={t("tipFlow.tipAmount.quickSelect")}>
+      {tipsUnavailable ? (
+        <section className="guest-notice" role="status" aria-live="polite">
+          <span className="guest-notice__icon" aria-hidden>
+            <Clock className="h-5 w-5" strokeWidth={2} />
+          </span>
+          <h2 className="guest-notice__title">
+            {tipsUnavailable === "staff"
+              ? t("tipFlow.tipAmount.unavailable.staffTitle", { name: employeeDisplayName })
+              : t("tipFlow.tipAmount.unavailable.venueTitle")}
+          </h2>
+          <p className="guest-notice__body">
+            {tipsUnavailable === "staff"
+              ? t("tipFlow.tipAmount.unavailable.staffBody")
+              : t("tipFlow.tipAmount.unavailable.venueBody")}
+          </p>
+        </section>
+      ) : (
+      <>
+      <section className="guest-amounts space-y-3" aria-label={t("tipFlow.tipAmount.quickSelect")}>
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-          {presetAmounts.map((amount) => (
-            <button
-              key={amount}
-              type="button"
-              onClick={() => handleAmountSelect(amount)}
-              aria-pressed={selectedAmount === amount && !showCustomInput}
-              className={`${cf.tipPresetTile} ${
-                selectedAmount === amount && !showCustomInput ? cf.tipPresetOn : cf.tipPresetIdle
-              }`}
-            >
-              <span className="text-2xl font-bold tabular-nums text-foreground sm:text-[1.75rem]">
-                {formatEur(amount, { minFrac: 0, maxFrac: 0 })}
-              </span>
-            </button>
-          ))}
+          {presetAmounts.map((amount) => {
+            const on = selectedAmount === amount && !showCustomInput;
+            return (
+              <button
+                key={amount}
+                type="button"
+                onClick={() => handleAmountSelect(amount)}
+                aria-pressed={on}
+                className={`${cf.tipPresetTile} guest-amount ${on ? cf.tipPresetOn : cf.tipPresetIdle}`}
+              >
+                <span className="guest-amount__value tabular-nums">
+                  {formatEur(amount, { minFrac: 0, maxFrac: 0 })}
+                </span>
+                {on ? (
+                  <span className="guest-amount__check" aria-hidden>
+                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={handleCustomClick}
             aria-pressed={showCustomInput}
-            className={`${cf.tipPresetTile} flex flex-col justify-center ${
+            className={`${cf.tipPresetTile} guest-amount guest-amount--custom flex flex-col justify-center ${
               showCustomInput ? cf.tipPresetOn : cf.tipPresetIdle
             }`}
           >
-            <span className="text-sm font-semibold text-foreground sm:text-base">
-              {t("tipFlow.tipAmount.chooseYourAmount")}
-            </span>
+            <PenLine className="guest-amount__icon h-4 w-4" strokeWidth={2.25} aria-hidden />
+            <span className="guest-amount__label">{t("tipFlow.tipAmount.chooseYourAmount")}</span>
           </button>
         </div>
 
         {showCustomInput ? (
-          <div className="relative pt-1">
+          <div className="guest-custom relative pt-1">
             <label className="sr-only" htmlFor="tip-custom-amount">
               {t("tipFlow.tipAmount.customTip")}
             </label>
@@ -400,20 +456,39 @@ export function TipAmountPage() {
             </div>
             <input
               id="tip-custom-amount"
-              type="number"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              enterKeyHint="done"
               placeholder={t("tipFlow.tipAmount.amountPlaceholder")}
               value={customAmount}
               onChange={(e) => handleCustomInput(e.target.value)}
               className={cf.inputAmount}
               autoFocus
-              step="0.01"
-              min={MIN_TIP_AMOUNT_EUR}
+              aria-invalid={customAmountState === "out_of_range"}
+              aria-describedby="tip-custom-amount-hint"
             />
           </div>
         ) : null}
+        {showCustomInput ? (
+          <p
+            id="tip-custom-amount-hint"
+            role={customAmountState === "out_of_range" ? "alert" : undefined}
+            className={
+              customAmountState === "out_of_range"
+                ? "text-sm font-medium text-destructive"
+                : "text-xs text-muted-foreground"
+            }
+          >
+            {t("tipFlow.tipAmount.rangeHint", {
+              min: formatEur(MIN_TIP_AMOUNT_EUR, { minFrac: 0, maxFrac: 0 }),
+              max: formatEur(MAX_TIP_AMOUNT_EUR, { minFrac: 0, maxFrac: 0 }),
+            })}
+          </p>
+        ) : null}
       </section>
 
-      <section className="pt-2" aria-labelledby="tip-guest-email-label">
+      <section className="guest-email pt-2" aria-labelledby="tip-guest-email-label">
         <label
           id="tip-guest-email-label"
           htmlFor="tip-guest-email"
@@ -434,6 +509,8 @@ export function TipAmountPage() {
           disabled={processing}
         />
       </section>
+      </>
+      )}
     </CustomerFlowShell>
   );
 }

@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProfileAvatar } from "../../components/ui/profile-avatar";
 import { customerFlowUi as cf } from "./customerFlowUi";
@@ -63,34 +63,33 @@ export function CustomerTeamPicker<T extends CustomerTeamPickerEmployee>({
         {employees.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{emptyLabel}</p>
         ) : (
-          <ul
-            className="mt-4 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8"
-            data-customer-team
-          >
+          <ul className="guest-team mt-3" data-customer-team>
+            {/* One tappable row per person: photo or initial, name and role, then the tip action. */}
             {employees.map((emp) => (
-              <li key={emp.id} className="flex min-w-0 flex-col items-center text-center">
-                <ProfileAvatar
-                  src={emp.avatar}
-                  displayName={emp.name}
-                  variant="square"
-                  lightbox={false}
-                  className={cf.employeeGridPhoto}
-                />
-                <span className="mt-2.5 w-full truncate text-sm font-semibold leading-tight text-foreground">
-                  {emp.name}
-                </span>
-                {emp.jobTitle ? (
-                  <span className="mt-0.5 w-full truncate text-xs leading-snug text-muted-foreground">
-                    {formatStaffRoleLabel(emp.jobTitle, t)}
-                  </span>
-                ) : null}
+              <li key={emp.id} className="min-w-0">
                 <button
                   type="button"
                   onClick={() => onPick(emp)}
-                  className={cf.employeeTipCta}
+                  className="guest-team__item"
                   aria-label={tipButtonAria(emp.name)}
                 >
-                  {tipButtonLabel}
+                  <ProfileAvatar
+                    src={emp.avatar}
+                    displayName={emp.name}
+                    variant="square"
+                    lightbox={false}
+                    className={cf.employeeGridPhoto}
+                  />
+                  <span className="guest-team__text">
+                    <span className="guest-team__name">{emp.name}</span>
+                    {emp.jobTitle ? (
+                      <span className="guest-team__role">{formatStaffRoleLabel(emp.jobTitle, t)}</span>
+                    ) : null}
+                  </span>
+                  <span className="guest-team__cta" aria-hidden>
+                    <span className="guest-team__cta-label">{tipButtonLabel}</span>
+                    <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
+                  </span>
                 </button>
               </li>
             ))}

@@ -25,6 +25,14 @@ export const tipSessionLookupLimiter = sharedRateLimit({
   },
 });
 
+/** Guest tip page: "can this staff member receive tips right now?" — one or two calls per visit. */
+export const tipAvailabilityLimiter = sharedRateLimit({
+  scope: "tip-availability",
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  message: "Too many requests. Please try again later.",
+});
+
 export const publicTipCheckoutLimiter = sharedRateLimit({
   scope: "tip-checkout",
   windowMs: 15 * 60 * 1000,

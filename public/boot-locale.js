@@ -383,6 +383,23 @@
     return true;
   }
 
+  /**
+   * The app has started fading the boot out on purpose (route committed, or its 10s safety cap on a
+   * slow / cold API): the node is already invisible. Keeping it after that left an invisible boot on
+   * top while every React wait screen, seeing the node "present", painted nothing — a white page on
+   * QR scans and on the post-payment confirmation until the data arrived.
+   */
+  function bootExitRequested() {
+    var el = global.document && global.document.getElementById("caretip-html-boot");
+    // Already gone: nothing left to protect, so the root class may go too.
+    if (!el) return true;
+    return Boolean(el.classList && el.classList.contains("caretip-html-boot--exiting"));
+  }
+
+  function retainBoot() {
+    return !publicLandingRouteCommitted() && !bootExitRequested();
+  }
+
   function installPublicLandingBootRetain() {
     var doc = global.document;
     var html = doc && doc.documentElement;
@@ -394,13 +411,13 @@
 
     var nativeElRemove = Element.prototype.remove;
     Element.prototype.remove = function () {
-      if (this && this.id === "caretip-html-boot" && !publicLandingRouteCommitted()) return;
+      if (this && this.id === "caretip-html-boot" && retainBoot()) return;
       return nativeElRemove.call(this);
     };
 
     var nativeRemoveChild = Node.prototype.removeChild;
     Node.prototype.removeChild = function (child) {
-      if (child && child.id === "caretip-html-boot" && !publicLandingRouteCommitted()) {
+      if (child && child.id === "caretip-html-boot" && retainBoot()) {
         return child;
       }
       return nativeRemoveChild.call(this, child);
@@ -413,7 +430,7 @@
         var names = Array.prototype.slice.call(arguments);
         if (
           names.indexOf("caretip-html-boot-active") !== -1 &&
-          !publicLandingRouteCommitted()
+          retainBoot()
         ) {
           names = names.filter(function (name) {
             return name !== "caretip-html-boot-active";

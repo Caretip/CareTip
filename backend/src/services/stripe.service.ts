@@ -6,6 +6,7 @@
  * (both applied through resolveTipCheckoutRouting / assertPaidTipConnectInvariants).
  */
 import Stripe from "stripe";
+import { createHash } from "node:crypto";
 import { emitNewTip } from "../socket/emitTip.js";
 import { prisma } from "../prisma.js";
 import { businessUtcRangeForTimeframe, sanitizeIanaTimezone } from "../utils/businessTime.js";
@@ -548,6 +549,11 @@ export interface CreateTipCheckoutSessionInput {
   qrScanSessionId?: string | null;
   /** Customer-selected UI locale for Stripe Checkout + confirmation email (`en` | `de`). */
   locale?: "en" | "de" | null;
+  /**
+   * Guest-generated key for one tip attempt. A retry of the same attempt (timeout, dropped
+   * connection) returns the same Checkout Session instead of creating another one.
+   */
+  idempotencyKey?: string | null;
 }
 
 export interface CreateTipCheckoutSessionResult {
@@ -742,6 +748,105 @@ async function emitTipSocketWithSnapshot(
  * are released later. Business-distribution tips destination-charge the Business
  * Express account. Destination is never taken from the client.
  */
+const TIP_CHECKOUT_IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * Stripe idempotency for guest tip Checkout. The final key binds the guest's attempt key to every
+ * parameter that shapes the session, so a reused key with different parameters can never return
+ * (or collide with) another session; Stripe replays the original session for 24 hours otherwise.
+ * No key, or a malformed one, keeps the previous behaviour (a new session per request).
+ */
+export function tipCheckoutIdempotencyOptions(
+  clientKey: string | null | undefined,
+  params: {
+    employeeId: string;
+    businessId: string;
+    totalCents: number;
+    locId: string | null | undefined;
+    tblId: string | null | undefined;
+    guestEmail: string | null | undefined;
+    guestLocale: string | null | undefined;
+  },
+): Stripe.RequestOptions | undefined {
+  const key = clientKey?.trim() ?? "";
+  if (!TIP_CHECKOUT_IDEMPOTENCY_KEY_RE.test(key)) return undefined;
+  const fingerprint = [
+    "tip-checkout-v1",
+    key,
+    params.businessId,
+    params.employeeId,
+    String(params.totalCents),
+    params.locId ?? "",
+    params.tblId ?? "",
+    params.guestEmail ?? "",
+    params.guestLocale ?? "",
+  ].join("|");
+  return { idempotencyKey: `caretip-tip-${createHash("sha256").update(fingerprint).digest("hex").slice(0, 48)}` };
+}
+
+export type GuestTipAvailability =
+  | { acceptingTips: true }
+  | { acceptingTips: false; reason: "staff" | "venue" };
+
+/**
+ * Venue answers only, keyed by venue: the venue gate is the one that may call Stripe (one Connect
+ * refresh for a venue whose account is stored but not ready), so it must not be re-run per staff id.
+ * Bounded; when full the oldest entry goes (Map keeps insertion order) — a flood of new keys can
+ * never wipe the answers that protect real venues all at once.
+ */
+const tipAvailabilityVenueCache = new Map<string, { at: number; accepting: boolean }>();
+const TIP_AVAILABILITY_CACHE_MS = 30_000;
+const TIP_AVAILABILITY_CACHE_MAX = 2_000;
+
+/**
+ * Read-only: would a tip Checkout for this staff member start right now? Runs the same staff and
+ * venue gates as {@link createTipCheckoutSession} (so the guest is told before choosing an amount,
+ * not after tapping pay). Guest-safe: only yes/no and "staff" | "venue", never internal status.
+ *
+ * Order matters for abuse resistance: the staff gate (database only) runs first and must pass —
+ * i.e. the staff member really works at this venue — before the venue gate (which may reach
+ * Stripe) runs. Made-up or mismatched ids therefore never cause Stripe traffic.
+ * Unexpected errors are thrown (the caller treats them as "unknown", never as unavailable).
+ */
+export async function checkGuestTipAvailability(
+  employeeId: string,
+  businessId: string,
+): Promise<GuestTipAvailability> {
+  try {
+    await assertEmployeeEligibleForTipPayment(employeeId, businessId);
+  } catch (err) {
+    if (err instanceof TipPaymentEligibilityError) return { acceptingTips: false, reason: "staff" };
+    throw err;
+  }
+
+  const now = Date.now();
+  const cached = tipAvailabilityVenueCache.get(businessId);
+  let accepting: boolean;
+  if (cached && now - cached.at < TIP_AVAILABILITY_CACHE_MS) {
+    accepting = cached.accepting;
+  } else {
+    try {
+      await resolveTipCheckoutRouting(businessId, employeeId);
+      accepting = true;
+    } catch (err) {
+      if (!(err instanceof TipPaymentEligibilityError)) throw err;
+      accepting = false;
+    }
+    tipAvailabilityVenueCache.delete(businessId);
+    if (tipAvailabilityVenueCache.size >= TIP_AVAILABILITY_CACHE_MAX) {
+      const oldest = tipAvailabilityVenueCache.keys().next().value;
+      if (oldest !== undefined) tipAvailabilityVenueCache.delete(oldest);
+    }
+    tipAvailabilityVenueCache.set(businessId, { at: now, accepting });
+  }
+  return accepting ? { acceptingTips: true } : { acceptingTips: false, reason: "venue" };
+}
+
+/** Isolated tests only. */
+export function __resetGuestTipAvailabilityCacheForTests(): void {
+  tipAvailabilityVenueCache.clear();
+}
+
 export async function createTipCheckoutSession(
   input: CreateTipCheckoutSessionInput,
 ): Promise<CreateTipCheckoutSessionResult> {
@@ -861,7 +966,15 @@ export async function createTipCheckoutSession(
       success_url: `${base}/rating?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: guestTipCheckoutCancelUrl(base, employeeId, locId, tblId),
       metadata,
-    });
+    }, tipCheckoutIdempotencyOptions(input.idempotencyKey, {
+      employeeId,
+      businessId,
+      totalCents,
+      locId,
+      tblId,
+      guestEmail,
+      guestLocale,
+    }));
   } catch (e) {
     if (e instanceof Stripe.errors.StripeError) {
       console.error("[Stripe checkout.sessions.create]", e.code, e.message);

@@ -118,6 +118,7 @@
     "test:app-resume-recovery": "node ./scripts/run-vite-ssr-runtime.mjs ./scripts/app-resume-recovery-runtime.ts",
     "test:platform-admin-shell-route": "node ./backend/node_modules/tsx/dist/cli.mjs ./scripts/platform-admin-shell-route-runtime.ts",
     "test:route-error-boundary": "node ./backend/node_modules/tsx/dist/cli.mjs ./scripts/route-error-boundary-runtime.ts",
+    "test:qr-journey": "node ./scripts/run-vite-ssr-runtime.mjs ./scripts/qr-journey-runtime.ts",
     "test:google-oauth-transition": "node ./scripts/run-vite-ssr-runtime.mjs ./scripts/google-oauth-transition-runtime.ts",
     "test:api-hostname-migration": "node ./backend/node_modules/tsx/dist/cli.mjs ./scripts/api-hostname-migration-runtime.ts",
     "test:first-party-api-domain-frontend": "node ./scripts/run-vite-ssr-runtime.mjs ./scripts/first-party-api-domain-frontend-runtime.ts VITE_API_URL=https://api.caretip.de VITE_LEGACY_API_URL=https://caretip.onrender.com",

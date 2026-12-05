@@ -2179,6 +2179,22 @@
     }
   },
   "tipFlow": {
+    "entryError": {
+      "notFoundTitle": {
+        "teamMember": "Teammitglied nicht gefunden",
+        "venue": "Betrieb nicht gefunden",
+        "table": "Tisch nicht gefunden",
+        "location": "Standort nicht gefunden"
+      },
+      "notFoundBody": "Dieser QR-Code ist vielleicht nicht mehr aktuell. Bitte fragen Sie das Team nach dem aktuellen Code.",
+      "inactiveTitle": "Dieser QR-Code ist noch nicht aktiv",
+      "inactiveBody": "Über diesen Code kann gerade kein Trinkgeld gegeben werden. Bitte wenden Sie sich an das Team.",
+      "connectionTitle": "Keine Verbindung",
+      "connectionBody": "Wir konnten CareTip gerade nicht erreichen. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      "unavailableTitle": "Diese Seite konnte nicht geladen werden",
+      "unavailableBody": "Bei uns ist etwas schiefgelaufen. Bitte versuchen Sie es gleich noch einmal.",
+      "retry": "Erneut versuchen"
+    },
     "notFoundPage": {
       "title": "Diese Seite wurde nicht gefunden",
       "body": "Der Link ist möglicherweise falsch geschrieben, oder dieser Betrieb ist nicht mehr bei CareTip. Wenn Sie einen QR-Code gescannt haben, fragen Sie bitte das Team nach einem aktuellen Code.",
@@ -2284,7 +2300,7 @@
       "whoServedYou": "Wer hat Sie bedient?",
       "whoServedYouDesc": "Wählen Sie das Teammitglied, das Sie bedient hat",
       "searchPlaceholder": "Nach Name oder Rolle suchen…",
-      "tipCta": "Tip",
+      "tipCta": "Trinkgeld geben",
       "noMatches": "Keine Treffer.",
       "noPublicList": "Es gibt noch keine öffentliche Teamliste. Sie können im Verzeichnis nach Teammitgliedern suchen.",
       "leaveTip": "Trinkgeld hinterlassen",
@@ -2357,6 +2373,13 @@
       "enterCustom": "Eigenen Betrag eingeben",
       "tipAmountLabel": "Trinkgeldbetrag",
       "amountPlaceholder": "0,00",
+      "rangeHint": "Bitte geben Sie einen Betrag zwischen {{min}} und {{max}} ein.",
+      "unavailable": {
+        "staffTitle": "{{name}} kann gerade kein Trinkgeld empfangen",
+        "staffBody": "Bitte versuchen Sie es später noch einmal oder geben Sie einem anderen Teammitglied Trinkgeld.",
+        "venueTitle": "Trinkgeld ist hier gerade nicht möglich",
+        "venueBody": "Dieser Betrieb kann im Moment keine Zahlungen annehmen. Bitte wenden Sie sich an das Team."
+      },
       "emailLabel": "E-Mail für Bestätigung",
       "emailHint": "Optional. Wir senden eine Trinkgeld-Bestätigung an diese Adresse.",
       "emailPlaceholder": "sie@beispiel.de",
@@ -2417,6 +2440,7 @@
       "redirectingCheckout": "Weiterleitung zum sicheren Checkout…",
       "payAmount": "{{amount}} zahlen",
       "checkoutStartError": "Der Checkout konnte nicht gestartet werden. Bitte erneut versuchen.",
+      "checkoutTimeout": "Die Zahlungsseite hat zu lange gebraucht. Es wurde nichts abgebucht – bitte versuchen Sie es erneut.",
       "methods": {
         "applePay": "Apple Pay",
         "applePayDesc": "Mit Apple Pay zahlen",
@@ -2427,6 +2451,7 @@
       }
     },
     "completion": {
+      "confirmSlow": "Das dauert etwas länger als üblich. Bitte lassen Sie diese Seite geöffnet, während wir Ihr Trinkgeld bestätigen.",
       "defaultThankYou": "Vielen Dank für Ihre Herzlichkeit.",
       "tipSentTo": "Ihr Trinkgeld wurde an {{name}} gesendet.",
       "thankYouTipping": "Danke für Ihr Trinkgeld für {{name}}",

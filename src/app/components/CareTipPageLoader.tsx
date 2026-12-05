@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { GlobalAppLoadingHold } from "./GlobalAppLoadingHold";
 import {
   APP_LOADING_PRIORITY,
+  useAppLoadingOverlayActive,
   useAppLoadingRegistration,
 } from "../context/AppLoadingManager";
 import {
@@ -11,7 +12,7 @@ import {
   type AppLoadingContext,
 } from "../lib/appLoadingContexts";
 import { isAppShellInteractive } from "../lib/appShellLifecycle";
-import { isHtmlBootElementPresent } from "../lib/htmlMarketingBootBridge";
+import { useHtmlBootElementPresent } from "../lib/useHtmlBootElementPresent";
 import { readDocumentOrStoredLanguage } from "@/i18n/i18n";
 
 /** Branded CareTip mark for loading states — app icon (constrained space). */
@@ -130,7 +131,10 @@ export function CareTipPageLoader({
   const resolvedMessage =
     message ?? (context ? resolveAppLoadingContextMessage(context, t, lng) : undefined);
 
-  const holdUnderHtmlBoot = isHtmlBootElementPresent();
+  // Re-renders when the boot node leaves: it can leave on its safety cap before the wait ends
+  // (payment confirmation polling, slow / cold API), and this loader must then paint itself.
+  const holdUnderHtmlBoot = useHtmlBootElementPresent();
+  const globalOverlayShowing = useAppLoadingOverlayActive();
 
   useAppLoadingRegistration(
     registrationKey ?? `caretip-page-loader:${autoKey}`,
@@ -150,7 +154,8 @@ export function CareTipPageLoader({
   if (holdUnderHtmlBoot) {
     return null;
   }
-  if (isFullScreen && !softNav) {
+  // Blank hold only while the global overlay is actually covering it — never an empty page.
+  if (isFullScreen && !softNav && globalOverlayShowing) {
     return <GlobalAppLoadingHold className={className} />;
   }
 

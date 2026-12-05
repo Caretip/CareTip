@@ -32,6 +32,8 @@ export function LetterAvatar({ name, className, size = "md", tone = "brand" }: L
         className
       )}
       style={{ backgroundColor: bg }}
+      // Styling hook only (guest tip pages use a soft initial); no visual change by itself.
+      data-letter-avatar=""
       aria-hidden
     >
       {letter}

@@ -1,4 +1,4 @@
-import { useNavigate, useParams, Link } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MapPin } from "lucide-react";
@@ -9,7 +9,6 @@ import {
   type BusinessDirectoryEmployee,
   type PublicLocationContextResponse,
 } from "../../lib/api";
-import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { logClientError } from "../../lib/clientLog";
 import { CareTipPageLoader } from "../../components/CareTipPageLoader";
 import { getRepeatTipDataForBusiness } from "../../lib/repeatTip";
@@ -17,6 +16,7 @@ import { markCustomerFlowEntered } from "../../lib/customerFlowGuard";
 import { formatEur } from "../../lib/formatEur";
 import { startGuestTipCheckout } from "../../lib/startGuestTipCheckout";
 import { customerFlowUi as cf } from "./customerFlowUi";
+import { classifyGuestEntryError, GuestEntryErrorState, type GuestEntryError } from "./GuestEntryErrorState";
 import { CustomerJourneyHeader, CustomerJourneyHomeButton } from "./CustomerJourneyHeader";
 import { CustomerJourneyAttributionFooter } from "./CustomerJourneyCareTipAttribution";
 import { venueBrandFromBusiness } from "./customerJourneyBrand";
@@ -36,7 +36,7 @@ export function LocationQrLandingPage() {
   const { locationId } = useParams<{ locationId: string }>();
   const { setBusinessId, setEmployee, setStaffProfileSlug, setStaffTipReturnPath, setTippingVenue, setAmount } = useTipFlow();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | GuestEntryError | null>(null);
   const [data, setData] = useState<PublicLocationContextResponse | null>(null);
   const [query, setQuery] = useState("");
   const [repeatDismissed, setRepeatDismissed] = useState(false);
@@ -75,7 +75,7 @@ export function LocationQrLandingPage() {
       } catch (e) {
         logClientError("LocationQrLandingPage", e);
         if (!cancelled) {
-          setError(toUserFriendlyMessage(e));
+          setError(classifyGuestEntryError(e, "location"));
           setData(null);
         }
       } finally {
@@ -142,12 +142,7 @@ export function LocationQrLandingPage() {
 
   if (error || !data) {
     return (
-      <div className={cf.stateCenter}>
-        <p className={cf.stateError}>{error ?? t("tipFlow.common.notFound")}</p>
-        <Link to="/" className={`mt-4 text-sm font-semibold text-primary underline-offset-2 hover:underline`}>
-          {t("tipFlow.common.goHomeLink")}
-        </Link>
-      </div>
+      <GuestEntryErrorState error={error ?? { kind: "notFound", subject: "location" }} />
     );
   }
 

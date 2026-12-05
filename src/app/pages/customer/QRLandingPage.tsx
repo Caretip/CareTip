@@ -1,7 +1,6 @@
 import { useNavigate, useParams, useSearchParams, Navigate } from "react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Home } from "lucide-react";
 import { useTipFlow } from "../../context/TipFlowContext";
 import {
   getBusinessById,
@@ -13,7 +12,6 @@ import {
   type BusinessInfo,
   type EmployeeDetail,
 } from "../../lib/api";
-import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { logClientError } from "../../lib/clientLog";
 import { prefetchCustomerFlowRoutes } from "../../lib/prefetchCustomerRoutes";
 import { CustomerFlowShell } from "./CustomerFlowShell";
@@ -27,10 +25,11 @@ import { CustomerRepeatTipPrompt } from "./CustomerRepeatTipPrompt";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DEV_BYPASS_ENABLED, DEV_MOCK } from "../../lib/devCustomerBypass";
 import { markCustomerFlowEntered } from "../../lib/customerFlowGuard";
-import { isHtmlBootElementPresent } from "../../lib/htmlMarketingBootBridge";
+import { useHtmlBootElementPresent } from "../../lib/useHtmlBootElementPresent";
 import { formatEur } from "../../lib/formatEur";
 import { getRepeatTipDataForBusiness } from "../../lib/repeatTip";
 import { customerFlowUi as cf } from "./customerFlowUi";
+import { classifyGuestEntryError, GuestEntryErrorState, type GuestEntryError } from "./GuestEntryErrorState";
 import { usePublicHtmlBootHandoff } from "../../lib/usePublicHtmlBootHandoff";
 import { staffRoleMatchesQuery } from "../../lib/staffRoleLabel";
 
@@ -78,13 +77,15 @@ export function QRLandingPage() {
   const [businessData, setBusinessData] = useState<BusinessInfo | null>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | GuestEntryError | null>(null);
   // Hand off on any settled state: an error (stale QR, unknown slug, network) must not sit behind
   // the boot overlay until its safety timeout.
   usePublicHtmlBootHandoff(!loading && (Boolean(error) || Boolean(businessData)));
 
   /** Public staff list when business has a directory slug (general business QR). */
   const [poolEmployees, setPoolEmployees] = useState<BusinessDirectoryEmployee[] | null>(null);
+  // Re-renders when the boot leaves, so the team placeholder appears then (no footer jump later).
+  const htmlBootPresent = useHtmlBootElementPresent();
   const [poolLoading, setPoolLoading] = useState(false);
   const [poolQuery, setPoolQuery] = useState("");
 
@@ -196,7 +197,7 @@ export function QRLandingPage() {
         }
       } catch (err) {
         logClientError("QRLandingPage", err);
-        setError(toUserFriendlyMessage(err));
+        setError(classifyGuestEntryError(err, qrSlug ? "table" : "venue"));
         setBusinessData(null);
       } finally {
         setLoading(false);
@@ -299,10 +300,6 @@ export function QRLandingPage() {
   const showInlinePool =
     Boolean(businessData?.slug?.trim()) && !poolLoading && (poolEmployees?.length ?? 0) > 0;
 
-  const goHome = () => {
-    window.location.href = "/";
-  };
-
   if (!businessId && !employeeIdParam && !qrSlug) {
     if (DEV_BYPASS_ENABLED) {
       // DEV-only: allow opening /qr-landing directly.
@@ -367,19 +364,7 @@ export function QRLandingPage() {
   }
 
   if (error) {
-    return (
-      <div className={cf.stateCenter}>
-        <p className={cf.stateError}>{error}</p>
-        <button
-          onClick={goHome}
-          type="button"
-          className={`${cf.btnPrimaryLg} mt-4 max-w-xs`}
-        >
-          <Home className="w-5 h-5" />
-          {t("tipFlow.common.goHomeButton")}
-        </button>
-      </div>
-    );
+    return <GuestEntryErrorState error={error} />;
   }
 
   if (employeeIdParam && loading) {
@@ -402,14 +387,7 @@ export function QRLandingPage() {
   }
 
   if (!businessData) {
-    return (
-      <div className={cf.stateCenter}>
-        <p className={cf.stateError}>{t("tipFlow.errors.businessNotFound")}</p>
-        <button type="button" onClick={goHome} className={`${cf.btnSecondaryLg} mt-5 max-w-xs`}>
-          {t("tipFlow.common.goHomeButton")}
-        </button>
-      </div>
-    );
+    return <GuestEntryErrorState error={{ kind: "notFound", subject: qrSlug ? "table" : "venue" }} />;
   }
 
   const tableContextLine =
@@ -470,8 +448,16 @@ export function QRLandingPage() {
           />
         ) : null}
 
-        {businessData.slug?.trim() && poolLoading && !isHtmlBootElementPresent() ? (
-          <div className="py-8" role="status" aria-busy="true" aria-label={t("common.loading.findingRecipient")} />
+        {businessData.slug?.trim() && poolLoading && !htmlBootPresent ? (
+          // Same shape as the team list it becomes, so the footer does not jump down when it arrives.
+          <div className="guest-team-skeleton" role="status" aria-busy="true" aria-label={t("common.loading.findingRecipient")}>
+            <span className="guest-skel guest-skel--label" />
+            <span className="guest-skel guest-skel--search" />
+            <span className="guest-skel guest-skel--label" />
+            <span className="guest-skel guest-skel--row" />
+            <span className="guest-skel guest-skel--row" />
+            <span className="guest-skel guest-skel--row" />
+          </div>
         ) : null}
 
         {showInlinePool ? (

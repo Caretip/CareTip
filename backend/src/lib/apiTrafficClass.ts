@@ -38,6 +38,7 @@ function isPublicTippingPath(path: string): boolean {
     path.startsWith("/api/tipping-context") ||
     path.startsWith("/api/payments/create-tip-session") ||
     path.startsWith("/api/payments/tip-session") ||
+    path.startsWith("/api/payments/tip-availability") ||
     path.startsWith("/api/qr/scan") ||
     /^\/api\/employees\/(?!me(?:\/|$))[^/]+$/.test(path)
   );

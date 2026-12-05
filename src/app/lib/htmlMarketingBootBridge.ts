@@ -194,6 +194,24 @@ export function beginHtmlBootBridgeExit(): void {
 export function dismissHtmlMarketingBootBridge(): void {
   if (typeof document === "undefined") return;
   document.documentElement.classList.remove(ACTIVE_CLASS);
-  document.getElementById(BOOT_ID)?.remove();
+  const boot = document.getElementById(BOOT_ID);
+  boot?.remove();
   markLandingColdLoad("boot-removed");
+  // boot-locale.js may keep the node (route not committed and no exit started): only notify on removal.
+  if (boot && !boot.isConnected) bootRemovedListeners.forEach((listener) => listener());
+}
+
+const bootRemovedListeners = new Set<() => void>();
+
+/**
+ * Called once the HTML boot node has been removed. A wait screen that rendered nothing while the boot
+ * node covered it must then paint its own loader: the boot can leave before the data arrives (its
+ * {@link HTML_BOOT_RETAIN_CAP_MS} safety cap on a slow or cold API), and without this the page stayed
+ * white until the request settled.
+ */
+export function subscribeHtmlBootRemoved(listener: () => void): () => void {
+  bootRemovedListeners.add(listener);
+  return () => {
+    bootRemovedListeners.delete(listener);
+  };
 }

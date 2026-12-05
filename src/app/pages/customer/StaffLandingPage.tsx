@@ -1,10 +1,9 @@
-import { useNavigate, useParams, Link, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Heart } from "lucide-react";
 import { useTipFlow } from "../../context/TipFlowContext";
 import { getStaffBySlug, recordGuestQrScanOnce, type StaffBySlugResponse } from "../../lib/api";
-import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { logClientError } from "../../lib/clientLog";
 import { CareTipPageLoader } from "../../components/CareTipPageLoader";
 import { ProfileAvatar } from "../../components/ui/profile-avatar";
@@ -13,6 +12,7 @@ import { markCustomerFlowEntered } from "../../lib/customerFlowGuard";
 import { formatEur } from "../../lib/formatEur";
 import { startGuestTipCheckout } from "../../lib/startGuestTipCheckout";
 import { customerFlowUi as cf } from "./customerFlowUi";
+import { classifyGuestEntryError, GuestEntryErrorState, type GuestEntryError } from "./GuestEntryErrorState";
 import { CustomerJourneyHeader } from "./CustomerJourneyHeader";
 import { CustomerJourneyAttributionFooter } from "./CustomerJourneyCareTipAttribution";
 import { venueBrandFromResolved, useCustomerVenueBrand, mergeCustomerVenueBrand } from "./customerJourneyBrand";
@@ -41,7 +41,7 @@ export function StaffLandingPage() {
   const { slug: slugParam } = useParams<{ slug: string }>();
   const { setBusinessId, setEmployee, setStaffProfileSlug, setAmount, setTippingVenue } = useTipFlow();
   const [phase, setPhase] = useState<CustomerEntryPhase>("loading");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | GuestEntryError | null>(null);
   const [staff, setStaff] = useState<StaffBySlugResponse | null>(null);
   const [showRepeatPrompt, setShowRepeatPrompt] = useState(false);
   const [repeatAmount, setRepeatAmount] = useState<number | null>(null);
@@ -115,7 +115,7 @@ export function StaffLandingPage() {
       } catch (err) {
         logClientError("StaffLandingPage", err);
         if (!cancelled) {
-          setError(toUserFriendlyMessage(err));
+          setError(classifyGuestEntryError(err, "teamMember"));
           setPhase("error");
         }
       }
@@ -203,12 +203,7 @@ export function StaffLandingPage() {
 
   if (shouldShowCustomerEntryFailure(phase, { error, hasContent: Boolean(staff) })) {
     return (
-      <div className={cf.stateCenter}>
-        <p className={cf.stateError}>{error ?? t("tipFlow.common.notFound")}</p>
-        <Link to="/" className="mt-4 text-sm font-semibold text-primary underline-offset-2 hover:underline">
-          {t("tipFlow.staffLanding.goHome")}
-        </Link>
-      </div>
+      <GuestEntryErrorState error={error ?? { kind: "notFound", subject: "teamMember" }} />
     );
   }
 

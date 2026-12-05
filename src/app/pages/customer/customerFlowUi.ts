@@ -18,9 +18,9 @@ export const customerFlowUi = {
   page: "customer-flow min-h-screen bg-background",
   pageTeam: "customer-flow customer-flow--team min-h-screen bg-background",
   pageCompact: "customer-flow customer-flow--compact min-h-screen bg-background",
-  pageWithBottomCta: "customer-flow min-h-screen bg-background pb-28 sm:pb-32",
+  pageWithBottomCta: "customer-flow min-h-screen bg-background pb-44 sm:pb-48",
   pageWithBottomCtaCompact:
-    "customer-flow customer-flow--compact min-h-screen bg-background pb-28 sm:pb-32",
+    "customer-flow customer-flow--compact min-h-screen bg-background pb-44 sm:pb-48",
 
   /** Centered customer column on tablet/desktop; full width on phones. */
   frame: "customer-flow-frame w-full",
@@ -79,8 +79,9 @@ export const customerFlowUi = {
   mainCompact:
     "caretip-container customer-flow-canvas--compact mx-auto max-w-md space-y-4 py-3 sm:space-y-4 sm:py-5",
 
+  // Sits above the open cookie bar (it publishes its height) — the bar used to cover "Continue to payment".
   fixedBottomBar:
-    "fixed bottom-0 left-0 right-0 z-30 border-t border-border/70 bg-background/96",
+    "fixed bottom-[var(--caretip-cookie-bar-space,0px)] left-0 right-0 z-30 border-t border-border/70 bg-background shadow-[0_-10px_28px_-18px_rgb(23_20_17/0.28)]",
   fixedBottomInner:
     "caretip-container mx-auto flex max-w-xl justify-center px-4 py-3.5 sm:px-6 sm:py-4",
   journeyCtaStack: "flex w-full max-w-sm flex-col gap-3",
@@ -105,8 +106,8 @@ export const customerFlowUi = {
     "customer-flow-employee-pick flex min-h-[7.25rem] w-full flex-col items-center gap-2 rounded-xl px-2 py-3 text-center transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-[7.75rem]",
   /** Square employee photo frame (QR landing and other customer steps). */
   employeePhotoSquare: "rounded-md ring-1 ring-border/50",
-  employeeGridPhoto:
-    "aspect-square h-auto w-full max-w-[8.75rem] rounded-md ring-1 ring-border/50 sm:max-w-[9.5rem]",
+  /** Team list avatar (photo or soft initial) — sized in caretip-customer-flow-premium.css (.guest-team). */
+  employeeGridPhoto: "guest-team__avatar aspect-square shrink-0 rounded-[14px] ring-1 ring-border/50",
   employeeTipCta: cn(caretipBtnPrimaryCompact, "mt-2.5 min-h-11 min-w-[4.75rem] px-5"),
   employeeCardSelected:
     "bg-primary/[0.06] ring-1 ring-primary/25",

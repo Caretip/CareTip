@@ -9,7 +9,7 @@ export function isCustomerEntryPending(phase: CustomerEntryPhase): boolean {
 
 export function shouldShowCustomerEntryFailure(
   phase: CustomerEntryPhase,
-  opts: { error: string | null; hasContent: boolean },
+  opts: { error: unknown; hasContent: boolean },
 ): boolean {
   if (isCustomerEntryPending(phase)) return false;
   return Boolean(opts.error) || !opts.hasContent;

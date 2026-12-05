@@ -7,14 +7,15 @@ import { CustomerJourneySupportFooter } from "./CustomerJourneySupportFooter";
 import type { CustomerJourneyEmployeeIdentity, CustomerJourneyVenueBrand } from "./customerJourneyBrand";
 import {
   APP_LOADING_PRIORITY,
+  useAppLoadingOverlayActive,
   useAppLoadingRegistration,
 } from "@/app/context/AppLoadingManager";
+import { useHtmlBootElementPresent } from "@/app/lib/useHtmlBootElementPresent";
 import { GlobalAppLoadingHold } from "@/app/components/GlobalAppLoadingHold";
 import { CareTipBrandedLoaderMark } from "@/app/components/CareTipPageLoader";
 import type { AppLoadingContext } from "@/app/lib/appLoadingContexts";
 import { resolveAppLoadingContextMessage } from "@/app/lib/appLoadingContexts";
 import { isAppShellInteractive } from "@/app/lib/appShellLifecycle";
-import { isHtmlBootElementPresent } from "@/app/lib/htmlMarketingBootBridge";
 import { readDocumentOrStoredLanguage } from "@/i18n/i18n";
 import { usePublicHtmlBootHandoff } from "@/app/lib/usePublicHtmlBootHandoff";
 
@@ -66,7 +67,9 @@ export function CustomerFlowShell({
   const overlayMessage =
     loadingMessage ??
     resolveAppLoadingContextMessage(loadingContext, t, readDocumentOrStoredLanguage());
-  const holdUnderHtmlBoot = isHtmlBootElementPresent();
+  // Re-renders when the boot node leaves: it can leave on its safety cap before the data arrives.
+  const holdUnderHtmlBoot = useHtmlBootElementPresent();
+  const globalOverlayShowing = useAppLoadingOverlayActive();
   const checkoutTransition =
     loading && (loadingContext === "stripeRedirect" || loadingContext === "checkout");
   usePublicHtmlBootHandoff(!loading);
@@ -92,7 +95,9 @@ export function CustomerFlowShell({
     if (holdUnderHtmlBoot) {
       return null;
     }
-    if (!softNav) {
+    // The blank hold is only correct while the global overlay is actually covering it; otherwise
+    // the guest would look at an empty page (slow / cold API on a QR scan), so paint the loader here.
+    if (!softNav && globalOverlayShowing) {
       return <GlobalAppLoadingHold className={className} />;
     }
     return (

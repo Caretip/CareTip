@@ -533,6 +533,7 @@ function isPublicGuestTipApiPath(p: string): boolean {
   if (p.startsWith("/api/tipping-context")) return true;
   if (p.startsWith("/api/payments/create-tip-session")) return true;
   if (p.startsWith("/api/payments/tip-session")) return true;
+  if (p.startsWith("/api/payments/tip-availability")) return true;
   if (p.startsWith("/api/qr/scan")) return true;
   if (/^\/api\/employees\/(?!me(?:\/|$))[^/]+$/.test(p)) return true;
   return false;
@@ -6216,12 +6217,41 @@ export async function createTipCheckoutSession(params: {
   guestEmail?: string | null;
   feedback?: string | null;
   locale?: "en" | "de";
-}): Promise<{ sessionId: string; url: string | null }> {
+  /** One tip attempt: a retry with the same key returns the same Checkout Session. */
+  idempotencyKey?: string;
+}, options?: { signal?: AbortSignal }): Promise<{ sessionId: string; url: string | null }> {
   return apiRequest(apiPath("/api/payments/create-tip-session"), {
     method: "POST",
     headers: { "Content-Type": "application/json", ...guestQrScanHeaders() },
     body: JSON.stringify({ ...params, qrScanSessionId: getOrCreateQrScanSessionId() }),
+    signal: options?.signal,
   });
+}
+
+export type GuestTipAvailability =
+  | { acceptingTips: true }
+  | { acceptingTips: false; reason: "staff" | "venue" };
+
+/**
+ * Whether a tip for this staff member could start right now (same gates as checkout). Null when it
+ * cannot be told (offline, server error): the page then behaves as before and checkout decides.
+ */
+export async function getGuestTipAvailability(
+  employeeId: string,
+  businessId: string,
+  options?: { signal?: AbortSignal },
+): Promise<GuestTipAvailability | null> {
+  const qs = new URLSearchParams({ employeeId, businessId });
+  try {
+    const init: CaretipRequestInit = { method: "GET", signal: options?.signal, caretipSilentErrors: true };
+    const res = await apiRequest<GuestTipAvailability>(
+      apiPath(`/api/payments/tip-availability?${qs.toString()}`),
+      init,
+    );
+    return res && typeof res.acceptingTips === "boolean" ? res : null;
+  } catch {
+    return null;
+  }
 }
 
 export type TipSessionContextResponse =
