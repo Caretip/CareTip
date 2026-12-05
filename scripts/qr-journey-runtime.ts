@@ -177,13 +177,14 @@ check(/poolLoading && !htmlBootPresent/.test(qrLanding) && /guest-team-skeleton/
 
 // ── P: premium polish contracts ──────────────────────────────────────────────────────────────────
 const picker = read("src/app/pages/customer/CustomerTeamPicker.tsx");
-check(/className="guest-team__item"\s*\n\s*aria-label=\{tipButtonAria\(emp\.name\)\}/.test(picker) && /variant="square"/.test(picker) && /cf\.employeeGridPhoto/.test(picker), "P1",
-  "each team member is one labelled, tappable row (photo/initial, name, role, action)");
+check(/className="guest-grid__tip"\s*\n\s*aria-label=\{tipButtonAria\(emp\.name\)\}/.test(picker) && /<li key=\{emp\.id\} className="guest-grid__card">/.test(picker) &&
+  /variant="square"/.test(picker) && /cf\.employeeGridPhoto/.test(picker) && /guest-skel--card/.test(qrLanding), "P1",
+  "team is the photo-card grid (photo/initial, name, role, labelled Tip button); placeholder has the same card shape");
 check(/data-letter-avatar=""/.test(read("src/app/components/ui/letter-avatar.tsx")), "P2", "initials carry a styling hook (no visual change outside the guest pages)");
 const css = read("src/styles/caretip-customer-flow-premium.css");
 check(/\.customer-flow \[data-letter-avatar\],\s*\n\.tip-thanks \[data-letter-avatar\]/.test(css) && /--guest-accent: #eb992c;/.test(css), "P3", "soft initials scoped to guest pages; brand orange unchanged (#eb992c)");
 check(/className="guest-pay-cta__amount"/.test(tipPage) && /tipFlow\.qrLanding\.secureFooter/.test(tipPage), "P4", "the pay button shows the amount, with the secure-payment line under it");
-check(/prefers-reduced-motion: reduce\) \{\s*\n\s*\.guest-team__item/.test(css), "P5", "motion respects reduced-motion");
+check(/prefers-reduced-motion: reduce\) \{\s*\n\s*\.guest-grid__card,/.test(css), "P5", "motion respects reduced-motion");
 for (const lang of ["en", "de"]) {
   const tf = (JSON.parse(read(`src/i18n/locales/${lang}.json`)) as { tipFlow: { tipAmount: { unavailable?: Record<string, string> }; completion: { confirmSlow?: string } } }).tipFlow;
   const u = tf.tipAmount.unavailable;

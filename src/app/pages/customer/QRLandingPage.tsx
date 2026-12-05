@@ -454,9 +454,10 @@ export function QRLandingPage() {
             <span className="guest-skel guest-skel--label" />
             <span className="guest-skel guest-skel--search" />
             <span className="guest-skel guest-skel--label" />
-            <span className="guest-skel guest-skel--row" />
-            <span className="guest-skel guest-skel--row" />
-            <span className="guest-skel guest-skel--row" />
+            <span className="guest-skel-grid">
+              <span className="guest-skel guest-skel--card" />
+              <span className="guest-skel guest-skel--card" />
+            </span>
           </div>
         ) : null}
 

@@ -1,4 +1,4 @@
-import { ArrowRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProfileAvatar } from "../../components/ui/profile-avatar";
 import { customerFlowUi as cf } from "./customerFlowUi";
@@ -24,7 +24,7 @@ type CustomerTeamPickerProps<T extends CustomerTeamPickerEmployee> = {
   onPick: (employee: T) => void;
 };
 
-/** Search + surface-level employee grid — no Team card, no employee cards. */
+/** Search + photo-card grid of the team (each card: photo, name, role, "Tip"). */
 export function CustomerTeamPicker<T extends CustomerTeamPickerEmployee>({
   searchLabel,
   searchPlaceholder,
@@ -63,33 +63,32 @@ export function CustomerTeamPicker<T extends CustomerTeamPickerEmployee>({
         {employees.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{emptyLabel}</p>
         ) : (
-          <ul className="guest-team mt-3" data-customer-team>
-            {/* One tappable row per person: photo or initial, name and role, then the tip action. */}
+          <ul className="guest-grid mt-3" data-customer-team>
+            {/* Photo cards (the familiar grid): photo or soft initial, name, role, then "Tip". */}
             {employees.map((emp) => (
-              <li key={emp.id} className="min-w-0">
+              <li key={emp.id} className="guest-grid__card">
+                <ProfileAvatar
+                  src={emp.avatar}
+                  displayName={emp.name}
+                  variant="square"
+                  lightbox={false}
+                  className={cf.employeeGridPhoto}
+                />
+                <span className="guest-grid__name">{emp.name}</span>
+                {emp.jobTitle ? (
+                  <span className="guest-grid__role">{formatStaffRoleLabel(emp.jobTitle, t)}</span>
+                ) : (
+                  <span className="guest-grid__role" aria-hidden>
+                    &nbsp;
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => onPick(emp)}
-                  className="guest-team__item"
+                  className="guest-grid__tip"
                   aria-label={tipButtonAria(emp.name)}
                 >
-                  <ProfileAvatar
-                    src={emp.avatar}
-                    displayName={emp.name}
-                    variant="square"
-                    lightbox={false}
-                    className={cf.employeeGridPhoto}
-                  />
-                  <span className="guest-team__text">
-                    <span className="guest-team__name">{emp.name}</span>
-                    {emp.jobTitle ? (
-                      <span className="guest-team__role">{formatStaffRoleLabel(emp.jobTitle, t)}</span>
-                    ) : null}
-                  </span>
-                  <span className="guest-team__cta" aria-hidden>
-                    <span className="guest-team__cta-label">{tipButtonLabel}</span>
-                    <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
-                  </span>
+                  {tipButtonLabel}
                 </button>
               </li>
             ))}

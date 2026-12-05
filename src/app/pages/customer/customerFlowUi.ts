@@ -106,8 +106,8 @@ export const customerFlowUi = {
     "customer-flow-employee-pick flex min-h-[7.25rem] w-full flex-col items-center gap-2 rounded-xl px-2 py-3 text-center transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-[7.75rem]",
   /** Square employee photo frame (QR landing and other customer steps). */
   employeePhotoSquare: "rounded-md ring-1 ring-border/50",
-  /** Team list avatar (photo or soft initial) — sized in caretip-customer-flow-premium.css (.guest-team). */
-  employeeGridPhoto: "guest-team__avatar aspect-square shrink-0 rounded-[14px] ring-1 ring-border/50",
+  /** Team grid photo (or soft initial): fills its card — styled in caretip-customer-flow-premium.css (.guest-grid). */
+  employeeGridPhoto: "guest-grid__photo aspect-square h-auto w-full rounded-[14px] ring-1 ring-border/50",
   employeeTipCta: cn(caretipBtnPrimaryCompact, "mt-2.5 min-h-11 min-w-[4.75rem] px-5"),
   employeeCardSelected:
     "bg-primary/[0.06] ring-1 ring-primary/25",
