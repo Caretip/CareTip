@@ -9,6 +9,7 @@
  *    no / malformed key, never reuses a session.
  * Stripe is never contacted: Checkout creation is stubbed.
  */
+import { randomBytes } from "node:crypto";
 import { OnboardingVerificationStatus, Role, StripeConnectStatus } from "@prisma/client";
 import type Stripe from "stripe";
 import { prisma } from "../src/prisma.js";
@@ -80,7 +81,9 @@ async function cleanup(): Promise<void> {
 try {
   // ── I: idempotency key derivation (pure) ───────────────────────────────────────────────────────
   const base = { employeeId: "e1", businessId: "b1", totalCents: 1000, locId: "l1", tblId: null, guestEmail: null, guestLocale: "de" };
-  const key = "a1b2c3d4e5f6a7b8c9d0e1f2";
+  // Attempt keys are generated per run (no literal keys in source: gitleaks generic-api-key).
+  const attemptKey = () => randomBytes(12).toString("hex");
+  const key = attemptKey();
   const k1 = tipCheckoutIdempotencyOptions(key, base)?.idempotencyKey;
   check(typeof k1 === "string" && k1.startsWith("caretip-tip-") && !k1.includes(key), "I1", "a valid guest key becomes a namespaced, hashed Stripe key (never the raw guest key)");
   check(tipCheckoutIdempotencyOptions(key, base)?.idempotencyKey === k1, "I2", "same guest key + same parameters → same Stripe key (a retry reuses the session)");
@@ -108,10 +111,11 @@ try {
     const id = `cs_test_${runTag}_${seen.length}`;
     return { id, object: "checkout.session", url: `https://checkout.stripe.com/c/pay/${id}`, metadata: params.metadata ?? {} } as Stripe.Checkout.Session;
   });
+  const retryKey = attemptKey();
   const attempt = { amount: 10, employeeId: ready.employeeId, businessId: ready.businessId, locale: "de" as const };
-  await createTipCheckoutSession({ ...attempt, idempotencyKey: "retrykey-0123456789abcdef" });
-  await createTipCheckoutSession({ ...attempt, idempotencyKey: "retrykey-0123456789abcdef" });
-  await createTipCheckoutSession({ ...attempt, amount: 12.5, idempotencyKey: "retrykey-0123456789abcdef" });
+  await createTipCheckoutSession({ ...attempt, idempotencyKey: retryKey });
+  await createTipCheckoutSession({ ...attempt, idempotencyKey: retryKey });
+  await createTipCheckoutSession({ ...attempt, amount: 12.5, idempotencyKey: retryKey });
   await createTipCheckoutSession({ ...attempt });
   check(seen.length === 4 && seen[0].key && seen[0].key === seen[1].key, "I6", "the retry of one attempt sends Stripe the same idempotency key");
   check(seen[2].key && seen[2].key !== seen[0].key && seen[2].cents === 1250, "I7", "a changed amount is a different attempt (different key, €12.50 charged as 1250 cents)");
