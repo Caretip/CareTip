@@ -48,6 +48,7 @@
 .caretip-about-page h2,
 .caretip-about-page h3,
 .caretip-about-page .caretip-about-split__headline,
+.caretip-about-page .caretip-about-hero-photo__title,
 .caretip-about-page .caretip-about-beliefs__title,
 .caretip-about-page .caretip-about-belief-card__title,
 .caretip-about-page .caretip-about-cta-wise__title,
@@ -100,6 +101,7 @@
 .caretip-faq-page .caretip-faq-hero-wise__title,
 .caretip-contact-page .caretip-contact-headline,
 .caretip-about-page .caretip-about-split__headline,
+.caretip-about-page .caretip-about-hero-photo__title,
 .caretip-faq-help .caretip-faq-help-hero__title,
 .caretip-features-story .caretip-features-hero__title,
 .caretip-cookies-page .caretip-cookies-hero__title {
@@ -175,6 +177,7 @@
   .caretip-faq-page .caretip-faq-hero-wise__title,
   .caretip-contact-page .caretip-contact-headline,
   .caretip-about-page .caretip-about-split__headline,
+  .caretip-about-page .caretip-about-hero-photo__title,
   .caretip-faq-help .caretip-faq-help-hero__title,
   .caretip-features-story .caretip-features-hero__title,
   .caretip-cookies-page .caretip-cookies-hero__title {

@@ -18,17 +18,15 @@ export function AboutCompanyStorySection() {
   }, [t, i18n.language]);
 
   return (
-    <section className="caretip-about-split" aria-labelledby="about-story-title">
+    // The story's eyebrow and headline open the page in AboutPageHero (over the two-cities photo);
+    // this section continues with the founders' text and is labelled by that heading.
+    <section className="caretip-about-split caretip-about-split--after-hero" aria-labelledby="about-hero-title">
       <div className="caretip-about-page__inner caretip-about-split__grid caretip-about-split__grid--copy-only">
         <div
           ref={textReveal.ref}
           style={textReveal.style}
           className={cn(textReveal.className, "caretip-about-split__copy")}
         >
-          <p className="caretip-about-split__eyebrow">{t("staticPages.about.story.eyebrow")}</p>
-          <h2 id="about-story-title" className="caretip-about-split__headline">
-            {t("staticPages.about.story.title")}
-          </h2>
           <div className="caretip-about-split__prose">
             {paragraphs.map((paragraph) => (
               <p key={paragraph.slice(0, 48)}>{paragraph}</p>

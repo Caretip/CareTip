@@ -13,7 +13,8 @@ export function AboutPage() {
   const { t } = useTranslation();
 
   return (
-    <PublicPageShell maxWidth="full" contentClassName="pb-0" className="bg-background">
+    // pt-0: the photo hero sits flush under the sticky header (the shell's top padding is only spacing).
+    <PublicPageShell maxWidth="full" contentClassName="pb-0" className="bg-background pt-0 lg:pt-0">
       <main
         id="about"
         className="caretip-about-page caretip-about-page--wise"

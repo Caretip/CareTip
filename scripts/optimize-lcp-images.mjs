@@ -37,6 +37,7 @@ const EXPLICIT_TARGETS = [
   { inPath: "images/live-in-minutes.jpeg", maxWidth: 960 },
   { inPath: "images/trophy.jpeg", maxWidth: 720 },
   { inPath: "images/about-team.jpeg", maxWidth: 1200 },
+  { inPath: "images/about-hero-cities.jpg", maxWidth: 1584 },
   { inPath: "images/feature002.jpeg", maxWidth: 960 },
   { inPath: "images/brandedqr.jpeg", maxWidth: 960 },
   { inPath: "images/employee02.jpeg", maxWidth: 960 },
