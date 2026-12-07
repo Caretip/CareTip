@@ -19,6 +19,10 @@ const WEBHOOK_SECRET = ["whsec", "dispute", "lifecycle", "test"].join("_");
 process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 process.env.STRIPE_CONNECT_WEBHOOK_SECRET = WEBHOOK_SECRET + "_connect";
 delete process.env.DISPUTE_TRANSFER_RECOVERY_ENABLED; // proves no switch is needed
+// Every scenario comes from 127.0.0.1, so the per-IP budgets of the recovery routes (40 per 15 min) would
+// end the run early. Per-user budgets stay as configured; the limiters have their own suites.
+process.env.SEC_MFA_TOTP_IP_MAX_PER_15M = "1000";
+process.env.SEC_PLATFORM_SCHED_PAYOUT_OPS_IP_MAX_PER_15M = "1000";
 
 // ───────────────────────── fake Stripe ─────────────────────────
 type Bt = { amount: number; fee: number; currency?: string };
@@ -1219,6 +1223,225 @@ await test("a transfer paid to another account than CareTip recorded is never re
   await assert.rejects(recover({ disputeRowId: (await row(d2.id)).id, adminUserId: admin.id }), (e: { code?: string }) => e.code === "ACCOUNT_MISMATCH");
   assert.equal(reversalPosts(), before);
 });
+
+// ───────────────────────── fresh-MFA step-up for recovery (assessment 2026-12-07, INFO-02) ─────────────────────────
+{
+  const { default: speakeasy } = await import("speakeasy");
+  const { storableMfaSecret } = await import("../src/services/mfaLogin.service.js");
+  const auditSvc = await import("../src/services/audit.service.js");
+  const { issueImpersonationAccessToken } = await import("../src/services/auth.service.js");
+
+  /** A fresh, enrolled platform admin per scenario, so burned time steps never leak between scenarios. */
+  async function stepUpAdmin(extra: Record<string, unknown> = {}) {
+    const base32 = speakeasy.generateSecret({ length: 20 }).base32;
+    const a = await user("SUPER_ADMIN", { isPlatformAdmin: true, twoFactorEnabled: true, twoFactorSecret: storableMfaSecret(base32), ...extra });
+    const codeAt = (stepOffset: number) =>
+      speakeasy.totp({ secret: base32, encoding: "base32", time: Math.floor(Date.now() / 1000) + stepOffset * 30 });
+    return { ...a, codeAt };
+  }
+  /** A lost destination-charge dispute that a valid approval would recover in full (1800 cents). */
+  async function lostRecoverable() {
+    const t = await tip("dest_business");
+    const d = openDispute(t.ch, t.pi, 2000, { status: "lost" });
+    await deliver("charge.dispute.closed", d.id);
+    return { t, d, r: await row(d.id) };
+  }
+  /** Every dispute/payment/financial row a recovery could touch, for a byte-for-byte "nothing changed" check. */
+  async function financialState(stripeDisputeId: string, transactionId: string) {
+    const dispute = await prisma.stripeDispute.findUniqueOrThrow({ where: { stripeDisputeId } });
+    return JSON.stringify(
+      await Promise.all([
+        dispute,
+        prisma.stripeDisputeRecoveryAttempt.findMany({ where: { disputeId: dispute.id }, orderBy: { id: "asc" } }),
+        prisma.transaction.findUnique({ where: { id: transactionId } }),
+        prisma.tipRefund.findMany({ where: { OR: [{ tipId: transactionId }, { stripeDisputeId }] }, orderBy: { id: "asc" } }),
+        prisma.employeeTipPayable.findMany({ where: { transactionId } }),
+        prisma.auditLog.count({ where: { action: { in: ["stripe_dispute.recovery_approved", "stripe_dispute.recovery_requested"] }, metadata: { contains: stripeDisputeId } } }),
+      ]),
+      (_k, v) => (typeof v === "bigint" ? String(v) : v),
+    );
+  }
+  async function post(token: string, path: string, body: Record<string, unknown>) {
+    const res = await fetch(base + path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown>, text: "" };
+  }
+  /** Runs `attempt` and proves it reached neither Stripe nor any financial row. */
+  async function refusedWithoutEffect(
+    fx: { d: { id: string }; t: { tx: { id: string } } },
+    attempt: () => Promise<{ status: number; body: Record<string, unknown> }>,
+    expectStatus: number[],
+    expectCode?: string,
+  ) {
+    const callsBefore = calls.length;
+    const stateBefore = await financialState(fx.d.id, fx.t.tx.id);
+    const out = await attempt();
+    assert.ok(expectStatus.includes(out.status), `status ${out.status} (${JSON.stringify(out.body)})`);
+    if (expectCode) assert.equal(out.body.code, expectCode);
+    assert.equal(calls.length, callsBefore, "no Stripe request of any kind");
+    assert.equal(await financialState(fx.d.id, fx.t.tx.id), stateBefore, "no dispute, payment or financial record changed");
+    return out;
+  }
+  const recoveryPath = (rowId: string, suffix = "") => `/api/platform/disputes/${rowId}/recovery${suffix}`;
+
+  await test("step-up: a missing authenticator code is refused before Stripe or any record is touched", async () => {
+    const a = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id), { confirm: true }), [403], "MFA_STEP_UP_REQUIRED");
+    await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id), { confirm: true, code: "   " }), [403], "MFA_STEP_UP_REQUIRED");
+    assert.equal(await prisma.auditLog.count({ where: { userId: a.id, action: "stripe_dispute.recovery_step_up_failed", metadata: { contains: "code_missing" } } }), 2);
+  });
+
+  await test("step-up: invalid codes (wrong digits, wrong length, non-digits, another admin's code) are refused with no effect", async () => {
+    const a = await stepUpAdmin();
+    const other = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    const wrong = String((Number(a.codeAt(0)) + 1) % 1_000_000).padStart(6, "0");
+    for (const code of [wrong, "12345", "1234567", "abcdef", other.codeAt(0)]) {
+      await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id), { confirm: true, code }), [403], "MFA_STEP_UP_FAILED");
+    }
+  });
+
+  await test("step-up: a stale code (outside the ±1 step window) is refused", async () => {
+    const a = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    for (const offset of [-3, -10, 3]) {
+      await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id), { confirm: true, code: a.codeAt(offset) }), [403], "MFA_STEP_UP_FAILED");
+    }
+  });
+
+  await test("step-up: a valid fresh code allows an authorised recovery, audited before Stripe, without the code in the audit", async () => {
+    const a = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    const code = a.codeAt(0);
+    const reversalsBefore = reversalPosts();
+    const out = await post(a.token, recoveryPath(fx.r.id), { confirm: true, code, reason: "lost chargeback, beneficiary share" });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.equal(out.body.status, "succeeded");
+    assert.equal(reversalPosts(), reversalsBefore + 1, "exactly one transfer reversal");
+    const after = await row(fx.d.id);
+    assert.equal(after.recoveryApprovedBy, a.id);
+    assert.equal(after.recoveryStatus, "recovered");
+    const verified = await prisma.auditLog.findFirstOrThrow({ where: { userId: a.id, action: "stripe_dispute.recovery_step_up_verified" } });
+    const approved = await prisma.auditLog.findFirstOrThrow({ where: { userId: a.id, action: "stripe_dispute.recovery_approved" } });
+    const outcome = await prisma.auditLog.findFirstOrThrow({ where: { userId: a.id, action: "stripe_dispute.recovery_admin_outcome" } });
+    assert.ok(verified.createdAt <= approved.createdAt, "step-up recorded before the approval and the Stripe call");
+    const meta = JSON.parse(verified.metadata ?? "{}") as Record<string, unknown>;
+    assert.equal(meta.stripeDisputeId, fx.d.id);
+    assert.equal(meta.businessId, fx.t.b.id);
+    assert.equal(meta.kind, "approve");
+    assert.equal(meta.reason, "lost chargeback, beneficiary share");
+    assert.equal(JSON.parse(outcome.metadata ?? "{}").result, "succeeded");
+    const everything = JSON.stringify(await prisma.auditLog.findMany({ where: { userId: a.id } }));
+    assert.ok(!everything.includes(code), "the authenticator code is never written to the audit log");
+    assert.ok(!JSON.stringify(out.body).includes(code), "nor returned");
+  });
+
+  await test("step-up: a code that already authorised a recovery cannot authorise another (approve or retry)", async () => {
+    const a = await stepUpAdmin();
+    const first = await lostRecoverable();
+    const code = a.codeAt(0);
+    const ok = await post(a.token, recoveryPath(first.r.id), { confirm: true, code });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const second = await lostRecoverable();
+    await refusedWithoutEffect(second, () => post(a.token, recoveryPath(second.r.id), { confirm: true, code }), [403], "MFA_STEP_UP_FAILED");
+    await refusedWithoutEffect(first, () => post(a.token, recoveryPath(first.r.id, "/retry"), { confirm: true, code }), [403], "MFA_STEP_UP_FAILED");
+  });
+
+  await test("step-up: retry within an approval also needs its own fresh code", async () => {
+    const a = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    balances.set(fx.t.b.acct, 0); // approval succeeds, the first attempt defers: retry is the next step
+    const approved = await post(a.token, recoveryPath(fx.r.id), { confirm: true, code: a.codeAt(-1) });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    assert.equal(approved.body.status, "deferred");
+    balances.delete(fx.t.b.acct);
+    await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id, "/retry"), { confirm: true }), [403], "MFA_STEP_UP_REQUIRED");
+    const retried = await post(a.token, recoveryPath(fx.r.id, "/retry"), { confirm: true, code: a.codeAt(0) });
+    assert.equal(retried.status, 200, JSON.stringify(retried.body));
+    assert.equal(retried.body.status, "succeeded");
+  });
+
+  await test("step-up: inactive, not-enrolled or password-reset-pending admins are refused even with a valid code", async () => {
+    const fx = await lostRecoverable();
+    const inactive = await stepUpAdmin();
+    await prisma.user.update({ where: { id: inactive.id }, data: { isActive: false, accountStatus: "deactivated" } });
+    await refusedWithoutEffect(fx, () => post(inactive.token, recoveryPath(fx.r.id), { confirm: true, code: inactive.codeAt(0) }), [401, 403]);
+    const notEnrolled = await stepUpAdmin();
+    await prisma.user.update({ where: { id: notEnrolled.id }, data: { twoFactorEnabled: false } });
+    await refusedWithoutEffect(fx, () => post(notEnrolled.token, recoveryPath(fx.r.id), { confirm: true, code: notEnrolled.codeAt(0) }), [401, 403]);
+    const mustChange = await stepUpAdmin();
+    await prisma.user.update({ where: { id: mustChange.id }, data: { passwordChangeRequired: true } });
+    await refusedWithoutEffect(fx, () => post(mustChange.token, recoveryPath(fx.r.id), { confirm: true, code: mustChange.codeAt(0) }), [401, 403]);
+  });
+
+  await test("step-up: managers, employees and support-view sessions are refused with no effect", async () => {
+    const fx = await lostRecoverable();
+    const a = await stepUpAdmin();
+    const employee = await user("EMPLOYEE");
+    const owner = await prisma.user.findUniqueOrThrow({ where: { id: fx.t.b.owner.id }, select: { email: true } });
+    const supportView = await issueImpersonationAccessToken(fx.t.b.owner.id, owner.email, a.id);
+    for (const token of [fx.t.b.owner.token, employee.token, supportView]) {
+      for (const suffix of ["", "/retry"]) {
+        await refusedWithoutEffect(fx, () => post(token, recoveryPath(fx.r.id, suffix), { confirm: true, code: a.codeAt(0) }), [401, 403]);
+      }
+    }
+  });
+
+  await test("step-up: a revoked session or an outdated token version is refused, even with a valid code", async () => {
+    const fx = await lostRecoverable();
+    const revoked = await stepUpAdmin();
+    await prisma.refreshToken.updateMany({ where: { userId: revoked.id }, data: { revokedAt: new Date() } });
+    await refusedWithoutEffect(fx, () => post(revoked.token, recoveryPath(fx.r.id), { confirm: true, code: revoked.codeAt(0) }), [401]);
+    const bumped = await stepUpAdmin();
+    await prisma.user.update({ where: { id: bumped.id }, data: { authTokenVersion: { increment: 1 } } });
+    await refusedWithoutEffect(fx, () => post(bumped.token, recoveryPath(fx.r.id), { confirm: true, code: bumped.codeAt(0) }), [401]);
+    await refusedWithoutEffect(fx, () => post("not-a-session", recoveryPath(fx.r.id), { confirm: true, code: bumped.codeAt(1) }), [401]);
+  });
+
+  await test("step-up: if the step-up cannot be audited, nothing happens (fail closed, 503; the admin enters a new code)", async () => {
+    const a = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    auditSvc.__setWriteAuditLogStrictForTests(async (input) => {
+      if (input.action === "stripe_dispute.recovery_step_up_verified") throw new auditSvc.AuditLogWriteError();
+      await prisma.auditLog.create({ data: { userId: input.userId, action: input.action, metadata: input.metadata ?? undefined } });
+    });
+    try {
+      await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id), { confirm: true, code: a.codeAt(0) }), [503], "AUDIT_UNAVAILABLE");
+      await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id, "/retry"), { confirm: true, code: a.codeAt(1) }), [503], "AUDIT_UNAVAILABLE");
+    } finally {
+      auditSvc.__setWriteAuditLogStrictForTests(null);
+    }
+    // The platform write-intent audit (written before the controller) is also fail-closed for this route.
+    auditSvc.__simulateStrictAuditOutageForTests(true);
+    try {
+      await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id), { confirm: true, code: a.codeAt(-1) }), [503], "AUDIT_UNAVAILABLE");
+    } finally {
+      auditSvc.__simulateStrictAuditOutageForTests(false);
+    }
+  });
+
+  await test("step-up: cheap input errors are answered before the step-up, so they never consume a code", async () => {
+    const a = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    const code = a.codeAt(0);
+    for (const body of [{ code }, { confirm: true, code, transferId: "tr_attacker" }, { confirm: true, code, amountCents: 1.5 }, { confirm: true, code, amountCents: -5 }]) {
+      await refusedWithoutEffect(fx, () => post(a.token, recoveryPath(fx.r.id), body), [400]);
+    }
+    const ok = await post(a.token, recoveryPath(fx.r.id), { confirm: true, code });
+    assert.equal(ok.status, 200, `the same code is still unused: ${JSON.stringify(ok.body)}`);
+  });
+
+  await test("step-up: cancelling an approval (moves no money) keeps working without a code", async () => {
+    const a = await stepUpAdmin();
+    const fx = await lostRecoverable();
+    balances.set(fx.t.b.acct, 0);
+    const approved = await post(a.token, recoveryPath(fx.r.id), { confirm: true, code: a.codeAt(0) });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    balances.delete(fx.t.b.acct);
+    const cancelled = await post(a.token, recoveryPath(fx.r.id, "/cancel"), { confirm: true, reason: "repayment plan agreed" });
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
+  });
+}
 
 server.close();
 fake.closeAllConnections();

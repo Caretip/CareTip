@@ -315,13 +315,14 @@
     "test:physical-qr-checkout-entitlement": "tsx scripts/physical-qr-checkout-entitlement-runtime.ts",
     "test:subscription-audit-remediation": "tsx scripts/subscription-audit-remediation-runtime.ts",
     "test:stripe-unknown-price-fail-closed": "tsx scripts/stripe-unknown-price-fail-closed-runtime.ts",
-    "test:employee-active-limit": "tsx scripts/employee-active-limit-runtime.ts",
+    "test:employee-active-limit": "tsx scripts/employee-active-limit-runtime.ts",
     "test:login-lockout-device": "tsx scripts/login-lockout-device-runtime.ts",
     "test:valkey-stall": "tsx scripts/valkey-stall-runtime.ts connect && tsx scripts/valkey-stall-runtime.ts command",
     "test:ddos-resilience": "tsx scripts/lib/runWithIsolatedPostgres.ts scripts/ddos-resilience-runtime.ts",
     "test:stripe-dispute-lifecycle": "tsx scripts/stripe-dispute-lifecycle-runtime.ts",
     "test:public-business-availability": "tsx scripts/public-business-availability-runtime.ts",
     "test:sec03-privilege-hardening": "tsx scripts/sec03-privilege-hardening-runtime.ts",
+    "test:db-runtime-role": "tsx scripts/db-runtime-role-runtime.ts",
     "test:supabase-rls-repair": "tsx scripts/supabase-rls-repair-runtime.ts"
   },
   "dependencies": {

@@ -630,6 +630,24 @@ function RecoveryPanel({
   const [retryConfirm, setRetryConfirm] = useState(false);
   const [amountEur, setAmountEur] = useState("");
   const [cancelReason, setCancelReason] = useState("");
+  /** Fresh authenticator code for approve / retry. Checked by the server; each code works once. */
+  const [stepUpCode, setStepUpCode] = useState("");
+  const stepUpReady = /^\d{6}$/.test(stepUpCode);
+  const withStepUp = (fn: (code: string) => Promise<unknown>) => () => fn(stepUpCode).finally(() => setStepUpCode(""));
+  const stepUpField = (
+    <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+      {t("admin.disputesPage.stepUpCode")}
+      <input
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        value={stepUpCode}
+        onChange={(e) => setStepUpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        className="min-h-[40px] max-w-[10rem] rounded-lg border border-border bg-background px-3 font-mono text-sm text-foreground"
+      />
+      <span className="font-normal">{t("admin.disputesPage.stepUpHint")}</span>
+    </label>
+  );
   const recoverable =
     d.stripeStatus === "lost" &&
     d.recoveryTargetCents > 0 &&
@@ -745,10 +763,11 @@ function RecoveryPanel({
             <input type="checkbox" checked={approveConfirm} onChange={(e) => setApproveConfirm(e.target.checked)} />
             {t("admin.disputesPage.approveConfirm")}
           </label>
+          {stepUpField}
           <button
             type="button"
-            disabled={busy != null || !approveConfirm || (amountCents !== undefined && !(amountCents > 0))}
-            onClick={() => void run("recover", () => recoverPlatformDispute(d.id, amountCents), t("admin.disputesPage.recoveryDone"))}
+            disabled={busy != null || !approveConfirm || !stepUpReady || (amountCents !== undefined && !(amountCents > 0))}
+            onClick={() => void run("recover", withStepUp((code) => recoverPlatformDispute(d.id, code, amountCents)), t("admin.disputesPage.recoveryDone"))}
             className="min-h-[40px] rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50"
           >
             {t("admin.disputesPage.approve")}
@@ -763,10 +782,11 @@ function RecoveryPanel({
               <input type="checkbox" checked={retryConfirm} onChange={(e) => setRetryConfirm(e.target.checked)} />
               {t("admin.disputesPage.retryConfirm")}
             </label>
+            {stepUpField}
             <button
               type="button"
-              disabled={busy != null || !retryConfirm}
-              onClick={() => void run("retry", () => retryPlatformDisputeRecovery(d.id), t("admin.disputesPage.recoveryDone"))}
+              disabled={busy != null || !retryConfirm || !stepUpReady}
+              onClick={() => void run("retry", withStepUp((code) => retryPlatformDisputeRecovery(d.id, code)), t("admin.disputesPage.recoveryDone"))}
               className="min-h-[40px] rounded-lg border border-border px-3 text-xs font-semibold"
             >
               {t("admin.disputesPage.retryNow")}

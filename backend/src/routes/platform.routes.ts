@@ -84,8 +84,8 @@ router.patch("/disputes/:id/internal", platformDisputesController.patchDisputeIn
 router.get("/disputes/:id/evidence/suggestion", platformDisputesController.getEvidenceSuggestion);
 router.put("/disputes/:id/evidence/draft", platformDisputesController.putEvidenceDraft);
 router.post("/disputes/:id/evidence/submit", platformDisputeMutationRateLimit, platformDisputesController.postEvidenceSubmit);
-router.post("/disputes/:id/recovery", platformDisputeMutationRateLimit, platformDisputesController.postDisputeRecovery);
-router.post("/disputes/:id/recovery/retry", platformDisputeMutationRateLimit, platformDisputesController.postDisputeRecoveryRetry);
+router.post("/disputes/:id/recovery", platformDisputeMutationRateLimit, mfaTotpRateLimit, platformDisputesController.postDisputeRecovery);
+router.post("/disputes/:id/recovery/retry", platformDisputeMutationRateLimit, mfaTotpRateLimit, platformDisputesController.postDisputeRecoveryRetry);
 router.post("/disputes/:id/recovery/cancel", platformDisputeMutationRateLimit, platformDisputesController.postDisputeRecoveryCancel);
 router.get("/disputes/:id/recovery/context", platformDisputesController.getDisputeRecoveryContext);
 router.get("/connect-payouts", platformController.listConnectPayouts);

@@ -27,6 +27,8 @@ import {
   getRecoveryContext,
   retryApprovedRecovery,
 } from "../services/disputes/stripeDisputeRecovery.service.js";
+import { AdminMfaResetError, proveActingAdminFactor } from "../services/adminMfaReset.service.js";
+import { auditRequestContext, writeAuditLog, writeAuditLogStrict } from "../services/audit.service.js";
 
 function disputeIdParam(req: Request): string | null {
   const id = String(req.params.id ?? "").trim();
@@ -45,10 +47,15 @@ function fail(res: Response, err: unknown, context: string) {
   return res.status(502).json({ message: "Stripe could not be reached. Please try again.", code: "STRIPE_UNAVAILABLE" });
 }
 
-async function existing(req: Request, res: Response): Promise<{ id: string; stripeDisputeId: string; stripeEventAccountId: string | null } | null> {
+type ExistingDispute = { id: string; stripeDisputeId: string; stripeEventAccountId: string | null; businessId: string | null };
+
+async function existing(req: Request, res: Response): Promise<ExistingDispute | null> {
   const id = disputeIdParam(req);
   const row = id
-    ? await prisma.stripeDispute.findUnique({ where: { id }, select: { id: true, stripeDisputeId: true, stripeEventAccountId: true } })
+    ? await prisma.stripeDispute.findUnique({
+        where: { id },
+        select: { id: true, stripeDisputeId: true, stripeEventAccountId: true, businessId: true },
+      })
     : null;
   if (!row) {
     res.status(404).json({ message: "Dispute not found." });
@@ -155,6 +162,94 @@ export async function postEvidenceSubmit(req: Request, res: Response) {
   }
 }
 
+type RecoveryKind = "approve" | "retry";
+
+/**
+ * Fresh-MFA step-up for the two admin actions that take money back from a connected account
+ * (security assessment 2026-12-07, INFO-02). Runs after the cheap input checks and before anything
+ * that calls Stripe or writes dispute/payment rows:
+ *  - support-view (impersonation) sessions are refused;
+ *  - `proveActingAdminFactor` re-reads the admin from the database (SUPER_ADMIN, platform admin,
+ *    active, no pending password change, MFA enrolled) and verifies the code with
+ *    `verifyAndConsumeTotp`, which burns the code's time step: a code works once, an old code fails;
+ *  - nothing is remembered between requests, so every approval and every retry needs its own code;
+ *  - success is recorded with the fail-closed audit write before the operation (503 if it fails);
+ *    a failed check is recorded best-effort. The code itself is never logged or returned.
+ * The session itself was already checked by authMiddleware (token version, refresh session) and
+ * requirePlatformAdmin on this router.
+ */
+async function requireRecoveryStepUp(
+  req: Request,
+  res: Response,
+  row: ExistingDispute,
+  kind: RecoveryKind,
+  requestedAmountCents: number | null,
+): Promise<string | null> {
+  const adminUserId = resolveRequestUserId(req);
+  if (!adminUserId) {
+    res.status(401).json({ message: "Authentication required" });
+    return null;
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const ctx = auditRequestContext(req);
+  const target = { disputeRowId: row.id, stripeDisputeId: row.stripeDisputeId, businessId: row.businessId, kind };
+  if (req.user?.impersonatedBy) {
+    res.status(403).json({ message: "Insufficient permissions" });
+    return null;
+  }
+  const code = typeof body.code === "string" ? body.code.trim() : "";
+  if (!code) {
+    await writeAuditLog({
+      userId: adminUserId,
+      action: "stripe_dispute.recovery_step_up_failed",
+      metadata: JSON.stringify({ ...target, failure: "code_missing", ...ctx }),
+    });
+    res.status(403).json({ message: "Enter the current code from your authenticator app.", code: "MFA_STEP_UP_REQUIRED" });
+    return null;
+  }
+  try {
+    await proveActingAdminFactor(adminUserId, code);
+  } catch (err) {
+    const unavailable = err instanceof AdminMfaResetError && err.code === "UNAVAILABLE";
+    if (!(err instanceof AdminMfaResetError)) logServerError("platformDisputes.recoveryStepUp", err);
+    await writeAuditLog({
+      userId: adminUserId,
+      action: "stripe_dispute.recovery_step_up_failed",
+      metadata: JSON.stringify({ ...target, failure: unavailable ? "verification_unavailable" : "code_rejected", ...ctx }),
+    });
+    if (unavailable || !(err instanceof AdminMfaResetError)) {
+      res.status(503).json({ message: "The code could not be checked right now. Please try again.", code: "MFA_STEP_UP_UNAVAILABLE" });
+    } else {
+      res.status(403).json({ message: "That code is not valid. Enter a new code from your authenticator app.", code: "MFA_STEP_UP_FAILED" });
+    }
+    return null;
+  }
+  const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : "";
+  try {
+    await writeAuditLogStrict({
+      userId: adminUserId,
+      action: "stripe_dispute.recovery_step_up_verified",
+      metadata: JSON.stringify({ ...target, requestedAmountCents, ...(reason ? { reason } : {}), ...ctx }),
+    });
+  } catch {
+    res.status(503).json({ message: "This action can't be recorded right now, so it was not carried out. Try again shortly.", code: "AUDIT_UNAVAILABLE" });
+    return null;
+  }
+  return adminUserId;
+}
+
+async function auditRecoveryOutcome(adminUserId: string, row: ExistingDispute, kind: RecoveryKind, outcome: Record<string, unknown>) {
+  await writeAuditLog({
+    userId: adminUserId,
+    action: "stripe_dispute.recovery_admin_outcome",
+    metadata: JSON.stringify({ disputeRowId: row.id, stripeDisputeId: row.stripeDisputeId, businessId: row.businessId, kind, ...outcome }),
+  });
+}
+
+function outcomeOf(result: { status: string; amountCents: number; recoveredCents: number; outstandingCents: number }) {
+  return { result: result.status, amountCents: result.amountCents, recoveredCents: result.recoveredCents, outstandingCents: result.outstandingCents };
+}
+
 export async function postDisputeRecovery(req: Request, res: Response) {
   const row = await existing(req, res);
   if (!row) return;
@@ -165,28 +260,42 @@ export async function postDisputeRecovery(req: Request, res: Response) {
   if (body.transferId !== undefined || body.accountId !== undefined || body.stripeAccountId !== undefined) {
     return res.status(400).json({ message: "Transfer and account come from Stripe, not from the request.", code: "CLIENT_STRIPE_ID_REJECTED" });
   }
+  const amountCents = body.amountCents !== undefined ? Number(body.amountCents) : undefined;
+  // Same rule as the service, checked here too so a typo never costs the admin an authenticator code.
+  if (amountCents !== undefined && (!Number.isInteger(amountCents) || amountCents <= 0)) {
+    return res.status(400).json({ message: "Enter a whole positive amount in cents.", code: "INVALID_AMOUNT" });
+  }
+  const adminUserId = await requireRecoveryStepUp(req, res, row, "approve", amountCents ?? null);
+  if (!adminUserId) return;
   try {
     const result = await approveAndRecover({
       disputeRowId: row.id,
-      adminUserId: resolveRequestUserId(req)!,
-      ...(body.amountCents !== undefined ? { amountCents: Number(body.amountCents) } : {}),
+      adminUserId,
+      ...(amountCents !== undefined ? { amountCents } : {}),
     });
+    await auditRecoveryOutcome(adminUserId, row, "approve", outcomeOf(result));
     return res.json(result);
   } catch (err) {
+    await auditRecoveryOutcome(adminUserId, row, "approve", { result: "error", errorCode: (err as { code?: unknown })?.code ?? "unexpected" });
     return fail(res, err, "platformDisputes.recovery");
   }
 }
 
-/** POST /disputes/:id/recovery/retry — "retry now" within the existing approval (confirmation required). */
+/** POST /disputes/:id/recovery/retry — "retry now" within the existing approval (confirmation + fresh MFA). */
 export async function postDisputeRecoveryRetry(req: Request, res: Response) {
   const row = await existing(req, res);
   if (!row) return;
   if ((req.body ?? {}).confirm !== true) {
     return res.status(400).json({ message: "Confirm the retry.", code: "CONFIRMATION_REQUIRED" });
   }
+  const adminUserId = await requireRecoveryStepUp(req, res, row, "retry", null);
+  if (!adminUserId) return;
   try {
-    return res.json(await retryApprovedRecovery({ disputeRowId: row.id, adminUserId: resolveRequestUserId(req)! }));
+    const result = await retryApprovedRecovery({ disputeRowId: row.id, adminUserId });
+    await auditRecoveryOutcome(adminUserId, row, "retry", outcomeOf(result));
+    return res.json(result);
   } catch (err) {
+    await auditRecoveryOutcome(adminUserId, row, "retry", { result: "error", errorCode: (err as { code?: unknown })?.code ?? "unexpected" });
     return fail(res, err, "platformDisputes.recoveryRetry");
   }
 }

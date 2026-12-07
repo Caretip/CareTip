@@ -10408,6 +10408,8 @@
       "approve": "Approve and recover",
       "retryNow": "Retry now",
       "retryConfirm": "Retry within the existing approval",
+      "stepUpCode": "Authenticator code",
+      "stepUpHint": "Recovering money needs a new 6-digit code from your authenticator app each time.",
       "cancelReason": "Reason for stopping",
       "cancel": "Stop recovery",
       "cancelled": "Stopped {{at}}: {{reason}}",

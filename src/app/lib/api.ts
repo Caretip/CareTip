@@ -2256,7 +2256,7 @@ export function invalidateBusinessProfileCache(): void {
 }
 
 export async function getBusinessById(businessId: string): Promise<BusinessInfo | null> {
-  return apiRequest(apiPath(`/api/business/${businessId}`), {
+  return apiRequest(apiPath(`/api/business/${encodeURIComponent(businessId)}`), {
     headers: { ...getHeaders(), ...guestQrScanHeaders() },
   });
 }
@@ -4914,7 +4914,7 @@ export async function markNotificationReadApi(
 ): Promise<{ notification: InboxNotification; unreadCount: number }> {
   const suffix = locale ? `?locale=${locale}` : "";
   const res = await apiRequest<{ notification: InboxNotification; unreadCount: number }>(
-    apiPath(`/api/me/notifications/${id}/read${suffix}`),
+    apiPath(`/api/me/notifications/${encodeURIComponent(id)}/read${suffix}`),
     {
       method: "PATCH",
       headers: getHeaders(),
@@ -5086,7 +5086,7 @@ export async function fetchBusinessSupportTickets(params?: {
 export async function fetchBusinessSupportTicket(
   ticketId: string,
 ): Promise<{ ticket: SupportTicketDetail }> {
-  return apiRequest(apiPath(`/api/business/support/tickets/${ticketId}`), {
+  return apiRequest(apiPath(`/api/business/support/tickets/${encodeURIComponent(ticketId)}`), {
     method: "GET",
     headers: getHeaders(),
     credentials: "include",
@@ -5097,7 +5097,7 @@ export async function replyBusinessSupportTicket(
   ticketId: string,
   body: string,
 ): Promise<{ ticket: SupportTicketDetail }> {
-  return apiRequest(apiPath(`/api/business/support/tickets/${ticketId}/messages`), {
+  return apiRequest(apiPath(`/api/business/support/tickets/${encodeURIComponent(ticketId)}/messages`), {
     method: "POST",
     headers: getHeaders(),
     credentials: "include",
@@ -5125,7 +5125,7 @@ export async function fetchPlatformSupportTickets(params?: {
 export async function fetchPlatformSupportTicket(
   ticketId: string,
 ): Promise<{ ticket: SupportTicketDetail }> {
-  return apiRequest(apiPath(`/api/platform/support/tickets/${ticketId}`), {
+  return apiRequest(apiPath(`/api/platform/support/tickets/${encodeURIComponent(ticketId)}`), {
     method: "GET",
     headers: getHeaders(),
     credentials: "include",
@@ -5136,7 +5136,7 @@ export async function replyPlatformSupportTicket(
   ticketId: string,
   body: string,
 ): Promise<{ ticket: SupportTicketDetail }> {
-  return apiRequest(apiPath(`/api/platform/support/tickets/${ticketId}/messages`), {
+  return apiRequest(apiPath(`/api/platform/support/tickets/${encodeURIComponent(ticketId)}/messages`), {
     method: "POST",
     headers: getHeaders(),
     credentials: "include",
@@ -5148,7 +5148,7 @@ export async function updatePlatformSupportTicketStatus(
   ticketId: string,
   status: SupportTicketStatus,
 ): Promise<{ ticket: SupportTicketDetail }> {
-  return apiRequest(apiPath(`/api/platform/support/tickets/${ticketId}/status`), {
+  return apiRequest(apiPath(`/api/platform/support/tickets/${encodeURIComponent(ticketId)}/status`), {
     method: "PATCH",
     headers: getHeaders(),
     credentials: "include",
@@ -6539,7 +6539,7 @@ export async function fetchPlatformProductReviewSummary(): Promise<{
 export async function fetchPlatformProductReviewById(
   id: string,
 ): Promise<{ feedback: PlatformProductFeedbackAdminItem }> {
-  return apiRequest(apiPath(`/api/platform/product-reviews/${id}`), {
+  return apiRequest(apiPath(`/api/platform/product-reviews/${encodeURIComponent(id)}`), {
     headers: getHeaders(),
     credentials: "include",
   });
@@ -6549,7 +6549,7 @@ export async function patchPlatformProductReviewStatus(
   id: string,
   adminStatus: PlatformProductFeedbackAdminStatus,
 ): Promise<{ feedback: PlatformProductFeedbackAdminItem }> {
-  return apiRequest(apiPath(`/api/platform/product-reviews/${id}`), {
+  return apiRequest(apiPath(`/api/platform/product-reviews/${encodeURIComponent(id)}`), {
     method: "PATCH",
     headers: getHeaders(),
     credentials: "include",
@@ -8307,17 +8307,18 @@ export function submitDisputeEvidence(id: string, reviewedHash: string) {
 }
 
 /** Admin approval of a recovery (explicit confirmation) followed by the first attempt. */
-export function recoverPlatformDispute(id: string, amountCents?: number) {
+/** `code`: a fresh authenticator code. The server verifies it and accepts each code once. */
+export function recoverPlatformDispute(id: string, code: string, amountCents?: number) {
   return apiRequest<DisputeRecoveryResult>(
     apiPath(`/api/platform/disputes/${encodeURIComponent(id)}/recovery`),
-    platformDisputeOpts({ method: "POST", body: JSON.stringify({ confirm: true, ...(amountCents ? { amountCents } : {}) }) }),
+    platformDisputeOpts({ method: "POST", body: JSON.stringify({ confirm: true, code, ...(amountCents ? { amountCents } : {}) }) }),
   );
 }
 
-export function retryPlatformDisputeRecovery(id: string) {
+export function retryPlatformDisputeRecovery(id: string, code: string) {
   return apiRequest<DisputeRecoveryResult>(
     apiPath(`/api/platform/disputes/${encodeURIComponent(id)}/recovery/retry`),
-    platformDisputeOpts({ method: "POST", body: JSON.stringify({ confirm: true }) }),
+    platformDisputeOpts({ method: "POST", body: JSON.stringify({ confirm: true, code }) }),
   );
 }
 

@@ -33,7 +33,11 @@ await check("hand-off round-trips the credential", () => {
 });
 await check("tampered hand-off is rejected", () => {
   const sealed = svc.sealGoogleRedirectHandoff("a.b.c");
-  const flipped = sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A") + sealed.slice(-1);
+  // Change a character in the middle (never the last one, whose low bits are base64 padding), and
+  // always to a different character — the old version sometimes "flipped" A to A and failed 1 in 64.
+  const at = Math.floor(sealed.length / 2);
+  const flipped = sealed.slice(0, at) + (sealed[at] === "A" ? "B" : "A") + sealed.slice(at + 1);
+  assert.notEqual(flipped, sealed);
   assert.throws(() => svc.openGoogleRedirectHandoff(flipped), svc.GoogleRedirectHandoffError);
 });
 await check("expired hand-off is rejected", () => {

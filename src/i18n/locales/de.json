@@ -10406,6 +10406,8 @@
       "approve": "Freigeben und zurückholen",
       "retryNow": "Jetzt erneut versuchen",
       "retryConfirm": "Innerhalb der bestehenden Freigabe erneut versuchen",
+      "stepUpCode": "Code aus der Authenticator-App",
+      "stepUpHint": "Jede Rückholung erfordert einen neuen 6-stelligen Code aus Ihrer Authenticator-App.",
       "cancelReason": "Grund für das Beenden",
       "cancel": "Rückholung beenden",
       "cancelled": "Beendet am {{at}}: {{reason}}",
