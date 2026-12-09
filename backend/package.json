@@ -191,6 +191,7 @@
     "test:scheduled-bank-payout-fairness-cursor": "tsx scripts/scheduled-bank-payout-fairness-cursor-runtime.ts",
     "test:scheduled-bank-payout-incident": "tsx scripts/scheduled-bank-payout-incident-runtime.ts",
     "test:scheduled-bank-payout-incident-delivery": "tsx scripts/scheduled-bank-payout-incident-delivery-runtime.ts",
+    "test:scheduled-bank-payout-claim-finalize": "tsx scripts/scheduled-bank-payout-claim-finalize-runtime.ts",
     "test:scheduled-bank-payout": "tsx scripts/scheduled-bank-payout-recovery-runtime.ts && tsx scripts/scheduled-bank-payout-phase-a-closure-runtime.ts && tsx scripts/employee-scheduled-bank-payout-runtime.ts && tsx scripts/business-scheduled-bank-payout-runtime.ts",
     "test:employee-bank-payout-schedule": "tsx scripts/employee-bank-payout-schedule-runtime.ts",
     "test:bank-payout-schedule-manual-removal": "tsx scripts/bank-payout-schedule-manual-removal-runtime.ts",

@@ -36,7 +36,6 @@ import {
 import { buildScheduledPayoutStripeMetadata } from "../config/scheduledPayoutStripeMetadata.js";
 import { businessScheduledLedgerSnapshot } from "./scheduledBankPayoutLedger.util.js";
 import {
-  persistBusinessScheduledPayoutLedgerIfClaimOwner,
   runWithBusinessScheduledPayoutClaimHeartbeat,
 } from "./scheduledBankPayoutProcessingClaim.service.js";
 import { validateScheduledStandardPayoutDestination } from "./scheduledBankPayoutDestination.service.js";
@@ -361,15 +360,11 @@ export async function runScheduledBankPayoutForBusiness(
               diagnostics,
             );
             const ledgerUpdate = diagnosticsToLedgerUpdate(diagnostics, nextAttemptCount);
-            await persistBusinessScheduledPayoutLedgerIfClaimOwner({
-              ledgerId: request.id,
-              claimToken: handle.claimToken,
-              data: {
-                ...ledgerUpdate,
-                correlationId,
-                processingClaimedAt: null,
-                processingClaimToken: null,
-              },
+            await handle.finalizeIfOwner({
+              ...ledgerUpdate,
+              correlationId,
+              processingClaimedAt: null,
+              processingClaimToken: null,
             });
             return {
               kind: "stripe_failed" as const,
@@ -387,20 +382,16 @@ export async function runScheduledBankPayoutForBusiness(
           if (!(await handle.renew())) {
             return { kind: "claim_lost_after_stripe" as const, stripePayoutId: stripePayout.id };
           }
-          const submitted = await persistBusinessScheduledPayoutLedgerIfClaimOwner({
-            ledgerId: request.id,
-            claimToken: handle.claimToken,
-            data: {
-              status: StripeConnectScheduledPayoutRequestStatus.submitted,
-              stripePayoutId: stripePayout.id,
-              amountCents: payoutAmountCents,
-              reconciliationStatus: ScheduledPayoutReconciliationStatus.resolved,
-              processingClaimedAt: null,
-              processingClaimToken: null,
-              blockedReason: null,
-              failureClassification: null,
-              nextRetryAt: null,
-            },
+          const submitted = await handle.finalizeIfOwner({
+            status: StripeConnectScheduledPayoutRequestStatus.submitted,
+            stripePayoutId: stripePayout.id,
+            amountCents: payoutAmountCents,
+            reconciliationStatus: ScheduledPayoutReconciliationStatus.resolved,
+            processingClaimedAt: null,
+            processingClaimToken: null,
+            blockedReason: null,
+            failureClassification: null,
+            nextRetryAt: null,
           });
           if (!submitted) {
             return { kind: "claim_lost_after_stripe" as const, stripePayoutId: stripePayout.id };
@@ -415,15 +406,11 @@ export async function runScheduledBankPayoutForBusiness(
             correlationId,
           }, diagnostics);
           const ledgerUpdate = diagnosticsToLedgerUpdate(diagnostics, nextAttemptCount);
-          await persistBusinessScheduledPayoutLedgerIfClaimOwner({
-            ledgerId: request.id,
-            claimToken: handle.claimToken,
-            data: {
-              ...ledgerUpdate,
-              correlationId,
-              processingClaimedAt: null,
-              processingClaimToken: null,
-            },
+          await handle.finalizeIfOwner({
+            ...ledgerUpdate,
+            correlationId,
+            processingClaimedAt: null,
+            processingClaimToken: null,
           });
           return {
             kind: "stripe_failed" as const,

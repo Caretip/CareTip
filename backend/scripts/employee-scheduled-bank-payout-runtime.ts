@@ -192,7 +192,9 @@ await withEmployeeFixture(async ({ employeeId, stripeAccountId }) => {
       available: [{ amount: CHARLINE_AMOUNT_CENTS, currency: "eur" }],
       pending: [],
     }),
-    listPendingPayouts: async () => false,
+    // Like Stripe: once a standard payout exists it is pending, so a later window (the fixture due
+    // date is long past, so a successful run advances into an overdue catch-up window) is blocked.
+    listPendingPayouts: async () => createCalls > 0,
     createStandardPayout: async () => {
       createCalls += 1;
       return { id: "po_concurrent" };

@@ -43,7 +43,19 @@ export type ScheduledPayoutClaimHandle = {
   claimToken: string;
   renew: () => Promise<boolean>;
   release: () => Promise<void>;
+  /**
+   * Terminal ledger write, fenced on this claim token (`where processingClaimToken = token`).
+   * The write may clear the token; when it applies, ownership was proven at that moment, so the
+   * runner must not re-check ownership by token afterwards. Returns false when the claim was lost.
+   */
+  finalizeIfOwner: (data: Record<string, unknown>) => Promise<boolean>;
 };
+
+type PersistLedgerIfClaimOwnerFn = (args: {
+  ledgerId: string;
+  claimToken: string;
+  data: Record<string, unknown>;
+}) => Promise<boolean>;
 
 export async function tryAcquireEmployeeScheduledPayoutProcessingClaim(
   ledgerId: string,
@@ -172,12 +184,16 @@ export async function executeScheduledPayoutClaimHeartbeatWork<T>(
   renew: (ledgerId: string, claimToken: string) => Promise<boolean>,
   release: (ledgerId: string, claimToken: string) => Promise<void>,
   fn: (handle: ScheduledPayoutClaimHandle) => Promise<T>,
+  persistIfOwner?: PersistLedgerIfClaimOwnerFn,
 ): Promise<{ kind: "ok"; value: T } | { kind: "heartbeat_lost" }> {
   let heartbeatLost = false;
+  /** Set only when a fenced terminal write applied under this token. */
+  let finalized = false;
   const intervalMs = claimHeartbeatIntervalMs();
   const interval = setInterval(() => {
+    if (finalized) return;
     void renew(ledgerId, claimToken).then((ok) => {
-      if (!ok) heartbeatLost = true;
+      if (!ok && !finalized) heartbeatLost = true;
     });
   }, intervalMs);
   try {
@@ -185,7 +201,22 @@ export async function executeScheduledPayoutClaimHeartbeatWork<T>(
       claimToken,
       renew: () => renew(ledgerId, claimToken),
       release: () => release(ledgerId, claimToken),
+      finalizeIfOwner: async (data) => {
+        if (!persistIfOwner) {
+          throw new Error("finalizeIfOwner requires a fenced ledger persist function");
+        }
+        if (finalized) return false;
+        const applied = await persistIfOwner({ ledgerId, claimToken, data });
+        if (applied) {
+          finalized = true;
+          clearInterval(interval);
+        }
+        return applied;
+      },
     });
+    // The fenced terminal write proved ownership atomically and may have cleared the token,
+    // so a token-based renew here would always fail. A run that never finalized is re-checked.
+    if (finalized) return { kind: "ok", value };
     const stillOwner = await renew(ledgerId, claimToken);
     if (!stillOwner || heartbeatLost) return { kind: "heartbeat_lost" };
     return { kind: "ok", value };
@@ -211,6 +242,7 @@ export async function runWithEmployeeScheduledPayoutClaimHeartbeat<T>(
     renewEmployeeScheduledPayoutProcessingClaim,
     releaseEmployeeScheduledPayoutProcessingClaim,
     fn,
+    persistEmployeeScheduledPayoutLedgerIfClaimOwner,
   );
   if (heart.kind === "heartbeat_lost") return { kind: "heartbeat_lost" };
   return { kind: "ok", value: heart.value };
@@ -232,6 +264,7 @@ export async function runWithBusinessScheduledPayoutClaimHeartbeat<T>(
     renewBusinessScheduledPayoutProcessingClaim,
     releaseBusinessScheduledPayoutProcessingClaim,
     fn,
+    persistBusinessScheduledPayoutLedgerIfClaimOwner,
   );
   if (heart.kind === "heartbeat_lost") return { kind: "heartbeat_lost" };
   return { kind: "ok", value: heart.value };
