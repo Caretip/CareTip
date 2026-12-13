@@ -309,11 +309,16 @@
   color: hsl(var(--primary));
 }
 
+/* Up to two lines: one line truncated full names ("Maria Schnei…") in the narrower portrait column. */
 .caretip-dashboard-shell.business-dashboard .business-overview-leaderboard__name {
   min-width: 0;
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   font-size: 0.875rem;
   font-weight: 600;
   color: hsl(var(--foreground));

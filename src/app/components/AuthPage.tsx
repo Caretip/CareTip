@@ -3,9 +3,11 @@ import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useLocation } from 'react-router';
 import "@/styles/bundles/auth.css";
+import "@/styles/caretip-auth-refined.css";
 import { AuthFieldGroup } from './auth/AuthFieldGroup';
 import { AuthEmployeeVenueBanner } from './auth/AuthEmployeeVenueBanner';
-import { AuthTrustStrip } from './auth/AuthTrustStrip';
+import { AuthLegalFooter } from './auth/AuthLegalFooter';
+import { AuthCrossLaneLink } from './auth/AuthCrossLaneLink';
 import { beginAuthPostLoginTransition, isAuthPostLoginTransitionActive, subscribeAuthPostLoginTransition } from '../lib/authPostLoginTransition';
 import { isAuthLogoutTransitionActive, subscribeAuthLogoutTransition } from '../lib/authLogoutTransition';
 import {
@@ -84,14 +86,21 @@ import {
   takeGoogleRedirectHandoff,
 } from "../lib/googleOAuthRedirectWeb";
 
+/**
+ * Phones and portrait tablets get the stacked mobile shell (orange header band, white form sheet). The
+ * desktop split layout's arc only filled a corner of a tall portrait iPad and left half the screen empty.
+ * Keep in sync with caretip-mobile-web-auth.css.
+ */
+const MOBILE_WEB_AUTH_QUERY = "(max-width: 767px), (orientation: portrait) and (max-width: 1100px)";
+
 function subscribeMobileWebAuth(onChange: () => void) {
-  const mq = window.matchMedia("(max-width: 767px)");
+  const mq = window.matchMedia(MOBILE_WEB_AUTH_QUERY);
   mq.addEventListener("change", onChange);
   return () => mq.removeEventListener("change", onChange);
 }
 
 function getMobileWebAuthSnapshot() {
-  return window.matchMedia("(max-width: 767px)").matches;
+  return window.matchMedia(MOBILE_WEB_AUTH_QUERY).matches;
 }
 
 const ROLE_MISMATCH_TOAST_STYLE = { background: '#000000', color: '#ffffff' } as const;
@@ -860,7 +869,7 @@ export function AuthPage() {
     {oauthProgress ? <AuthOAuthProgress provider={oauthProgress} /> : null}
     <div
       className={cn(
-        "caretip-auth-page relative font-sans",
+        "caretip-auth-page caretip-auth-page--refined relative font-sans",
         isMobileWebAuth && "caretip-auth-page--has-mobile-web",
       )}
       // While a provider credential is exchanged the form stays mounted but out of reach.
@@ -1028,16 +1037,16 @@ export function AuthPage() {
             <div
               className="caretip-auth-oauth-divider relative flex items-center gap-3"
               role="separator"
-              aria-label={t('auth.page.dividerEmail')}
+              aria-label={t('auth.page.dividerOr')}
             >
               <div className="caretip-auth-divider-line" aria-hidden />
-              <span className="caretip-auth-oauth-divider__label">{t('auth.page.dividerEmail')}</span>
+              <span className="caretip-auth-oauth-divider__label">{t('auth.page.dividerOr')}</span>
               <div className="caretip-auth-divider-line" aria-hidden />
             </div>
 
             <AuthFieldGroup label={t('auth.page.labelEmail')} htmlFor="auth-email">
               <input
-                placeholder={t('auth.page.placeholderEmail')}
+                placeholder={t('auth.page.placeholderEmailExample')}
                 type="email"
                 id="auth-email"
                 name={FIELD.email}
@@ -1050,10 +1059,17 @@ export function AuthPage() {
             </AuthFieldGroup>
 
             {isLogin ? (
-              <AuthFieldGroup label={t('auth.page.labelPassword')} htmlFor="auth-password">
+              <AuthFieldGroup
+                label={t('auth.page.labelPassword')}
+                htmlFor="auth-password"
+                labelAside={
+                  <Link to="/forgot-password" className="caretip-auth-inline-link">
+                    {t('auth.page.forgotPassword')}
+                  </Link>
+                }
+              >
                 <div className="relative">
                   <input
-                    placeholder={t('auth.page.placeholderPassword')}
                     type={showPassword ? 'text' : 'password'}
                     id="auth-password"
                     name={FIELD.password}
@@ -1078,7 +1094,6 @@ export function AuthPage() {
                   <AuthFieldGroup label={t('auth.page.labelPassword')} htmlFor="auth-password">
                     <div className="relative">
                       <input
-                        placeholder={t('auth.page.placeholderPassword')}
                         type={showPassword ? 'text' : 'password'}
                         id="auth-password"
                         name={FIELD.password}
@@ -1123,7 +1138,6 @@ export function AuthPage() {
                   <AuthFieldGroup label={t('auth.page.labelConfirmPassword')} htmlFor="auth-confirm-password">
                     <div className="relative">
                       <input
-                        placeholder={t('auth.page.placeholderConfirmPassword')}
                         type={showConfirmPassword ? 'text' : 'password'}
                         id="auth-confirm-password"
                         name={FIELD.confirmPassword}
@@ -1199,17 +1213,6 @@ export function AuthPage() {
               ) : null}
             </div>
 
-            {isLogin && (
-              <div className="flex justify-end pt-0.5">
-                <Link
-                  to="/forgot-password"
-                  className="caretip-auth-inline-link"
-                >
-                  {t('auth.page.forgotPassword')}
-                </Link>
-              </div>
-            )}
-
             {!isLogin && authLane === 'business' ? (
               <MerchantLegalAcceptanceCheckbox
                 checked={merchantLegalAccepted}
@@ -1237,8 +1240,10 @@ export function AuthPage() {
                 : null}
             </AuthFormStatusSlot>
 
-            <AuthTrustStrip />
+            <AuthCrossLaneLink lane={authLane} isLogin={isLogin} />
 
+            {/* The Sign in / Sign up tabs already switch modes; only the invite sign-up (no tabs) needs this. */}
+            {isEmployeeJoinSignup ? (
             <p className="caretip-auth-form-footer">
               {isLogin
                 ? authLane === 'employee'
@@ -1268,6 +1273,9 @@ export function AuthPage() {
                     : t('auth.page.footerSignIn')}
               </button>
             </p>
+            ) : null}
+
+            <AuthLegalFooter />
           </form>
           ) : null}
         </SignInCard2>

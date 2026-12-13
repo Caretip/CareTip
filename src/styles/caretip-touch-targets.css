@@ -1,0 +1,83 @@
+/*
+ * Touch targets (iPad audit 2026-12-13): on touch screens, small controls get a ~44px hit area, as Apple
+ * recommends. Mouse/trackpad layouts are unchanged (everything is inside `pointer: coarse`).
+ * Where the control's look must not change, the hit area grows with an invisible ::after layer.
+ */
+@media (pointer: coarse) {
+  /* Public site footer links and language switch (were 30px / 27px tall). */
+  .caretip-site-footer-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .caretip-lang-select__trigger {
+    min-height: 2.75rem;
+  }
+
+  /* Dashboard sidebar sub-links (were 30px tall). */
+  .business-sidebar-child-link {
+    min-height: 2.75rem;
+    align-items: center;
+  }
+
+  /* "View all" style links and QR Studio actions (were 20–24px tall). */
+  .dashboard-view-all-link,
+  .qr-studio-action-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  /*
+   * Password show/hide (24×24 desktop, 32×32 mobile shell) and switches (staff active toggles, 48×28):
+   * a ~44px hit area from an invisible layer; icon position and look unchanged (both are positioned).
+   */
+  .caretip-auth-field-toggle::after,
+  .mw-auth-input__toggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.625rem;
+  }
+
+  button[role="switch"] {
+    position: relative;
+  }
+
+  button[role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem -0.25rem;
+  }
+}
+
+/*
+ * Sign-in / sign-up text links (17–26px tall): taller hit area from an invisible layer, same look.
+ * Vertical growth only, so neighbouring links never overlap.
+ */
+@media (pointer: coarse) {
+  .caretip-auth-legal-footer__link,
+  .caretip-auth-cross-lane__link,
+  .caretip-auth-back-home__link,
+  .caretip-public-back-link,
+  .mw-auth-forgot__link,
+  .mw-auth-footer__action,
+  .caretip-auth-inline-link,
+  .caretip-touch-link {
+    position: relative;
+  }
+
+  .caretip-auth-legal-footer__link::after,
+  .caretip-auth-cross-lane__link::after,
+  .caretip-auth-back-home__link::after,
+  .caretip-public-back-link::after,
+  .mw-auth-forgot__link::after,
+  .mw-auth-footer__action::after,
+  .caretip-auth-inline-link::after,
+  /* Generic opt-in for small text links elsewhere (e.g. dashboard "view all" links). */
+  .caretip-touch-link::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem 0;
+  }
+}

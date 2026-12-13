@@ -12,3 +12,5 @@
 @import "./caretip-cookie-consent.css";
 @import "./theme.css";
 @import "./caretip-mobile-perf.css";
+/* Touch-screen hit areas (pointer: coarse only) — after every component stylesheet. */
+@import "./caretip-touch-targets.css";

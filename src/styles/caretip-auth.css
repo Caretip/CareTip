@@ -933,7 +933,7 @@
     min-height: 2.625rem;
   }
 
-  .caretip-auth-oauth iframe {
+  .caretip-auth-oauth iframe:not(.caretip-oauth-gsi-host iframe) {
     min-height: 2.625rem !important;
   }
 
@@ -1172,7 +1172,7 @@
     min-height: 2.5rem;
   }
 
-  .caretip-auth-oauth iframe {
+  .caretip-auth-oauth iframe:not(.caretip-oauth-gsi-host iframe) {
     min-height: 2.5rem !important;
   }
 
@@ -1302,7 +1302,7 @@
 
   .caretip-auth-oauth,
   .caretip-auth-oauth-mount,
-  .caretip-auth-oauth iframe {
+  .caretip-auth-oauth iframe:not(.caretip-oauth-gsi-host iframe) {
     min-height: 2.35rem !important;
   }
 
@@ -2094,7 +2094,8 @@ select.caretip-auth-field {
   justify-content: center !important;
 }
 
-.caretip-auth-oauth iframe {
+/* Not Google's button iframe: Google sizes and centres that one itself (see caretip-oauth-circles.css). */
+.caretip-auth-oauth iframe:not(.caretip-oauth-gsi-host iframe) {
   min-height: 3rem !important;
   margin: 0 auto !important;
 }
@@ -2474,7 +2475,7 @@ select.caretip-auth-field {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.1875rem 0.625rem;
-  font-size: 0.625rem;
+  font-size: 0.6875rem; /* 11px (was 10px): readable on tablets */
   font-weight: 500;
   color: rgb(115 115 115);
 }

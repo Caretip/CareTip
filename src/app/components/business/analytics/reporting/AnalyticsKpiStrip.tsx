@@ -21,17 +21,22 @@ type AnalyticsKpiStripProps = {
 export function AnalyticsKpiStrip({ items, loading, className, ariaLabel }: AnalyticsKpiStripProps) {
   return (
     <section
-      className={cn("business-analytics-kpi-strip", className)}
+      className={cn("business-analytics-kpi-strip @container", className)}
       aria-label={ariaLabel}
       aria-busy={loading || undefined}
     >
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+      {/*
+        Four across only when the strip itself is wide enough (48rem). Keyed to the viewport it went
+        four-up beside the dashboard sidebar (iPad Pro portrait: 768px of content) and clipped long
+        German labels ("Trinkgeldvolumen", "Durchschnittliches Trinkgeld").
+      */}
+      <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4 sm:gap-3">
         {items.map((item) => (
           <div
             key={item.id}
-            className="rounded-lg border border-border/60 bg-muted/15 px-3 py-2.5 sm:px-3.5 sm:py-3"
+            className="min-w-0 rounded-lg border border-border/60 bg-muted/15 px-3 py-2.5 sm:px-3.5 sm:py-3"
           >
-            <p className={cn(businessUi.atAGlanceStatLabel, "mb-1 line-clamp-2")}>{item.label}</p>
+            <p className={cn(businessUi.atAGlanceStatLabel, "mb-1 line-clamp-2 hyphens-auto break-words")}>{item.label}</p>
             <p className="text-lg font-semibold tabular-nums tracking-tight text-foreground sm:text-xl">
               {item.value}
             </p>

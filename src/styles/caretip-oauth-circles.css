@@ -193,9 +193,14 @@
 }
 
 /*
- * Our control around Google's official button: full form width, our radius and outline. Google's
- * button sits centred inside and bleeds past the edges by a pixel, so its own small-radius border
- * never shows. White in both themes: that is the button's own colour.
+ * Layout box for Google's official button: full form width and the form's control height. It draws
+ * nothing itself (no border, background, clipping or focus ring): the only outline is Google's own
+ * button border, and Google draws its own focus state.
+ *
+ * It used to draw a second outline around Google's button and clip Google's edges, which relied on
+ * Google's iframe sitting at one exact offset. Google changes that offset by state (for example when the
+ * visitor has a Google session), so both outlines showed as a double line. See
+ * docs/audits/CARETIP_GOOGLE_SIGNIN_NEUTRAL_BUTTON_AUDIT.md.
  */
 .caretip-oauth-google-button__frame {
   position: relative;
@@ -205,26 +210,19 @@
   height: 46px;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  border-radius: 0.875rem;
-  background: #ffffff;
   color-scheme: light;
-  transition: box-shadow 160ms ease;
 }
 
-/* Desktop form: the squarer radius of its fields and submit button. */
+/*
+ * Desktop form: the squarer radius and 40px height of its fields. Google's medium button is scaled to
+ * this height (AuthGoogleLoginButton reads it), keeping its text close to the form's own size.
+ */
+.caretip-auth-oauth .caretip-oauth-google-button {
+  min-height: 40px;
+}
+
 .caretip-auth-oauth .caretip-oauth-google-button__frame {
-  border-radius: 0.625rem;
-}
-
-/* Drawn above the cross-origin iframe, and never in the way of the click. */
-.caretip-oauth-google-button__frame::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 1px solid #d5d3cf;
-  border-radius: inherit;
-  pointer-events: none;
+  height: 40px;
 }
 
 .caretip-oauth-google-button__frame .caretip-oauth-gsi-host {
@@ -234,14 +232,14 @@
   justify-content: center;
 }
 
-.caretip-oauth-google-button__frame:focus-within {
-  box-shadow: 0 0 0 3px rgb(235 153 44 / 0.45);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .caretip-oauth-google-button__frame {
-    transition: none;
-  }
+/*
+ * Until Google's script has rendered the button: a quiet stand-in shaped like Google's outline button
+ * (never shown together with it).
+ */
+.caretip-oauth-google-button__placeholder {
+  border: 1px solid #dadce0;
+  border-radius: 0.375rem;
+  background: #ffffff;
 }
 
 /*
@@ -283,20 +281,15 @@
 }
 
 .dark .caretip-oauth-google-button__placeholder {
+  border-color: rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.04);
 }
 
-.caretip-oauth-google-button iframe,
-.caretip-auth-oauth .caretip-oauth-google-button iframe {
-  min-height: 0 !important;
-  margin: 0 !important;
-}
-
-/* Google's iframe is 4px taller and 20px wider than its button and centres it with these margins. */
-.caretip-auth-oauth .caretip-oauth-google-button__frame .caretip-oauth-gsi-host iframe,
-.caretip-oauth-google-button__frame .caretip-oauth-gsi-host iframe {
-  margin: -2px -10px !important;
-}
+/*
+ * Google's button iframe is left exactly as Google styles it: Google sets its size and the margins that
+ * centre the button on the host box, and those differ by button state. No rule here (or in
+ * caretip-auth.css, which excludes it) may override them.
+ */
 
 @media (hover: hover) and (pointer: fine) {
   .caretip-oauth-circle:hover:not(:disabled):not(.caretip-oauth-circle--disabled) {

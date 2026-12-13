@@ -20,15 +20,24 @@ type AuthGoogleLoginButtonProps = {
 /** GIS only accepts a pixel width between 200 and 400. */
 const GSI_MIN_WIDTH = 200;
 const GSI_MAX_WIDTH = 400;
-const GSI_BUTTON_HEIGHT = 40;
-/** Google's button has a fixed 40px height: scaled evenly to our control size (see the frame's CSS). */
-const GSI_SCALE = 1.2;
 /**
- * Extra width so Google's own 1px side borders fall outside the frame, which draws the outline. Kept to
- * those borders only: the personalized button ("Continue as …" with the account email) places Google's
- * logo at its right edge, and a wider bleed cropped its padding so the logo sat jammed against our edge.
+ * Neutral button, never personalized. Google's large button turns into "Continue as <name>" with the
+ * returning visitor's name, email and photo whenever a Google session has approved this site, and Google
+ * offers no option to turn that off ("There is no API to allow websites to control whether the
+ * personalized information should be used"). The documented exception is the button size: a `medium`
+ * (or `small`) button is never personalized. So we render the medium button and scale it to our control.
+ * See docs/audits/CARETIP_GOOGLE_SIGNIN_NEUTRAL_BUTTON_AUDIT.md before changing the size.
  */
-const GSI_BLEED = 2;
+const GSI_SIZE = "medium" as const;
+/** The medium button's fixed height. */
+const GSI_BUTTON_HEIGHT = 32;
+/**
+ * Google's button is scaled evenly (aspect ratio kept, as Google's branding asks) so that its own outline
+ * is exactly our control's height and width (the CSS sets the frame size per layout). Nothing is cropped
+ * or drawn around it: the only border is Google's.
+ */
+/** Used until the frame is measured: the 44px control. */
+const GSI_DEFAULT_SCALE = 44 / GSI_BUTTON_HEIGHT;
 /** After returning to this tab, wait this long for the popup credential before offering recovery. */
 const POPUP_STALL_GRACE_MS = 4000;
 
@@ -37,7 +46,8 @@ function clampGsiWidth(px: number): number {
 }
 
 /**
- * Official GIS "Continue with Google" button, sized to the auth form width.
+ * Official GIS "Continue with Google" button (neutral: never shows the visitor's Google account), sized
+ * to the auth form width.
  * Mounts only after gsi/client loads — avoids renderButton races on undefined containers.
  */
 export function AuthGoogleLoginButton({
@@ -57,6 +67,7 @@ export function AuthGoogleLoginButton({
    * at 200px and redraw at the real width, visibly rebuilding Google's iframe on every mount.
    */
   const [width, setWidth] = useState<number | null>(null);
+  const [scale, setScale] = useState(GSI_DEFAULT_SCALE);
   /** Redirect mode: tapped, the browser is about to leave for Google. */
   const [leavingForGoogle, setLeavingForGoogle] = useState(false);
   const attemptRef = useRef(false);
@@ -70,7 +81,13 @@ export function AuthGoogleLoginButton({
     const el = hostRef.current;
     if (!el) return;
     const measure = () => {
-      const next = clampGsiWidth(el.getBoundingClientRect().width / GSI_SCALE + GSI_BLEED);
+      // Outer box of the frame (the loading placeholder has the same outer size as the real frame).
+      const frame = el.querySelector<HTMLElement>(".caretip-oauth-google-button__frame");
+      const frameHeight = frame?.offsetHeight ?? 0;
+      const frameWidth = frame?.offsetWidth || el.getBoundingClientRect().width;
+      const nextScale = frameHeight > 0 ? frameHeight / GSI_BUTTON_HEIGHT : GSI_DEFAULT_SCALE;
+      const next = clampGsiWidth(frameWidth / nextScale);
+      setScale((prev) => (Math.abs(prev - nextScale) < 0.001 ? prev : nextScale));
       setWidth((prev) => (prev === next ? prev : next));
     };
     measure();
@@ -157,9 +174,10 @@ export function AuthGoogleLoginButton({
             onSuccess={handleSuccess}
             onError={handleError}
             useOneTap={false}
+            auto_select={false}
             type="standard"
             theme="outline"
-            size="large"
+            size={GSI_SIZE}
             text="continue_with"
             shape="rectangular"
             logo_alignment="center"
@@ -167,7 +185,7 @@ export function AuthGoogleLoginButton({
             {...(redirect ? { ux_mode: "redirect" as const, login_uri: loginUri } : {})}
             containerProps={{
               className: "caretip-oauth-gsi-host",
-              style: { width, height: GSI_BUTTON_HEIGHT, transform: `scale(${GSI_SCALE})` },
+              style: { width, height: GSI_BUTTON_HEIGHT, transform: `scale(${scale})` },
             }}
           />
         </div>
@@ -176,7 +194,7 @@ export function AuthGoogleLoginButton({
         <div
           className="caretip-oauth-google-button__unavailable"
           role="note"
-          style={{ minHeight: GSI_BUTTON_HEIGHT }}
+          style={{ minHeight: 40 }}
         >
           <Info className="caretip-oauth-google-button__unavailable-icon" aria-hidden="true" />
           <span>{t("auth.oauth.googleUnavailable")}</span>

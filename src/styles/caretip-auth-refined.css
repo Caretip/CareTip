@@ -1,0 +1,464 @@
+/*
+ * Sign-in / sign-up form refinement (AuthPage only: everything is scoped to .caretip-auth-page--refined,
+ * so the join, forgot-password and admin pages that share the auth bundle are untouched).
+ *
+ * - Desktop: no card. The form sits directly on the page canvas, a ~400px column beside the brand panel.
+ * - One control height (44px) for fields, the Google button and the submit button, desktop and mobile.
+ *   The Google button rescales itself from its frame height (AuthGoogleLoginButton).
+ * - Orange only for the primary action: the Sign in / Sign up switch is a neutral segmented control.
+ * - A quiet lowercase "or" divider; "Forgot password?" on the password label row.
+ * - Cross-role link and a one-line security + legal footer.
+ */
+
+.caretip-auth-page--refined {
+  --caretip-auth-control-h: 2.75rem;
+}
+
+/* ---------- Desktop (the mobile shell takes over below 768px) ---------- */
+
+@media (min-width: 768px) {
+  /*
+   * No card in either mode: the form sits on the plain page canvas.
+   * !important only for the border: caretip-public-web-design.css sets a hairline with !important.
+   */
+  .caretip-auth-page--refined .caretip-auth-card,
+  .dark .caretip-auth-page--refined .caretip-auth-card {
+    border-color: transparent !important;
+    background: transparent;
+    box-shadow: none;
+    padding-inline: 0.25rem;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-card-wrap,
+  .caretip-auth-page--refined .caretip-auth-card-wrap--signup {
+    max-width: 25rem;
+  }
+
+  /*
+   * Sign in ↔ Sign up: the brand arc slides across (caretip-auth.css, 1.8s) and the layout mirrors with it.
+   * Sign in: arc + text on the left, form on the right. Sign up: arc + text on the right, form on the left.
+   * The text column rides along with the arc and the form moves to the white side, in the same motion.
+   * Sign up's arc position mirrors sign in's (right: 54% → its mirror, right: 46% shifted by its width).
+   */
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-curved-blob {
+    right: 46%;
+    transform: translate(100%, -50%);
+  }
+
+  .caretip-auth-page--refined .caretip-auth-curved-brand,
+  .caretip-auth-page--refined .caretip-auth-curved-container > .caretip-auth-split-layout__panel {
+    transition: transform 1.8s ease-in-out;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-curved-brand {
+    transform: translateX(calc(100vw - 100%));
+  }
+
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up > .caretip-auth-split-layout__panel {
+    transform: translateX(calc(100% - 100vw));
+  }
+
+  /*
+   * While the arc sweeps across (only during a Sign in ↔ Sign up switch, set by AuthCurvedBlobShell), the
+   * form fades out, stays hidden while the arc passes over it, and fades back in on the white side.
+   * Measured overlap with the arc: ~300ms–1500ms of the 1.8s slide (both directions, 1024–1920px): out by ~235ms, back from ~1550ms.
+   */
+  .caretip-auth-page--refined .caretip-auth-curved-container--switching-to-signup > .caretip-auth-split-layout__panel {
+    animation: caretip-auth-form-sweep-a 1.8s ease-in-out both;
+    pointer-events: none;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-curved-container--switching-to-signin > .caretip-auth-split-layout__panel {
+    animation: caretip-auth-form-sweep-b 1.8s ease-in-out both;
+    pointer-events: none;
+  }
+
+  /* The text sits on the orange arc in both modes (sign up used to give it a cream panel of its own). */
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing,
+  .dark .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing {
+    background: transparent;
+  }
+
+  /*
+   * Sign up mirrors sign in: the text hugs the right edge (sign in: the left edge) and is right-aligned,
+   * so it follows the arc's curve instead of running onto the white side. Paddings are sign in's, swapped.
+   */
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing__inner {
+    margin-left: auto;
+    padding-left: 1.25rem;
+    padding-right: 1.5rem;
+    text-align: right;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing {
+    padding-left: 1rem;
+    padding-right: 0;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-back-home--marketing {
+    align-self: flex-end;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing__body {
+    margin-left: auto;
+    margin-right: 0;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-card-brand {
+    margin-bottom: 1.25rem;
+  }
+
+  /* Employee pages show a heading ("Team sign-in") above the tabs. */
+  .caretip-auth-page--refined .caretip-auth-card .caretip-auth-header {
+    margin-bottom: 0.75rem;
+  }
+
+  /* Neutral segmented control: white pill on a light track. Orange stays for the submit button. */
+  .caretip-auth-page--refined .caretip-auth-tabs {
+    margin-bottom: 1rem;
+    border-color: transparent;
+    background: rgb(23 20 17 / 0.06);
+    padding: 0.1875rem;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-tabs button {
+    padding-block: 0.45rem;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-tab-active {
+    background: #ffffff;
+    color: #171411;
+    box-shadow:
+      0 1px 2px rgb(23 20 17 / 0.08),
+      0 0 0 1px rgb(23 20 17 / 0.04);
+  }
+
+  .caretip-auth-page--refined .caretip-auth-tab-idle {
+    color: rgb(82 82 82);
+  }
+
+  .caretip-auth-page--refined .caretip-auth-tab-idle:hover {
+    background-color: rgb(255 255 255 / 0.55);
+    color: #171411;
+  }
+
+  .dark .caretip-auth-page--refined .caretip-auth-tabs {
+    background: rgb(255 255 255 / 0.06);
+  }
+
+  .dark .caretip-auth-page--refined .caretip-auth-tab-active {
+    background: rgb(255 255 255 / 0.14);
+    color: #ffffff;
+    box-shadow: none;
+  }
+
+  .dark .caretip-auth-page--refined .caretip-auth-tab-idle {
+    color: rgb(163 163 163);
+  }
+
+  .caretip-auth-page--refined .caretip-auth-form {
+    gap: 0.75rem;
+  }
+
+  /* One control height. */
+  .caretip-auth-page--refined .caretip-auth-card .caretip-auth-field {
+    min-height: var(--caretip-auth-control-h);
+    height: var(--caretip-auth-control-h);
+    padding-block: 0;
+    font-size: 0.9375rem;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-card .caretip-auth-submit.caretip-btn-primary {
+    min-height: var(--caretip-auth-control-h);
+    height: var(--caretip-auth-control-h);
+    margin-top: 0.25rem;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-card .caretip-auth-submit--secondary {
+    min-height: var(--caretip-auth-control-h);
+    height: var(--caretip-auth-control-h);
+  }
+
+  .caretip-auth-page--refined .caretip-auth-oauth,
+  .caretip-auth-page--refined .caretip-auth-oauth .caretip-oauth-google-button {
+    min-height: var(--caretip-auth-control-h);
+  }
+
+  .caretip-auth-page--refined .caretip-auth-oauth .caretip-oauth-google-button__frame {
+    height: var(--caretip-auth-control-h);
+  }
+
+  /* Divider: a small lowercase "or" between two short hairlines. */
+  .caretip-auth-page--refined .caretip-auth-oauth-divider {
+    margin-block: 0.25rem;
+    gap: 0.75rem;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-oauth-divider__label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: rgb(82 82 82);
+  }
+
+  .dark .caretip-auth-page--refined .caretip-auth-oauth-divider__label {
+    color: rgb(163 163 163);
+  }
+
+  .caretip-auth-page--refined .caretip-auth-divider-line {
+    height: 1px;
+    background: rgb(23 20 17 / 0.1);
+  }
+
+  .dark .caretip-auth-page--refined .caretip-auth-divider-line {
+    background: rgb(255 255 255 / 0.12);
+  }
+
+  /*
+   * Empty message slots (error, resend, status) take no room: each would still add the form's 12px gap,
+   * which left ~40px of nothing above the submit button. They stay rendered (the error slot is the
+   * aria-live region) and the negative margin cancels the gap until a message appears.
+   */
+  .caretip-auth-page--refined .caretip-auth-form > .caretip-auth-error-slot:empty,
+  .caretip-auth-page--refined .caretip-auth-form > .caretip-auth-resend-slot:empty,
+  .caretip-auth-page--refined .caretip-auth-form > .caretip-auth-form-status-slot:empty {
+    min-height: 0;
+    margin-top: -0.75rem;
+  }
+
+  /* Without the card, the old fixed card height only clipped the sign-up footer. Fit the viewport. */
+  .caretip-auth-page--refined .caretip-auth-card--stable,
+  .caretip-auth-page--refined .caretip-auth-card--stable.caretip-auth-card--signin,
+  .caretip-auth-page--refined .caretip-auth-card--stable.caretip-auth-card--signup {
+    max-height: calc(100dvh - 1.5rem);
+  }
+}
+
+/* Label row: label left, link right (both layouts use it through AuthFieldGroup / AuthInput). */
+.caretip-auth-page--refined .caretip-auth-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.caretip-auth-page--refined .caretip-auth-label-row .caretip-auth-label {
+  margin-bottom: 0;
+}
+
+.caretip-auth-page--refined .caretip-auth-label-row .caretip-auth-inline-link {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.caretip-auth-page--refined .caretip-auth-label-row + * {
+  margin-top: 0.15rem;
+}
+
+/* Cross-role link: "Employee? Sign in here →". */
+.caretip-auth-page--refined .caretip-auth-cross-lane {
+  margin: 0.25rem 0 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: rgb(82 82 82);
+}
+
+.dark .caretip-auth-page--refined .caretip-auth-cross-lane {
+  color: rgb(163 163 163);
+}
+
+.caretip-auth-page--refined .caretip-auth-cross-lane__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+  color: #171411;
+  text-decoration: underline;
+  text-decoration-color: #eb992c;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.dark .caretip-auth-page--refined .caretip-auth-cross-lane__link {
+  color: #ffffff;
+}
+
+.caretip-auth-page--refined .caretip-auth-cross-lane__icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* One quiet line: security note · Privacy · Imprint. */
+.caretip-auth-page--refined .caretip-auth-legal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  margin: 1rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: rgb(115 115 115);
+}
+
+.caretip-auth-page--refined .caretip-auth-legal-footer__secure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.caretip-auth-page--refined .caretip-auth-legal-footer__icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  flex: none;
+}
+
+.caretip-auth-page--refined .caretip-auth-legal-footer__link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgb(115 115 115 / 0.4);
+  text-underline-offset: 0.2em;
+}
+
+.caretip-auth-page--refined .caretip-auth-legal-footer__link:hover {
+  color: #171411;
+  text-decoration-color: currentColor;
+}
+
+.dark .caretip-auth-page--refined .caretip-auth-legal-footer {
+  color: rgb(163 163 163);
+}
+
+.dark .caretip-auth-page--refined .caretip-auth-legal-footer__link:hover {
+  color: #ffffff;
+}
+
+/* ---------- Mobile shell ---------- */
+
+.caretip-auth-page--refined .mw-auth {
+  --mw-field-h: var(--caretip-auth-control-h);
+  --mw-btn-h: var(--caretip-auth-control-h);
+}
+
+.caretip-auth-page--refined .mw-auth-input {
+  padding-block: 0;
+  height: var(--mw-field-h);
+}
+
+.caretip-auth-page--refined .mw-auth .caretip-oauth-google-button {
+  min-height: var(--caretip-auth-control-h);
+}
+
+.caretip-auth-page--refined .mw-auth .caretip-oauth-google-button__frame {
+  height: var(--caretip-auth-control-h);
+}
+
+.caretip-auth-page--refined .mw-auth-field__label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.caretip-auth-page--refined .mw-auth-field__label-row .mw-auth-forgot__link {
+  white-space: nowrap;
+}
+
+.caretip-auth-page--refined .mw-auth-divider {
+  margin: 0;
+  color: var(--mw-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.caretip-auth-page--refined .mw-auth-footer {
+  margin-top: 1.5rem;
+  padding-top: 0;
+}
+
+.caretip-auth-page--refined .mw-auth-cross-lane {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.caretip-auth-page--refined .mw-auth-legal-footer {
+  margin-top: auto;
+  padding-top: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caretip-auth-page--refined .caretip-auth-curved-brand,
+  .caretip-auth-page--refined .caretip-auth-curved-container > .caretip-auth-split-layout__panel {
+    transition: none;
+  }
+
+  /* The switch is instant here, so there is no sweep to hide the form from. */
+  .caretip-auth-page--refined .caretip-auth-curved-container--switching-to-signup > .caretip-auth-split-layout__panel,
+  .caretip-auth-page--refined .caretip-auth-curved-container--switching-to-signin > .caretip-auth-split-layout__panel {
+    animation: none;
+    pointer-events: auto;
+  }
+}
+
+/* Sign up's mirrored text paddings at the wider breakpoints (sign in's values, left and right swapped). */
+@media (min-width: 1024px) {
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing__inner {
+    padding-left: 1.5rem;
+    padding-right: 2rem;
+  }
+}
+
+/*
+ * 1024–1279px: sign up's description is longer than sign in's; at its full width its first line ran past
+ * the arc's edge onto the white side. A narrower measure keeps it on the orange.
+ */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing__body {
+    max-width: 17rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .caretip-auth-page--refined .caretip-auth-curved-container--sign-up .caretip-auth-marketing__inner {
+    padding-right: 2.75rem;
+  }
+}
+
+/* Two identical sets, one per direction, so switching back mid-slide restarts the fade. */
+@keyframes caretip-auth-form-sweep-a {
+  0% { opacity: 1; }
+  13% { opacity: 0; }
+  86% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes caretip-auth-form-sweep-b {
+  0% { opacity: 1; }
+  13% { opacity: 0; }
+  86% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/*
+ * Portrait tablets use the stacked mobile shell (AuthPage MOBILE_WEB_AUTH_QUERY). caretip-auth.css locks
+ * the auth page to the screen height from 768px for the desktop split layout; release it so the shell
+ * (e.g. the sign-up form) scrolls, and give the sheet a tablet width.
+ */
+@media (min-width: 768px) and (max-width: 1100px) and (orientation: portrait) {
+  .caretip-auth-page.caretip-auth-page--has-mobile-web {
+    height: auto;
+    max-height: none;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .caretip-auth-page--refined .mw-auth-hero,
+  .caretip-auth-page--refined .mw-auth-card {
+    --mw-gutter: max(2.5rem, calc((100% - 30rem) / 2));
+  }
+}

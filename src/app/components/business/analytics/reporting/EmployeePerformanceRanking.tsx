@@ -40,7 +40,7 @@ export const EmployeePerformanceRanking = memo(function EmployeePerformanceRanki
         <h3 className={businessUi.cardTitle}>{t("business.tips.analytics.sections.employees")}</h3>
         <Link
           to="/dashboard/team/performance?tab=leaderboard"
-          className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+          className="caretip-touch-link text-xs font-medium text-primary underline-offset-2 hover:underline"
         >
           {t("business.team.nav.topPerformers")}
         </Link>

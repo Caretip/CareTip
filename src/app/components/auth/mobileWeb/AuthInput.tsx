@@ -6,21 +6,33 @@ type AuthInputProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   passwordToggle?: boolean;
   trailing?: ReactNode;
+  /** Right-aligned on the label row, e.g. the "Forgot password?" link next to "Password". */
+  labelAside?: ReactNode;
 };
 
 export const AuthInput = forwardRef<HTMLInputElement, AuthInputProps>(function AuthInput(
-  { label, passwordToggle = false, trailing, className, type, id, ...props },
+  { label, passwordToggle = false, trailing, labelAside, className, type, id, ...props },
   ref,
 ) {
   const [revealed, setRevealed] = useState(false);
   const inputId = id ?? props.name;
   const resolvedType = passwordToggle ? (revealed ? "text" : "password") : type;
+  const labelEl = (
+    <label htmlFor={inputId} className="mw-auth-field__label">
+      {label}
+    </label>
+  );
 
   return (
     <div className="mw-auth-field">
-      <label htmlFor={inputId} className="mw-auth-field__label">
-        {label}
-      </label>
+      {labelAside ? (
+        <div className="mw-auth-field__label-row">
+          {labelEl}
+          {labelAside}
+        </div>
+      ) : (
+        labelEl
+      )}
       <div className="mw-auth-field__control">
         <input
           ref={ref}

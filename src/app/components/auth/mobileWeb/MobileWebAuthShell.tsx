@@ -11,6 +11,8 @@ import { AuthInput } from "./AuthInput";
 import { OTPInput } from "./OTPInput";
 import { SocialLoginRow } from "./SocialLoginRow";
 import { MerchantLegalAcceptanceCheckbox } from "@/app/components/legal/MerchantLegalAcceptanceCheckbox";
+import { AuthLegalFooter } from "@/app/components/auth/AuthLegalFooter";
+import { AuthCrossLaneLink } from "@/app/components/auth/AuthCrossLaneLink";
 import type { OAuthProviderId } from "@/app/lib/oauthProviderIds";
 import "@/styles/caretip-mobile-web-auth.css";
 
@@ -220,6 +222,26 @@ export function MobileWebAuthShell({
               style={{ display: "none" }}
             />
 
+            <SocialLoginRow
+              disabled={busy}
+              isLogin={isLogin}
+              role={_role}
+              name={name}
+              inviteCode={inviteCode}
+              merchantLegalAccepted={merchantLegalAccepted}
+              allowSocialSignUp={allowSocialSignUp}
+              blockedTitle={
+                !isLogin && !isEmployee && !merchantLegalAccepted
+                  ? t("auth.merchantLegalAcceptance.requiredError")
+                  : undefined
+              }
+              onSocialCredential={onSocialCredential}
+            />
+
+            <div className="mw-auth-divider" role="separator">
+              {t("auth.page.dividerOr")}
+            </div>
+
             {!isLogin ? (
               <AuthInput
                 label={t("auth.mobileWebAuth.labelName")}
@@ -239,7 +261,7 @@ export function MobileWebAuthShell({
               type="email"
               inputMode="email"
               autoComplete="email"
-              placeholder={t("auth.mobileWebAuth.placeholderEmail")}
+              placeholder={t("auth.page.placeholderEmailExample")}
               value={email}
               onChange={(e) => onEmailChange(e.target.value)}
               disabled={busy}
@@ -250,7 +272,13 @@ export function MobileWebAuthShell({
               name="password"
               passwordToggle
               autoComplete={isLogin ? "current-password" : "new-password"}
-              placeholder="********"
+              labelAside={
+                isLogin ? (
+                  <Link to="/forgot-password" className="mw-auth-forgot__link">
+                    {t("auth.page.forgotPassword")}
+                  </Link>
+                ) : undefined
+              }
               value={password}
               onChange={(e) => onPasswordChange(e.target.value)}
               disabled={busy}
@@ -262,20 +290,13 @@ export function MobileWebAuthShell({
                 name="confirmPassword"
                 passwordToggle
                 autoComplete="new-password"
-                placeholder="********"
                 value={confirmPassword}
                 onChange={(e) => onConfirmPasswordChange(e.target.value)}
                 disabled={busy}
               />
             ) : null}
 
-            {isLogin ? (
-              <div className="mw-auth-forgot">
-                <Link to="/forgot-password" className="mw-auth-forgot__link">
-                  {t("auth.page.forgotPassword")}
-                </Link>
-              </div>
-            ) : !isEmployee ? (
+            {!isLogin && !isEmployee ? (
               <MerchantLegalAcceptanceCheckbox
                 checked={merchantLegalAccepted}
                 onCheckedChange={(v) => onMerchantLegalAcceptedChange?.(v)}
@@ -306,28 +327,6 @@ export function MobileWebAuthShell({
             >
               {isLogin ? t("auth.mobileWebAuth.logIn") : t("auth.mobileWebAuth.signUp")}
             </AuthButton>
-
-            <div className="mw-auth-divider" role="separator">
-              {isLogin
-                ? t("auth.mobileWebAuth.orSignInWith")
-                : t("auth.mobileWebAuth.orSignUpWith")}
-            </div>
-
-            <SocialLoginRow
-              disabled={busy}
-              isLogin={isLogin}
-              role={_role}
-              name={name}
-              inviteCode={inviteCode}
-              merchantLegalAccepted={merchantLegalAccepted}
-              allowSocialSignUp={allowSocialSignUp}
-              blockedTitle={
-                !isLogin && !isEmployee && !merchantLegalAccepted
-                  ? t("auth.merchantLegalAcceptance.requiredError")
-                  : undefined
-              }
-              onSocialCredential={onSocialCredential}
-            />
           </form>
 
           <p className="mw-auth-footer">
@@ -343,6 +342,10 @@ export function MobileWebAuthShell({
               {isLogin ? t("auth.mobileWebAuth.signUpLink") : t("auth.mobileWebAuth.signInLink")}
             </button>
           </p>
+
+          <AuthCrossLaneLink lane={authLane} isLogin={isLogin} className="mw-auth-cross-lane" />
+
+          <AuthLegalFooter className="mw-auth-legal-footer" />
         </AuthCard>
       </div>
     </div>

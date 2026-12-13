@@ -333,9 +333,10 @@ export function CustomerFeedbackPage() {
     <div className="space-y-5 pt-2 sm:space-y-6 sm:pt-4">
       <CustomerFeedbackMetricsStrip items={metricItems} loading={loading} />
 
-      <div className="caretip-feedback-filter-toolbar flex flex-col gap-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="relative lg:col-span-2">
+      {/* Filter columns follow the toolbar's width: five across beside the sidebar truncated the labels. */}
+      <div className="caretip-feedback-filter-toolbar @container flex flex-col gap-3">
+        <div className="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-5">
+          <div className="relative @4xl:col-span-2">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden

@@ -67,6 +67,59 @@ if (
   fail("GoogleLogin must be the standard rectangular button with a clamped pixel width");
 }
 
+// Neutral button: Google personalizes the large button ("Continue as <name>" + email + photo) for
+// returning visitors and offers no opt-out; medium/small buttons are documented as never personalized.
+if (
+  /const GSI_SIZE = "(medium|small)" as const;/.test(googleButton) &&
+  googleButton.includes("size={GSI_SIZE}") &&
+  !/size="large"/.test(googleButton)
+) {
+  pass("GIS renders the medium button, which Google never personalizes with the visitor's account");
+} else {
+  fail('GoogleLogin must use size "medium" (or "small"): the large button shows the returning user\'s name, email and photo');
+}
+
+if (
+  googleButton.includes("useOneTap={false}") &&
+  googleButton.includes("auto_select={false}") &&
+  !googleButton.includes("login_hint") &&
+  !googleButton.includes("use_fedcm_for_button") &&
+  !/useGoogleOneTapLogin|google\.accounts\.id\.prompt/.test(row + googleButton)
+) {
+  pass("No One Tap, auto-select or login_hint: no account is shown or picked before the user clicks");
+} else {
+  fail("Google sign-in must not enable One Tap, auto_select or login_hint");
+}
+
+// One border, Google's own. CareTip's frame draws nothing around the button: a CareTip outline plus
+// cropping relied on Google's iframe sitting at one exact offset, which Google changes by state (e.g. a
+// visitor with a Google session), and both outlines then showed as a double line.
+const frameRules = [...css.matchAll(/([^{}]*\.caretip-oauth-google-button__frame(?![\w-])[^{}]*)\{([^}]*)\}/g)]
+  .filter(([, sel]) => !sel.includes("__placeholder"))
+  .map(([, , body]) => body)
+  .join("\n");
+if (
+  !/(^|[^-])border(-top|-bottom|-left|-right)?\s*:/.test(frameRules) &&
+  !/overflow\s*:\s*hidden/.test(frameRules) &&
+  !/(^|[^-])background(-color)?\s*:/.test(frameRules) &&
+  !/box-shadow\s*:/.test(frameRules) &&
+  !/\.caretip-oauth-google-button__frame(::(after|before)|:focus)/.test(css) &&
+  !/BLEED/.test(googleButton)
+) {
+  pass("Google button shows only Google's own border (CareTip's frame draws no outline, background or crop)");
+} else {
+  fail("The Google frame must not draw a border, background, box-shadow or ::after/::before, nor crop Google's button");
+}
+
+// Google positions its own iframe (inline size + margins that centre the button). An !important author
+// rule beats that inline style, so none may target Google's iframe.
+const iframeOverride = /\.caretip-oauth-(google-button|gsi-host)[^{}]*iframe[^{}]*\{[^}]*(margin|min-height|height)\s*:[^;]*!important/;
+if (!iframeOverride.test(css) && /\.caretip-auth-oauth iframe:not\(\.caretip-oauth-gsi-host iframe\)/.test(authCss) && !/\.caretip-auth-oauth iframe\s*[{,]/.test(authCss)) {
+  pass("Google's iframe keeps Google's own size and margins (no !important overrides)");
+} else {
+  fail("No CSS may force margin/height on Google's button iframe; caretip-auth.css iframe rules must exclude .caretip-oauth-gsi-host");
+}
+
 if (!row.includes("caretip-oauth-circle__gsi") && !row.includes("OAUTH_LOGO_SRC.google")) {
   pass("No branded logo overlay sits on top of the GIS iframe");
 } else {
@@ -89,20 +142,14 @@ if (
   fail("Google button must not apply :active/:hover transforms over the GIS iframe");
 }
 
-if (css.includes("touch-action: manipulation") && css.includes("margin: 0 !important")) {
-  pass("GIS iframe has no auto-margin and keeps touch-action: manipulation");
+if (css.includes("touch-action: manipulation")) {
+  pass("Google button keeps touch-action: manipulation");
 } else {
-  fail("GIS iframe layout must reset auth.css iframe margin");
+  fail("Google button must keep touch-action: manipulation");
 }
 
-if (css.includes(".caretip-auth-oauth .caretip-oauth-google-button iframe")) {
-  pass("GIS iframe rules beat .caretip-auth-oauth iframe min-height/margin");
-} else {
-  fail("Need a more-specific GIS iframe override than caretip-auth.css");
-}
-
-if (authCss.includes(".caretip-auth-oauth iframe") && authCss.includes("min-height: 3rem !important")) {
-  pass("caretip-auth.css still has generic oauth iframe rules (GIS override lives in circles CSS)");
+if (authCss.includes(".caretip-auth-oauth iframe:not(.caretip-oauth-gsi-host iframe)") && authCss.includes("min-height: 3rem !important")) {
+  pass("caretip-auth.css keeps its generic oauth iframe rules for other iframes only");
 } else {
   fail("Unexpected caretip-auth.css oauth iframe drift");
 }

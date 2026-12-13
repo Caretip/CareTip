@@ -621,13 +621,14 @@
   transform: translateX(1.2rem);
 }
 
-@media (min-width: 768px) {
+/* Shell for phones and portrait tablets (MOBILE_WEB_AUTH_QUERY in AuthPage.tsx); hidden elsewhere. */
+@media (min-width: 768px) and (orientation: landscape), (min-width: 1101px) {
   .mw-auth {
     display: none !important;
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
   .caretip-auth-page--has-mobile-web > .caretip-auth-split-layout--curved,
   .caretip-auth-page--has-mobile-web > .caretip-auth-curved-container,
   .caretip-auth-page--has-mobile-web .caretip-auth-desktop-only {

@@ -299,14 +299,18 @@ export function TipDistributionPage() {
               </section>
             ) : null}
 
-            <section>
+            {/*
+              Table vs. list follows the section's own width (container query), not the screen: beside
+              the dashboard sidebar a 1024px iPad has 768px of content, too narrow for these tables.
+            */}
+            <section className="@container">
               <h2 className="tip-distribution-section-title">{t("business.tipDistribution.ready.title")}</h2>
 
               {awaitingEmployees.length === 0 ? (
                 <TipDistributionReadyEmpty />
               ) : (
                 <>
-              <div className="tip-distribution-table-wrap hidden lg:block">
+              <div className="tip-distribution-table-wrap hidden @3xl:block">
                 <table className="tip-distribution-table">
                   <thead>
                     <tr>
@@ -350,7 +354,7 @@ export function TipDistributionPage() {
                 </table>
               </div>
 
-              <div className={cn(businessUi.mobileList, "lg:hidden")}>
+              <div className={cn(businessUi.mobileList, "@3xl:hidden")}>
                   {awaitingEmployees.map((row) => (
                     <div key={row.employeeId ?? "unknown"} className={businessUi.mobileCard}>
                       <p className="font-medium">
@@ -397,9 +401,9 @@ export function TipDistributionPage() {
               )}
             </section>
 
-            <section>
+            <section className="@container">
               <h2 className="tip-distribution-section-title">{t("business.tipDistribution.history.title")}</h2>
-              <div className="lg:hidden">
+              <div className="@3xl:hidden">
                 {history.length === 0 ? (
                   <p className="py-4 text-sm text-muted-foreground">{t("business.tipDistribution.history.empty")}</p>
                 ) : (
@@ -423,7 +427,7 @@ export function TipDistributionPage() {
                   ))
                 )}
               </div>
-              <div className="tip-distribution-table-wrap hidden lg:block">
+              <div className="tip-distribution-table-wrap hidden @3xl:block">
                 <table className="tip-distribution-table">
                   <thead>
                     <tr>

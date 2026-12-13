@@ -84,12 +84,17 @@ export const PeriodInsightMetrics = memo(function PeriodInsightMetrics({
   ];
 
   return (
-    <div className={cn(businessUi.cardStatic, "p-4 sm:p-5", className)}>
+    <div className={cn(businessUi.cardStatic, "@container p-4 sm:p-5", className)}>
       <h3 className={businessUi.cardTitle}>{t("business.tips.analytics.sections.periodDetail")}</h3>
-      <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/*
+        Columns follow the card's own width, not the screen: this card sits beside another, so with the
+        dashboard sidebar a screen-based lg:grid-cols-3 gave ~100px columns and "Durchschnittliches"
+        ran into the next column.
+      */}
+      <dl className="mt-3 grid gap-4 @sm:grid-cols-2 @xl:grid-cols-3">
         {items.map((item) => (
-          <div key={item.id}>
-            <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
+          <div key={item.id} className="min-w-0">
+            <dt className="hyphens-auto break-words text-xs font-medium text-muted-foreground">{item.label}</dt>
             <dd className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight">{item.value}</dd>
             <dd className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{item.hint}</dd>
           </div>

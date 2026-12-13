@@ -1,0 +1,91 @@
+/*
+ * Landing hero — portrait tablets (iPad mini / Air / Pro, 600–1100px wide, portrait).
+ *
+ * These widths used to get either the phone composition (≤767px: headline lines capped at 13.5ch, so
+ * eight 1–2 word lines on an iPad mini) or a short desktop crop (56–59% of the screen, 47–59px
+ * headline, phone-sized buttons). Tablets get their own composition: a tall hero, the copy vertically
+ * centred with tablet margins, a desktop-like four-line headline, readable body text and full-size
+ * buttons. Landscape iPads keep the desktop hero, which already fits.
+ *
+ * Loaded last in bundles/landing.css. Selectors start at `html body` and repeat class names (6 class
+ * levels) because several earlier hero
+ * layers (hero-fullbg, trickyfresh-redesign, landing-cta-size) set these properties with !important;
+ * !important is used here only for those same properties.
+ */
+@media (min-width: 600px) and (max-width: 1100px) and (orientation: portrait) {
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg {
+    --caretip-hero-tablet-gutter: clamp(2.5rem, 6vw, 4rem);
+    min-height: min(86svh, 66rem) !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-top: calc(5.5rem + env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: 3.5rem !important;
+  }
+
+  /* The inner wrapper already fills the hero's height: centre the copy in it (a touch above centre). */
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-full-bg-inner {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    padding-inline: var(--caretip-hero-tablet-gutter) !important;
+    padding-bottom: 6svh !important;
+  }
+
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-full-bg-content,
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-copy-block {
+    width: 100%;
+    max-width: 38rem !important;
+    margin-inline: 0 !important;
+    padding-inline: 0 !important;
+  }
+
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-brand-tagline__text {
+    font-size: 0.8125rem !important;
+    letter-spacing: 0.16em;
+  }
+
+  /* Desktop-like headline: four lines, not the phone's one-or-two words per line. */
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg h1.caretip-hero-headline {
+    width: 100%;
+    max-width: 38rem !important;
+    margin-top: 0.875rem;
+    font-size: clamp(3.75rem, 7.4vw, 4.75rem) !important;
+    line-height: 1.02 !important;
+  }
+
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-headline-line--controlled,
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-headline-line--static,
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-headline-rotating-stack {
+    max-width: 100% !important;
+    font-size: inherit !important;
+  }
+
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-headline-line--controlled *,
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-headline-line--static * {
+    font-size: inherit !important;
+  }
+
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-subtitle,
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-description-block {
+    max-width: 30rem !important;
+    margin-top: 1.375rem !important;
+    font-size: 1.25rem !important;
+    line-height: 1.5 !important;
+  }
+
+  /* Full-size buttons, side by side. */
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-cta-row {
+    margin-top: 2rem !important;
+    gap: 0.875rem !important;
+    flex-wrap: wrap;
+  }
+
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-cta-row a,
+  html body .caretip-landing.caretip-landing .caretip-hero-section.caretip-hero-section--full-bg.caretip-hero-section--full-bg .caretip-hero-cta-row button {
+    height: 3.25rem !important;
+    min-height: 3.25rem !important;
+    padding-inline: 1.75rem !important;
+    font-size: 1rem !important;
+  }
+}
