@@ -293,14 +293,22 @@
   color: var(--mw-ink);
 }
 
+/* Inline legal links: ink + hairline (small orange text on white is hard to read). */
 .mw-auth-checkbox__link {
-  color: var(--mw-orange);
-  font-weight: 600;
-  text-decoration: none;
+  color: var(--mw-ink);
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(23 20 17 / 0.28);
+  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease;
 }
 
 .mw-auth-checkbox__link:hover {
-  text-decoration: underline;
+  text-decoration-color: var(--mw-orange);
+  text-decoration-thickness: 1.5px;
 }
 
 .mw-auth-btn {
@@ -509,7 +517,15 @@
 }
 
 .mw-auth-footer__action:hover {
-  text-decoration: underline;
+  text-decoration-color: var(--mw-orange);
+  text-decoration-thickness: 1.5px;
+}
+
+.mw-auth-footer__action:focus-visible,
+.mw-auth-checkbox__link:focus-visible {
+  outline: 2px solid var(--mw-orange);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 
 .mw-auth-error {
@@ -815,10 +831,13 @@
 
 .mw-auth-footer__action {
   color: var(--mw-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--mw-orange);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(23 20 17 / 0.28);
+  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -979,9 +998,15 @@
 
   .caretip-auth-page.caretip-auth-recovery-stage .caretip-auth-footer-link a {
     color: hsl(var(--foreground));
-    text-decoration: underline;
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: hsl(var(--foreground) / 0.28);
+    text-underline-offset: 0.3em;
+    text-decoration-skip-ink: auto;
+  }
+
+  .caretip-auth-page.caretip-auth-recovery-stage .caretip-auth-footer-link a:hover {
     text-decoration-color: #eb992c;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1.5px;
   }
 }

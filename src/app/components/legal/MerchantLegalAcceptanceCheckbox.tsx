@@ -26,8 +26,10 @@ export function MerchantLegalAcceptanceCheckbox({
 }: Props) {
   const { t } = useTranslation();
 
+  // Ink text with a hairline underline that warms to brand orange on hover: readable inside the
+  // sentence (orange text on white is not), and the same link style as the rest of the auth pages.
   const linkClass =
-    "underline underline-offset-2 text-primary font-medium hover:opacity-90";
+    "rounded-[3px] font-medium text-foreground underline decoration-foreground/30 decoration-1 underline-offset-[0.3em] [text-decoration-skip-ink:auto] transition-[text-decoration-color] duration-150 hover:decoration-[#eb992c] hover:decoration-[1.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eb992c]";
 
   return (
     <label

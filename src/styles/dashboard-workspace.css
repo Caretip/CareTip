@@ -816,14 +816,49 @@
   transform: scale(0.99);
 }
 
+/* "Learn more": a quiet text link next to the filled upgrade button (same recipe as .caretip-text-link). */
 .caretip-dashboard-shell .pro-upgrade-card__cta--secondary {
-  border: 1px solid hsl(var(--border));
+  gap: 0.3rem;
+  border: none;
   background: transparent;
+  padding-inline: 0.5rem;
   color: hsl(var(--foreground));
 }
 
-.caretip-dashboard-shell .pro-upgrade-card__cta--secondary:hover {
-  background: hsl(var(--muted) / 0.45);
+.caretip-dashboard-shell .pro-upgrade-card__cta--secondary .pro-upgrade-card__cta-text {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: hsl(var(--foreground) / 0.28);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease;
+}
+
+.caretip-dashboard-shell .pro-upgrade-card__cta--secondary:hover .pro-upgrade-card__cta-text {
+  text-decoration-color: #eb992c;
+  text-decoration-thickness: 1.5px;
+}
+
+.caretip-dashboard-shell .pro-upgrade-card__cta--secondary:focus-visible {
+  outline: 2px solid #eb992c;
+  outline-offset: 2px;
+}
+
+.caretip-dashboard-shell .pro-upgrade-card__cta-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.caretip-dashboard-shell .pro-upgrade-card__cta--secondary:hover .pro-upgrade-card__cta-icon {
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caretip-dashboard-shell .pro-upgrade-card__cta--secondary:hover .pro-upgrade-card__cta-icon {
+    transform: none;
+  }
 }
 
 @media (max-width: 479px) {

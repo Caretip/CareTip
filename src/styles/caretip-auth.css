@@ -1821,13 +1821,33 @@
 
 .caretip-auth-footer-link a {
   font-weight: 600;
-  color: var(--caretip-brand-orange, #eb992c);
-  text-underline-offset: 3px;
-  transition: color 0.2s ease-out, opacity 0.2s ease-out;
+  color: rgb(23 20 17);
+  border-radius: 3px;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(23 20 17 / 0.28);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease, color 0.15s ease;
 }
 
 .caretip-auth-footer-link a:hover {
-  text-decoration: underline;
+  text-decoration-color: #eb992c;
+  text-decoration-thickness: 1.5px;
+}
+
+.caretip-auth-footer-link a:focus-visible {
+  outline: 2px solid #eb992c;
+  outline-offset: 3px;
+}
+
+.dark .caretip-auth-footer-link a {
+  color: rgb(245 245 245);
+  text-decoration-color: rgb(245 245 245 / 0.35);
+}
+
+.dark .caretip-auth-footer-link a:hover {
+  text-decoration-color: #eb992c;
 }
 
 /* —— Logo wrap (legacy class names kept; no decorative capsule) —— */
@@ -2022,17 +2042,40 @@ select.caretip-auth-field {
   transform: translateY(-1px);
 }
 
+/* Secondary auth links ("Passwort vergessen?", "Kein Zugriff mehr …"): ink text, hairline underline,
+   brand orange only as the hover accent (small orange text on white is hard to read). */
 .caretip-auth-inline-link {
   font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--caretip-brand-orange, #eb992c);
-  transition: color 0.2s ease-out, opacity 0.2s ease-out;
+  font-weight: 500;
+  color: rgb(23 20 17);
+  border-radius: 3px;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(23 20 17 / 0.28);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease, color 0.15s ease;
 }
 
 .caretip-auth-inline-link:hover {
-  color: #eb992c;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: #eb992c;
+  text-decoration-thickness: 1.5px;
+}
+
+.caretip-auth-inline-link:focus-visible {
+  outline: 2px solid #eb992c;
+  outline-offset: 3px;
+  text-decoration-color: #eb992c;
+}
+
+.dark .caretip-auth-inline-link {
+  color: rgb(245 245 245);
+  text-decoration-color: rgb(245 245 245 / 0.35);
+}
+
+.dark .caretip-auth-inline-link:hover,
+.dark .caretip-auth-inline-link:focus-visible {
+  text-decoration-color: #eb992c;
 }
 
 .caretip-auth-form-footer {
@@ -2407,7 +2450,7 @@ select.caretip-auth-field {
 
 
 .caretip-auth-legal-acceptance a {
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .caretip-auth-submit--stable {

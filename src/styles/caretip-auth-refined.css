@@ -276,19 +276,56 @@
   gap: 0.25rem;
   font-weight: 600;
   color: #171411;
-  text-decoration: underline;
+  border-radius: 4px;
+  /* Auth link recipe: a hairline that sits low and warms to brand orange on hover. */
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(23 20 17 / 0.28);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease, color 0.15s ease;
+}
+
+.caretip-auth-page--refined .caretip-auth-cross-lane__link:hover {
   text-decoration-color: #eb992c;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1.5px;
+}
+
+.caretip-auth-page--refined .caretip-auth-cross-lane__link:focus-visible {
+  outline: 2px solid #eb992c;
+  outline-offset: 3px;
+  text-decoration-color: #eb992c;
 }
 
 .dark .caretip-auth-page--refined .caretip-auth-cross-lane__link {
   color: #ffffff;
+  text-decoration-color: rgb(255 255 255 / 0.35);
+}
+
+.dark .caretip-auth-page--refined .caretip-auth-cross-lane__link:hover,
+.dark .caretip-auth-page--refined .caretip-auth-cross-lane__link:focus-visible {
+  text-decoration-color: #eb992c;
 }
 
 .caretip-auth-page--refined .caretip-auth-cross-lane__icon {
   width: 0.875rem;
   height: 0.875rem;
+  transition: transform 0.15s ease;
+}
+
+.caretip-auth-page--refined .caretip-auth-cross-lane__link:hover .caretip-auth-cross-lane__icon {
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caretip-auth-page--refined .caretip-auth-cross-lane__link,
+  .caretip-auth-page--refined .caretip-auth-cross-lane__icon {
+    transition: none;
+  }
+
+  .caretip-auth-page--refined .caretip-auth-cross-lane__link:hover .caretip-auth-cross-lane__icon {
+    transform: none;
+  }
 }
 
 /* One quiet line: security note · Privacy · Imprint. */
@@ -318,22 +355,36 @@
 
 .caretip-auth-page--refined .caretip-auth-legal-footer__link {
   color: inherit;
-  text-decoration: underline;
-  text-decoration-color: rgb(115 115 115 / 0.4);
-  text-underline-offset: 0.2em;
+  border-radius: 3px;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(115 115 115 / 0.35);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
 }
 
 .caretip-auth-page--refined .caretip-auth-legal-footer__link:hover {
   color: #171411;
-  text-decoration-color: currentColor;
+  text-decoration-color: #eb992c;
+}
+
+.caretip-auth-page--refined .caretip-auth-legal-footer__link:focus-visible {
+  outline: 2px solid #eb992c;
+  outline-offset: 2px;
 }
 
 .dark .caretip-auth-page--refined .caretip-auth-legal-footer {
   color: rgb(163 163 163);
 }
 
+.dark .caretip-auth-page--refined .caretip-auth-legal-footer__link {
+  text-decoration-color: rgb(163 163 163 / 0.4);
+}
+
 .dark .caretip-auth-page--refined .caretip-auth-legal-footer__link:hover {
   color: #ffffff;
+  text-decoration-color: #eb992c;
 }
 
 /* ---------- Mobile shell ---------- */

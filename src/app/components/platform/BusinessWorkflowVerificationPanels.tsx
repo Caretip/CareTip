@@ -118,7 +118,7 @@ export function BusinessWorkflowVerificationPanels({
         {!MVP_KYC_ADMIN_MANAGEMENT_ENABLED ? (
           <Link
             to={`${PLATFORM_BUSINESS_BASE}/kyc-verification`}
-            className="mt-3 inline-block text-xs font-semibold text-primary hover:underline"
+            className="caretip-text-link mt-3 text-xs"
           >
             {t("admin.kycComingSoon.learnMore")}
           </Link>

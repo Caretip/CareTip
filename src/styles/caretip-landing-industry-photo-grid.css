@@ -241,8 +241,8 @@ html.caretip-document-hidden .caretip-landing .caretip-industry-photo-card--anim
   background: linear-gradient(transparent, rgba(20, 27, 30, 0.86));
 }
 
-/* "Learn more" (2026-11-19): an editorial link, not a button. White text underlined in brand orange,
-   paired with an orange arrow; on hover/focus the underline tightens and the arrow slides on.
+/* "Learn more": the shared text-link recipe on a photo. White text with a soft white hairline that
+   warms to brand orange on hover/focus; the arrow matches the text and nudges forward.
    No fill or pill. 44px tall hit area for touch; spinner while the page loads. */
 .caretip-landing .caretip-industry-photo-card .caretip-industry-photo-card__cta {
   display: inline-flex;
@@ -269,17 +269,18 @@ html.caretip-document-hidden .caretip-landing .caretip-industry-photo-card--anim
 
 .caretip-landing .caretip-industry-photo-card__cta-text {
   text-decoration-line: underline;
-  text-decoration-color: #eb992c;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 7px;
-  transition: text-underline-offset 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgba(255, 255, 255, 0.45);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease;
 }
 
 .caretip-landing .caretip-industry-photo-card__cta-icon {
   display: inline-flex;
   align-items: center;
-  color: #eb992c;
-  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  color: currentColor;
+  transition: transform 0.15s ease;
 }
 
 .caretip-landing .caretip-industry-photo-card:hover .caretip-industry-photo-card__cta,
@@ -293,16 +294,17 @@ html.caretip-document-hidden .caretip-landing .caretip-industry-photo-card--anim
 
 .caretip-landing .caretip-industry-photo-card:hover .caretip-industry-photo-card__cta-text,
 .caretip-landing .caretip-industry-photo-card__cta:focus-visible .caretip-industry-photo-card__cta-text {
-  text-underline-offset: 4px;
+  text-decoration-color: #eb992c;
+  text-decoration-thickness: 1.5px;
 }
 
 .caretip-landing .caretip-industry-photo-card:hover .caretip-industry-photo-card__cta-icon,
 .caretip-landing .caretip-industry-photo-card__cta:focus-visible .caretip-industry-photo-card__cta-icon {
-  transform: translateX(4px);
+  transform: translateX(2px);
 }
 
 .caretip-landing .caretip-industry-photo-card .caretip-industry-photo-card__cta:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid #eb992c;
   outline-offset: 4px;
   border-radius: 4px;
 }

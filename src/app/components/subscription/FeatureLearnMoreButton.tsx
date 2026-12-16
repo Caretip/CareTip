@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { ArrowRight } from "lucide-react";
 import type { FeatureKey } from "@/app/lib/subscriptionCapabilities";
 import type { FeatureInfoIntent } from "./FeatureInfoDrawerContext";
 import { useOptionalFeatureInfoDrawer } from "./FeatureInfoDrawerContext";
@@ -23,13 +24,11 @@ export function FeatureLearnMoreButton({
   return (
     <button
       type="button"
-      className={cn(
-        "text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        className,
-      )}
+      className={cn("caretip-text-link text-sm", className)}
       onClick={() => drawer.openFeatureInfo(featureKey, intent)}
     >
       {t("business.dashboard.preview.learnMore")}
+      <ArrowRight className="caretip-text-link__icon" aria-hidden />
     </button>
   );
 }

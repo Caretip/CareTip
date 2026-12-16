@@ -332,13 +332,84 @@ html body .caretip-public-nav-join {
   color: var(--ct-ink);
 }
 
+/*
+ * Text link recipe (auth pages, dashboard "Learn more"): ink text, a hairline underline that sits low
+ * and warms to brand orange on hover, an orange focus ring, and an optional arrow that nudges forward.
+ * Orange is the accent, not the text colour: small orange text on white is hard to read.
+ */
+.caretip-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 4px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: hsl(var(--foreground) / 0.28);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease, color 0.15s ease;
+}
+
+.caretip-text-link:hover {
+  text-decoration-color: var(--ct-orange, #eb992c);
+  text-decoration-thickness: 1.5px;
+}
+
+.caretip-text-link:focus-visible {
+  outline: 2px solid var(--ct-orange, #eb992c);
+  outline-offset: 3px;
+  text-decoration-color: var(--ct-orange, #eb992c);
+}
+
+.caretip-text-link__icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.caretip-text-link:hover .caretip-text-link__icon {
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caretip-text-link,
+  .caretip-text-link__icon {
+    transition: none;
+  }
+
+  .caretip-text-link:hover .caretip-text-link__icon {
+    transform: none;
+  }
+}
+
+/* Ink text with a hairline underline that warms to brand orange on hover (auth link recipe). */
 html body a[href="/forgot-password"],
 html body .cookie-consent-panel__privacy-link {
   color: var(--ct-ink) !important;
-  text-decoration: underline;
+  border-radius: 3px;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgb(23 20 17 / 0.28);
+  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: auto;
+  transition: text-decoration-color 0.15s ease;
+}
+
+html body a[href="/forgot-password"]:hover,
+html body .cookie-consent-panel__privacy-link:hover {
   text-decoration-color: var(--ct-orange);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
+html body a[href="/forgot-password"]:focus-visible,
+html body .cookie-consent-panel__privacy-link:focus-visible {
+  outline: 2px solid var(--ct-orange);
+  outline-offset: 3px;
+  text-decoration-color: var(--ct-orange);
 }
 
 .dark .caretip-public-nav-join,

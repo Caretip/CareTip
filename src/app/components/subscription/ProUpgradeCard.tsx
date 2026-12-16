@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useStaleExternalStripeStateReset } from "@/app/hooks/useStaleExternalStripeStateReset";
-import { Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { toUserFriendlyMessage } from "@/app/lib/errorMessages";
@@ -124,7 +124,8 @@ export function ProUpgradeCard({ className }: ProUpgradeCardProps) {
           )}
 
           <Link to={BILLING_SUBSCRIPTION_PATH} className="pro-upgrade-card__cta pro-upgrade-card__cta--secondary">
-            {t("business.dashboard.proUpgrade.learnMore")}
+            <span className="pro-upgrade-card__cta-text">{t("business.dashboard.proUpgrade.learnMore")}</span>
+            <ArrowRight className="pro-upgrade-card__cta-icon" aria-hidden />
           </Link>
         </div>
       </div>
