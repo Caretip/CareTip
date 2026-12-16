@@ -15,7 +15,7 @@ import { prisma } from "../prisma.js";
 import { signPurposeJwt, verifyPurposeJwt } from "../lib/jwtConfig.js";
 import { buildAccountSecurityEmail, type AccountSecurityEmailKind } from "../emails/accountSecurityEmail.js";
 import { resolveUserPreferredLocale } from "../emails/i18nEmail.js";
-import { getResendFromAddress, sendResendEmail } from "./resendClient.js";
+import { getResendFromAddress, sendResendEmail, sendResendEmailWithOutcome } from "./resendClient.js";
 import { normalizeLoginEmail } from "./auth.service.js";
 import { consumeMfaChallengeJti } from "./mfaLogin.service.js";
 import { userMayAuthenticate } from "./accountAccess.service.js";
@@ -253,6 +253,27 @@ export async function confirmEmailChange(rawToken: unknown): Promise<void> {
     action: "account.email_change.completed",
     metadata: JSON.stringify({ requestedBy: claims.requestedBy }),
   });
+}
+
+/**
+ * Sign-in method added or removed (F-03). Returns whether the owner was told, so the caller can undo a
+ * link that the owner would never hear about. "not_configured" only happens where email is off (local,
+ * tests); production refuses to start without email.
+ */
+export async function sendSignInMethodSecurityEmail(
+  kind: Extract<AccountSecurityEmailKind, "oauth_linked" | "oauth_unlinked">,
+  to: string,
+  locale?: string | null,
+): Promise<"sent" | "not_configured" | "failed"> {
+  try {
+    const { subject, html, text } = buildAccountSecurityEmail({ kind, locale: resolveUserPreferredLocale(locale ?? null) });
+    const outcome = await sendResendEmailWithOutcome(kind, { from: getResendFromAddress(), to: [to], subject, html, text });
+    if (outcome.kind === "sent") return "sent";
+    if (outcome.kind === "not_configured") return "not_configured";
+    return "failed";
+  } catch {
+    return "failed";
+  }
 }
 
 export async function notifySecurityChange(

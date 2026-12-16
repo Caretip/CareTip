@@ -1,4 +1,6 @@
 import { prisma } from "../prisma.js";
+import { writeAuditLog, writeAuditLogStrict } from "./audit.service.js";
+import { sendSignInMethodSecurityEmail } from "./accountEmailChange.service.js";
 import { EmailNotVerifiedLoginError } from "../utils/httpErrors.js";
 import {
   authResultForUserRecord,
@@ -609,6 +611,28 @@ export async function authenticateWithOAuth(
   throw new Error("intendedRole is required and must be 'MANAGER', 'EMPLOYEE', or 'SUPER_ADMIN'");
 }
 
+/**
+ * Accounts that may never link a social provider (inactive, platform admins, walkthrough demo).
+ * Checked before the step-up as well, so these accounts get their own answer without being asked
+ * for a password first.
+ */
+export async function assertOAuthLinkEligible(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true, isActive: true, email: true, preferredLocale: true, isPlatformAdmin: true },
+  });
+  if (!user || user.isActive !== true) {
+    throw new Error("Authentication required");
+  }
+  if (user.role === "SUPER_ADMIN" || user.isPlatformAdmin === true) {
+    throw new Error("Platform admin accounts cannot link social providers.");
+  }
+  if (isWalkthroughDemoAccount(user.email)) {
+    throw new OAuthDemoAccountLinkForbiddenError();
+  }
+  return user;
+}
+
 /** Authenticated Settings: link a provider to the current user. */
 export async function linkOAuthProviderForUser(
   userId: string,
@@ -622,19 +646,7 @@ export async function linkOAuthProviderForUser(
   const token = idToken?.trim();
   if (!token) throw new Error("idToken is required");
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, role: true, isActive: true, email: true },
-  });
-  if (!user || user.isActive !== true) {
-    throw new Error("Authentication required");
-  }
-  if (user.role === "SUPER_ADMIN") {
-    throw new Error("Platform admin accounts cannot link social providers.");
-  }
-  if (isWalkthroughDemoAccount(user.email)) {
-    throw new OAuthDemoAccountLinkForbiddenError();
-  }
+  const user = await assertOAuthLinkEligible(userId);
 
   const verified = await verifyOAuthIdentity(provider, token);
   if (provider === "facebook" && !verified.email) {
@@ -658,8 +670,62 @@ export async function linkOAuthProviderForUser(
     throw new Error(`This account already has ${providerLabel(provider)} linked.`);
   }
 
-  await createOAuthAccountRow({ userId, identity: verified });
+  let row: { id: string };
+  try {
+    row = await createOAuthAccountRow({ userId, identity: verified });
+  } catch (e) {
+    // Lost a race to another account or a second link of this provider (unique constraints).
+    if (e && typeof e === "object" && (e as { code?: string }).code === "P2002") {
+      throw new Error(AUTH_OAUTH_LINK_FAILED_MESSAGE);
+    }
+    throw e;
+  }
+  await completeOAuthLinkOrRollBack({ userId, email: user.email, locale: user.preferredLocale, provider, rowId: row.id });
   return { provider, linked: true };
+}
+
+export class OAuthLinkNotificationError extends Error {
+  readonly code = "OAUTH_LINK_NOTIFICATION_FAILED";
+  constructor() {
+    super("We couldn't confirm this change by email, so nothing was linked. Please try again later.");
+  }
+}
+
+/**
+ * A new sign-in method only stays when it is audited and the owner is told (F-03). Otherwise the row
+ * is removed again, so a failed notification never leaves a silent extra way into the account.
+ */
+async function completeOAuthLinkOrRollBack(input: {
+  userId: string;
+  email: string;
+  locale: string | null;
+  provider: OAuthProviderId;
+  rowId: string;
+}): Promise<void> {
+  const rollBack = async (reason: string) => {
+    await prisma.oAuthAccount.deleteMany({ where: { id: input.rowId, userId: input.userId } });
+    await writeAuditLog({
+      userId: input.userId,
+      action: "auth.oauth.link_rolled_back",
+      metadata: JSON.stringify({ provider: input.provider, reason }),
+    });
+  };
+  try {
+    await writeAuditLogStrict({
+      userId: input.userId,
+      action: "auth.oauth.linked",
+      metadata: JSON.stringify({ provider: input.provider }),
+    });
+  } catch (e) {
+    await rollBack("audit_unavailable");
+    throw e;
+  }
+  const sent = await sendSignInMethodSecurityEmail("oauth_linked", input.email, input.locale);
+  const emailOff = sent === "not_configured" && process.env.NODE_ENV !== "production";
+  if (sent !== "sent" && !emailOff) {
+    await rollBack(sent === "not_configured" ? "email_not_configured" : "notification_failed");
+    throw new OAuthLinkNotificationError();
+  }
 }
 
 /** Authenticated Settings: unlink a provider without orphaning the account. */
@@ -696,6 +762,15 @@ export async function unlinkOAuthProviderForUser(
   }
 
   await prisma.oAuthAccount.delete({ where: { id: link.id } });
+  await writeAuditLog({ userId, action: "auth.oauth.unlinked", metadata: JSON.stringify({ provider }) });
+  // Removing a method never weakens access, so a failed email is recorded rather than undone.
+  const owner = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, preferredLocale: true } });
+  if (owner) {
+    const sent = await sendSignInMethodSecurityEmail("oauth_unlinked", owner.email, owner.preferredLocale);
+    if (sent === "failed") {
+      await writeAuditLog({ userId, action: "auth.oauth.unlink_notification_failed", metadata: JSON.stringify({ provider }) });
+    }
+  }
   return { provider, unlinked: true };
 }
 

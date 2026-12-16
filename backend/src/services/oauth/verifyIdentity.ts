@@ -7,11 +7,21 @@ export type OAuthIdentityVerifyOptions = {
   facebookDiagnosticId?: string;
 };
 
+type IdentityVerifier = (provider: OAuthProviderId, idToken: string) => Promise<VerifiedIdentity>;
+let verifierForTests: IdentityVerifier | null = null;
+
+/** Tests only: stands in for the provider (no Google/Apple/Facebook call). Refused in production. */
+export function __setOAuthIdentityVerifierForTests(fn: IdentityVerifier | null): void {
+  if (process.env.NODE_ENV === "production") throw new Error("OAuth verifier override is not allowed in production");
+  verifierForTests = fn;
+}
+
 export async function verifyOAuthIdentity(
   provider: OAuthProviderId,
   idToken: string,
   opts?: OAuthIdentityVerifyOptions,
 ): Promise<VerifiedIdentity> {
+  if (verifierForTests && process.env.NODE_ENV !== "production") return verifierForTests(provider, idToken);
   switch (provider) {
     case "google":
       return verifyGoogleIdentity(idToken);

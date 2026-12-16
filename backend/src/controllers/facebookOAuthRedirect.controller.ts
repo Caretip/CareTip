@@ -41,6 +41,7 @@ import { prisma } from "../prisma.js";
 import { extractLoginRequestContext, handlePostLoginNotifications } from "../services/loginNotification.service.js";
 import { resolveFacebookOAuthAuthCompleteError } from "../lib/facebookOAuthRedirectCompleteErrors.js";
 import { OAuthEmailRequiredError } from "../services/oauthAuth.service.js";
+import { assertOAuthLinkStepUp, OAuthLinkStepUpError } from "../services/oauthLinkStepUp.service.js";
 
 function getUserId(req: Request): string | null {
   const uid = req.user?.sub ?? req.user?.userId ?? req.user?.id;
@@ -157,6 +158,26 @@ export async function startFacebookOAuthRedirect(req: Request, res: Response): P
           message: "Authentication required",
         });
         return;
+      }
+      // Same step-up as POST /oauth/link (F-03): proven here, before the browser leaves for Facebook.
+      try {
+        await assertOAuthLinkStepUp({
+          userId: uid,
+          sessionId: req.user?.sid,
+          impersonatedBy: req.user?.impersonatedBy,
+          currentPassword: body.currentPassword,
+          code: body.code,
+        });
+      } catch (stepUpErr) {
+        if (stepUpErr instanceof OAuthLinkStepUpError) {
+          startFailureJson(res, requestId, stepUpErr.status, {
+            reason: "reauth_required",
+            message: stepUpErr.message,
+            code: stepUpErr.code,
+          });
+          return;
+        }
+        throw stepUpErr;
       }
       linkUserId = uid;
     }

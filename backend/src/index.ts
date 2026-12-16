@@ -222,7 +222,7 @@ app.use("/api", (req, _res, next) => {
 });
 app.use("/api", authenticatedApiRateLimit);
 
-app.use(blockSensitiveStaticUploadPaths);
+app.use("/uploads", blockSensitiveStaticUploadPaths);
 app.use(
   "/uploads",
   express.static(join(process.cwd(), "uploads"), {

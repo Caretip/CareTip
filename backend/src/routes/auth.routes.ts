@@ -97,10 +97,11 @@ router.post(
 );
 router.get("/oauth/accounts", authMiddleware, authController.listLinkedOAuthAccounts);
 router.post("/oauth/link", authMiddleware, oauthRateLimit, authController.linkOAuthAccount);
-router.post("/oauth/unlink", authMiddleware, authController.unlinkOAuthAccount);
+router.post("/oauth/unlink", authMiddleware, oauthRateLimit, authController.unlinkOAuthAccount);
 router.delete(
   "/oauth/accounts/:provider",
   authMiddleware,
+  oauthRateLimit,
   authController.unlinkOAuthAccount,
 );
 router.post("/activate-employee", activateEmployeeRateLimit, authController.activateEmployee);

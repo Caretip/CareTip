@@ -8,6 +8,8 @@ import {
   linkOAuthAccountAPI,
   unlinkOAuthAccountAPI,
   type LinkedOAuthAccount,
+  type OAuthLinkReauth,
+  type OAuthLinkReauthRequirements,
   type OAuthProviderId,
 } from "../../../lib/api";
 import { googleOAuthWebClientId } from "../../../lib/googleOAuthWebClientId";
@@ -61,6 +63,14 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
   const [busyProvider, setBusyProvider] = useState<OAuthProviderId | null>(null);
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [appleReady, setAppleReady] = useState<boolean | null>(null);
+  const [reauthReq, setReauthReq] = useState<OAuthLinkReauthRequirements>({ password: true, totp: false, recentLogin: false });
+  /** Sign-in method change waiting for the user to re-enter their factors (F-03). */
+  const [pending, setPending] = useState<
+    { kind: "link"; provider: OAuthProviderId; idToken: string } | { kind: "unlink"; provider: OAuthProviderId } | null
+  >(null);
+  const [reauthPassword, setReauthPassword] = useState("");
+  const [reauthCode, setReauthCode] = useState("");
+  const needsPrompt = reauthReq.password || reauthReq.totp;
 
   const refresh = useCallback(async () => {
     setFetching(true);
@@ -68,6 +78,9 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
       const data = await listLinkedOAuthAccountsAPI();
       setAccounts(data.providers ?? []);
       setHasPassword(Boolean(data.hasPassword));
+      setReauthReq(
+        data.reauth ?? { password: Boolean(data.hasPassword), totp: false, recentLogin: !data.hasPassword },
+      );
     } catch (e) {
       logClientError("LinkedOAuthAccountsSection.load", e);
       toast.error(toUserFriendlyMessage(e));
@@ -118,15 +131,10 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
     p === "apple" || p === "facebook" ? linkedMap.has(p) : providerConfigured(p) || linkedMap.has(p),
   );
 
-  const finishLink = useCallback(async (provider: OAuthProviderId, idToken: string) => {
-    if (walkthroughDemo) {
-      toast.error(t("business.accountSettings.walkthroughDemoLinkForbidden"));
-      setLinkingGoogle(false);
-      return;
-    }
+  const submitLink = useCallback(async (provider: OAuthProviderId, idToken: string, reauth: OAuthLinkReauth) => {
     setBusyProvider(provider);
     try {
-      await linkOAuthAccountAPI(provider, idToken);
+      await linkOAuthAccountAPI(provider, idToken, reauth);
       toast.success(t("business.accountSettings.toastOAuthLinked", { provider: providerDisplayName(provider) }), {
         style: { background: TEAL, color: "#fff" },
       });
@@ -138,7 +146,21 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
     } finally {
       setBusyProvider(null);
     }
-  }, [refresh, t, walkthroughDemo]);
+  }, [refresh, t]);
+
+  const finishLink = useCallback(async (provider: OAuthProviderId, idToken: string) => {
+    if (walkthroughDemo) {
+      toast.error(t("business.accountSettings.walkthroughDemoLinkForbidden"));
+      setLinkingGoogle(false);
+      return;
+    }
+    if (needsPrompt) {
+      setLinkingGoogle(false);
+      setPending({ kind: "link", provider, idToken });
+      return;
+    }
+    await submitLink(provider, idToken, {});
+  }, [needsPrompt, submitLink, t, walkthroughDemo]);
 
   useEffect(() => {
     registerFacebookOrphanedTokenHandler((token) => {
@@ -157,10 +179,32 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
     return () => window.clearTimeout(timer);
   }, [busyProvider]);
 
-  const handleUnlink = async (provider: OAuthProviderId) => {
+  const handleUnlink = (provider: OAuthProviderId) => {
+    if (needsPrompt) {
+      setPending({ kind: "unlink", provider });
+      return;
+    }
+    void submitUnlink(provider, {});
+  };
+
+  const submitReauth = () => {
+    const current = pending;
+    if (!current) return;
+    const reauth: OAuthLinkReauth = {
+      ...(reauthReq.password ? { currentPassword: reauthPassword } : {}),
+      ...(reauthReq.totp ? { code: reauthCode.trim() } : {}),
+    };
+    setPending(null);
+    setReauthPassword("");
+    setReauthCode("");
+    if (current.kind === "unlink") void submitUnlink(current.provider, reauth);
+    else void submitLink(current.provider, current.idToken, reauth);
+  };
+
+  const submitUnlink = async (provider: OAuthProviderId, reauth: OAuthLinkReauth) => {
     setBusyProvider(provider);
     try {
-      await unlinkOAuthAccountAPI(provider);
+      await unlinkOAuthAccountAPI(provider, reauth);
       toast.success(t("business.accountSettings.toastOAuthUnlinked", { provider: providerDisplayName(provider) }), {
         style: { background: TEAL, color: "#fff" },
       });
@@ -240,6 +284,66 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
         <p className="text-xs text-muted-foreground">
           {t("business.accountSettings.linkedAccountsPasswordHint")}
         </p>
+      ) : null}
+      {reauthReq.recentLogin ? (
+        <p className="text-xs text-muted-foreground">{t("business.accountSettings.reauthRecentLoginHint")}</p>
+      ) : null}
+      {pending ? (
+        <form
+          className="space-y-3 rounded-lg border border-border bg-muted/10 px-4 py-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitReauth();
+          }}
+        >
+          <p className="text-sm font-medium">{t("business.accountSettings.reauthTitle")}</p>
+          {reauthReq.password ? (
+            <label className="block space-y-1 text-sm">
+              <span>{t("business.accountSettings.reauthPasswordLabel")}</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={reauthPassword}
+                onChange={(e) => setReauthPassword(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </label>
+          ) : null}
+          {reauthReq.totp ? (
+            <label className="block space-y-1 text-sm">
+              <span>{t("business.accountSettings.reauthCodeLabel")}</span>
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9 ]{6,7}"
+                required
+                value={reauthCode}
+                onChange={(e) => setReauthCode(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </label>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted"
+            >
+              {t("business.accountSettings.reauthContinue")}
+            </button>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground underline"
+              onClick={() => {
+                setPending(null);
+                setReauthPassword("");
+                setReauthCode("");
+              }}
+            >
+              {t("business.accountSettings.cancel")}
+            </button>
+          </div>
+        </form>
       ) : null}
       {loading || fetching ? (
         <p className="text-sm text-muted-foreground">{t("business.settings.loading")}</p>

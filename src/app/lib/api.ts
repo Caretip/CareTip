@@ -1732,9 +1732,16 @@ export type LinkedOAuthAccount = {
   linkedAt: string;
 };
 
+/** Which factors the server asks for again before a sign-in method changes. */
+export type OAuthLinkReauthRequirements = { password: boolean; totp: boolean; recentLogin: boolean };
+
+/** Re-entered factors for link/unlink (never stored). */
+export type OAuthLinkReauth = { currentPassword?: string; code?: string };
+
 export type LinkedOAuthAccountsResponse = {
   providers: LinkedOAuthAccount[];
   hasPassword: boolean;
+  reauth?: OAuthLinkReauthRequirements;
 };
 
 export async function listLinkedOAuthAccountsAPI(): Promise<LinkedOAuthAccountsResponse> {
@@ -1748,22 +1755,24 @@ export async function listLinkedOAuthAccountsAPI(): Promise<LinkedOAuthAccountsR
 export async function linkOAuthAccountAPI(
   provider: OAuthProviderId,
   idToken: string,
+  reauth: OAuthLinkReauth = {},
 ): Promise<{ provider: OAuthProviderId; linked: true }> {
   return apiRequest<{ provider: OAuthProviderId; linked: true }>(apiPath("/api/auth/oauth/link"), {
     method: "POST",
     headers: getHeaders(),
-    body: JSON.stringify({ provider, idToken }),
+    body: JSON.stringify({ provider, idToken, ...reauth }),
     credentials: "include",
   });
 }
 
 export async function unlinkOAuthAccountAPI(
   provider: OAuthProviderId,
+  reauth: OAuthLinkReauth = {},
 ): Promise<{ provider: OAuthProviderId; unlinked: true }> {
   return apiRequest<{ provider: OAuthProviderId; unlinked: true }>(apiPath("/api/auth/oauth/unlink"), {
     method: "POST",
     headers: getHeaders(),
-    body: JSON.stringify({ provider }),
+    body: JSON.stringify({ provider, ...reauth }),
     credentials: "include",
   });
 }

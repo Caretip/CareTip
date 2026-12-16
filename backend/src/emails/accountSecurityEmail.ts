@@ -25,6 +25,8 @@ export type AccountSecurityEmailKind =
   | "email_change_requested"
   | "email_changed"
   | "mfa_changed"
+  | "oauth_linked"
+  | "oauth_unlinked"
   | "mfa_reset_by_admin"
   | "registration_attempt"
   | "account_recovery_confirm"
@@ -55,6 +57,16 @@ const COPY: Record<EmailLocale, Record<AccountSecurityEmailKind, Copy>> = {
       subject: "Your CareTip login email was changed",
       lines: ["The login email of your CareTip account was changed, and you were signed out on all devices."],
       warn: "If this was not you, contact support straight away.",
+    },
+    oauth_linked: {
+      subject: "A sign-in method was added to your CareTip account",
+      lines: ["A Google, Apple or Facebook account can now be used to sign in to your CareTip account."],
+      warn: "If this was not you, change your password, remove the sign-in method in Settings and contact support straight away.",
+    },
+    oauth_unlinked: {
+      subject: "A sign-in method was removed from your CareTip account",
+      lines: ["A Google, Apple or Facebook account can no longer be used to sign in to your CareTip account."],
+      warn: "If this was not you, change your password and contact support straight away.",
     },
     mfa_changed: {
       subject: "Your CareTip authenticator was changed",
@@ -106,6 +118,16 @@ const COPY: Record<EmailLocale, Record<AccountSecurityEmailKind, Copy>> = {
       subject: "Ihre CareTip-Anmelde-E-Mail wurde geändert",
       lines: ["Die Anmelde-E-Mail Ihres CareTip-Kontos wurde geändert, und Sie wurden auf allen Geräten abgemeldet."],
       warn: "Wenn Sie das nicht waren, wenden Sie sich sofort an den Support.",
+    },
+    oauth_linked: {
+      subject: "Ihrem CareTip-Konto wurde eine Anmeldemethode hinzugefügt",
+      lines: ["Ein Google-, Apple- oder Facebook-Konto kann jetzt zur Anmeldung bei Ihrem CareTip-Konto verwendet werden."],
+      warn: "Wenn Sie das nicht waren, ändern Sie Ihr Passwort, entfernen Sie die Anmeldemethode in den Einstellungen und wenden Sie sich sofort an den Support.",
+    },
+    oauth_unlinked: {
+      subject: "Eine Anmeldemethode wurde von Ihrem CareTip-Konto entfernt",
+      lines: ["Ein Google-, Apple- oder Facebook-Konto kann nicht mehr zur Anmeldung bei Ihrem CareTip-Konto verwendet werden."],
+      warn: "Wenn Sie das nicht waren, ändern Sie Ihr Passwort und wenden Sie sich sofort an den Support.",
     },
     mfa_changed: {
       subject: "Ihr CareTip-Authenticator wurde geändert",

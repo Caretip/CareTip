@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
 import * as authService from "../services/auth.service.js";
 import * as businessService from "../services/business.service.js";
+import * as oauthLinkStepUp from "../services/oauthLinkStepUp.service.js";
 import * as oauthAuthService from "../services/oauthAuth.service.js";
 import { buildAppleNativeCallbackHtml } from "../services/oauth/appleNativeCallbackBounce.js";
 import {
@@ -1588,9 +1589,15 @@ export async function listLinkedOAuthAccounts(req: Request, res: Response) {
     if (!userId) return res.status(401).json({ message: "Authentication required" });
     const providers = await oauthAuthService.listLinkedOAuthProvidersForUser(userId);
     const methods = await oauthAuthService.userHasPasswordOrOAuth(userId);
+    const factors = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { passwordHash: true, twoFactorEnabled: true },
+    });
     return res.status(200).json({
       providers,
       hasPassword: methods.hasPassword,
+      /** Which factors link/unlink will ask for again (F-03). Never secrets. */
+      reauth: factors ? oauthLinkStepUp.stepUpRequirementsFor(factors) : { password: methods.hasPassword, totp: false, recentLogin: !methods.hasPassword },
     });
   } catch (err) {
     logServerError("auth.listLinkedOAuthAccounts", err);
@@ -1605,9 +1612,26 @@ export async function linkOAuthAccount(req: Request, res: Response) {
     const body = req.body as Record<string, unknown>;
     const provider = typeof body.provider === "string" ? body.provider : "";
     const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    if (req.user?.impersonatedBy) {
+      return res.status(403).json({ message: "Not available in support view.", code: "SUPPORT_VIEW_FORBIDDEN" });
+    }
+    await oauthAuthService.assertOAuthLinkEligible(userId);
+    await oauthLinkStepUp.assertOAuthLinkStepUp({
+      userId,
+      sessionId: req.user?.sid,
+      impersonatedBy: req.user?.impersonatedBy,
+      currentPassword: body.currentPassword,
+      code: body.code,
+    });
     const result = await oauthAuthService.linkOAuthProviderForUser(userId, provider, idToken);
     return res.status(200).json(result);
   } catch (err) {
+    if (err instanceof oauthLinkStepUp.OAuthLinkStepUpError) {
+      return res.status(err.status).json({ message: err.message, code: err.code });
+    }
+    if (err instanceof oauthAuthService.OAuthLinkNotificationError) {
+      return res.status(503).json({ message: err.message, code: err.code });
+    }
     if (err instanceof oauthAuthService.OAuthDemoAccountLinkForbiddenError) {
       return res.status(403).json({
         message: err.message,
@@ -1645,9 +1669,19 @@ export async function unlinkOAuthAccount(req: Request, res: Response) {
         : typeof req.params.provider === "string"
           ? req.params.provider
           : "";
+    await oauthLinkStepUp.assertOAuthLinkStepUp({
+      userId,
+      sessionId: req.user?.sid,
+      impersonatedBy: req.user?.impersonatedBy,
+      currentPassword: body.currentPassword,
+      code: body.code,
+    });
     const result = await oauthAuthService.unlinkOAuthProviderForUser(userId, provider);
     return res.status(200).json(result);
   } catch (err) {
+    if (err instanceof oauthLinkStepUp.OAuthLinkStepUpError) {
+      return res.status(err.status).json({ message: err.message, code: err.code });
+    }
     const message = err instanceof Error ? err.message : "Unlink failed";
     if (message === "Authentication required") {
       return res.status(401).json({ message });
@@ -2048,6 +2082,16 @@ export async function patchMe(req: Request, res: Response) {
     if (!userId) {
       return res.status(401).json({ message: "Authentication required" });
     }
+    // Support view acts for the customer but must never produce credentials of the customer (F-01).
+    if (req.user?.impersonatedBy) {
+      return res.status(403).json({ message: "Not available in support view.", code: "SUPPORT_VIEW_FORBIDDEN" });
+    }
+    // The response reuses the caller's existing session; a token without one has nothing to reuse.
+    const sessionId = req.user?.sid?.trim();
+    const callerAccessToken = bearerToken(req);
+    if (!sessionId || !callerAccessToken) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
     const normalizedRole = typeof role === "string" ? role.trim().toUpperCase() : "";
     if (normalizedRole !== "MANAGER") {
       return res.status(403).json({ message: "Only business users can update onboarding status." });
@@ -2097,14 +2141,11 @@ export async function patchMe(req: Request, res: Response) {
       await submitBusinessOnboardingForReview(userId);
     }
 
-    const rt = await issueRefreshToken(userId);
-    const result = await authService.authResultForUserId(userId, { refreshSessionId: rt.id });
-    try {
-      setRefreshCookie(res, rt.token, { maxAgeMs: refreshCookieMaxAgeMs(rt.expiresAt) });
-    } catch (e) {
-      logServerError("auth.patchMe.issueRefreshToken", e);
-    }
-    return res.json(result);
+    // F-02: a profile update never starts a session. No refresh row, no cookie, and no new access
+    // token (a fresh one would let a leaked token renew itself here). The caller keeps its own token,
+    // which stays bound to the session it came from, so logout and revocation still end it.
+    const result = await authService.authResultForUserId(userId, { refreshSessionId: sessionId });
+    return res.json({ ...result, token: callerAccessToken });
   } catch (err) {
     logServerError("auth.patchMe", err);
     return res.status(400).json({
