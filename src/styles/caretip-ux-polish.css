@@ -2,13 +2,15 @@
  * UX polish — branded loaders, image frames, route motion, action feedback.
  */
 
-/* —— Branded CareTip loader: the app icon, still, over one hairline with a gliding orange segment → one sentence ——
- * One calm motion only. The icon is the brand asset, unaltered. #eb992c is used as a fill on the moving
- * segment, never as text. index.html (#caretip-html-boot) mirrors these rules so the hand-off is seamless.
+/* —— Branded CareTip loader (A2): the app tile turns once like a coin, rests, turns again → one sentence ——
+ * One motion only, no progress line. The tile is drawn from the app icon's own gradient (#FDAB3E → #EB992C)
+ * and its white wallet path; the darker rim is shading on the tile's side, not a new brand colour.
+ * index.html (#caretip-html-boot) mirrors these rules, and both coins are pinned to the page clock (animation
+ * startTime 0), so the hand-off from the HTML boot to React continues the turn instead of restarting.
  */
 .app-branded-loader__mark {
-  --caretip-loader-trace: #eb992c;
-  --caretip-loader-track: rgb(17 17 17 / 0.08);
+  --caretip-coin-size: 4rem;
+  --caretip-coin-floor: rgb(28 26 23 / 0.2);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -19,47 +21,87 @@
 }
 
 .dark .app-branded-loader__mark {
-  --caretip-loader-track: rgb(255 255 255 / 0.12);
+  --caretip-coin-floor: rgb(0 0 0 / 0.75);
 }
 
-.app-branded-loader__title {
-  display: block;
-  width: 4rem;
-  height: 4rem;
+.app-branded-loader__mark--compact {
+  --caretip-coin-size: 3rem;
 }
 
-.app-branded-loader__mark--compact .app-branded-loader__title {
-  width: 3rem;
-  height: 3rem;
+.app-branded-loader__coin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  perspective: calc(var(--caretip-coin-size) * 6.5);
 }
 
-/* The hairline: neutral track, short brand segment gliding across it */
-.app-branded-loader__progress {
+.app-branded-loader__coin-slab {
   position: relative;
   display: block;
-  width: 7rem;
-  height: 2px;
-  margin-top: 1rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--caretip-loader-track);
+  width: var(--caretip-coin-size);
+  height: var(--caretip-coin-size);
+  transform-style: preserve-3d;
+  animation: caretip-coin-turn 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
-.app-branded-loader__mark--compact .app-branded-loader__progress {
-  width: 4.5rem;
-  margin-top: 0.875rem;
-}
-
-.app-branded-loader__indeterminate {
+.app-branded-loader__coin-face,
+.app-branded-loader__coin-edges,
+.app-branded-loader__coin-edges > span {
   position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 38%;
-  border-radius: inherit;
-  background: var(--caretip-loader-trace);
-  transform: translateX(-100%);
-  animation: caretip-brand-loader-glide 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  will-change: transform;
+  inset: 0;
+  border-radius: 23%;
+}
+
+.app-branded-loader__coin-face {
+  display: block;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fdab3e, #eb992c);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.app-branded-loader__coin-face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #ffffff;
+}
+
+.app-branded-loader__coin-face--front {
+  transform: translateZ(calc(var(--caretip-coin-size) * 0.0625));
+}
+
+.app-branded-loader__coin-face--back {
+  transform: rotateY(180deg) translateZ(calc(var(--caretip-coin-size) * 0.0625));
+}
+
+.app-branded-loader__coin-edges {
+  border-radius: 0;
+  transform-style: preserve-3d;
+}
+
+/* Seven thin layers between the faces read as the tile's solid rim while it turns. */
+.app-branded-loader__coin-edges > span {
+  background: #d38a28;
+  background: color-mix(in srgb, #eb992c 84%, #1c1a17);
+  transform: translateZ(calc(var(--caretip-coin-size) * var(--caretip-coin-k, 0)));
+}
+
+.app-branded-loader__coin-edges > span:nth-child(1) { --caretip-coin-k: -0.0625; }
+.app-branded-loader__coin-edges > span:nth-child(2) { --caretip-coin-k: -0.0417; }
+.app-branded-loader__coin-edges > span:nth-child(3) { --caretip-coin-k: -0.0208; }
+.app-branded-loader__coin-edges > span:nth-child(5) { --caretip-coin-k: 0.0208; }
+.app-branded-loader__coin-edges > span:nth-child(6) { --caretip-coin-k: 0.0417; }
+.app-branded-loader__coin-edges > span:nth-child(7) { --caretip-coin-k: 0.0625; }
+
+.app-branded-loader__coin-floor {
+  display: block;
+  width: calc(var(--caretip-coin-size) * 0.78);
+  height: calc(var(--caretip-coin-size) * 0.16);
+  margin-top: calc(var(--caretip-coin-size) * 0.156);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--caretip-coin-floor), transparent);
+  animation: caretip-coin-floor 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
 .app-branded-loader__tagline {
@@ -77,21 +119,66 @@
   margin-top: 1rem;
 }
 
-/* -100% → 263%: the 38%-wide segment enters fully from the left and leaves fully on the right. */
-@keyframes caretip-brand-loader-glide {
-  0% {
-    transform: translateX(-100%);
+/* Rest first (0.5 s facing the viewer), then one eased full turn (1.2 s): a quick wait shows a calm logo,
+ * only a real wait shows motion. 1.7 s cycle. */
+@keyframes caretip-coin-turn {
+  0%,
+  29.4% {
+    transform: rotateY(0deg);
   }
   100% {
-    transform: translateX(263%);
+    transform: rotateY(360deg);
+  }
+}
+
+@keyframes caretip-coin-floor {
+  0%,
+  29.4%,
+  64.7%,
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  47.1%,
+  82.4% {
+    transform: scaleX(0.55);
+    opacity: 0.6;
+  }
+}
+
+/* In-app waits (soft navigation, in-page sections): stay invisible for the first 300 ms, then fade in.
+ * A wait that ends sooner never shows a loader at all, so quick navigations do not flicker. */
+.app-branded-loader--deferred .app-branded-loader__mark {
+  animation: caretip-loader-deferred-in 0.22s ease-out 0.3s backwards;
+}
+
+@keyframes caretip-loader-deferred-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: no turning; a slow fade keeps a sign of life. */
+@keyframes caretip-coin-calm {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-branded-loader__indeterminate {
+  .app-branded-loader__coin-slab {
+    animation: caretip-coin-calm 2s ease-in-out infinite;
+  }
+
+  .app-branded-loader__coin-floor {
     animation: none;
-    transform: none;
-    left: 31%;
   }
 }
 

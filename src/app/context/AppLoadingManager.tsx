@@ -24,6 +24,7 @@ import {
 import {
   HTML_BOOT_RETAIN_CAP_MS,
   beginHtmlBootBridgeExit,
+  dismissHtmlBootAfterExitFade,
   dismissHtmlMarketingBootBridge,
   isHtmlBootElementPresent,
   setHtmlBootBridgeTagline,
@@ -342,17 +343,17 @@ export function AppLoadingManagerProvider({ children }: { children: React.ReactN
       }
       return () => undefined;
     }
+    // Crossfade: the destination is already painted under the boot cover, so the cover fades out
+    // (pointer-events: none while it does) and is removed once the fade has really played. Removing it in
+    // the same task as the fade started cut straight to the page. boot-locale.js allows the removal once
+    // the exit has started, and dismissing twice is harmless.
     beginHtmlBootBridgeExit();
-    dismissHtmlMarketingBootBridge();
-    if (isHtmlBootElementPresent()) {
-      htmlBootHandoffStartedRef.current = false;
-      return () => undefined;
-    }
     htmlBootHandoffStartedRef.current = true;
     htmlBootOwnsVisualRef.current = false;
     setHtmlBootOwnsVisual(false);
     setOverlayPhase("hidden");
     markAppShellInteractive();
+    dismissHtmlBootAfterExitFade();
     return () => undefined;
   }, []);
 

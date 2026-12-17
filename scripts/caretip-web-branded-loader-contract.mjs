@@ -27,13 +27,16 @@ const de = read("src/i18n/locales/de.json");
 
 if (
   html.includes('id="caretip-html-boot"') &&
-  html.includes("caretip-html-boot__progress") &&
-  html.includes("caretip-html-boot__indeterminate") &&
-  html.includes("caretip-html-boot-glide") &&
-  html.includes("caretip-html-boot__tagline")
+  html.includes('id="caretip-html-boot-coin"') &&
+  html.includes("caretip-html-boot__coin-slab") &&
+  html.includes("caretip-html-boot__coin-face--front") &&
+  html.includes("caretip-html-boot__coin-face--back") &&
+  html.includes("caretip-html-boot__tagline") &&
+  !html.includes("caretip-html-boot__progress") &&
+  !html.includes("caretip-html-boot__indeterminate")
 ) {
-  pass("HTML cold-boot uses CareTip mark + gliding hairline + tagline");
-} else fail("HTML cold-boot mark/hairline/tagline missing");
+  pass("HTML cold-boot uses the CareTip coin mark + tagline (no progress line)");
+} else fail("HTML cold-boot coin/tagline missing or the old progress line is back");
 
 const htmlWithoutNoscript = html.replace(/<noscript>[\s\S]*?<\/noscript>/gi, "");
 if (
@@ -70,30 +73,63 @@ if (
   pass("HTML boot tagline is path-aware (guest / onboarding / default)");
 } else fail("HTML boot path-aware tagline missing");
 
-const RETIRED_LOADER_PARTS = ["__steps", "__shine", "__lift", "__track", "loader-orbit", "loader-breathe", "loader-sweep", "loader-step"];
+const RETIRED_LOADER_PARTS = [
+  "__steps",
+  "__shine",
+  "__lift",
+  "__track",
+  "__progress",
+  "__indeterminate",
+  "loader-orbit",
+  "loader-breathe",
+  "loader-sweep",
+  "loader-step",
+  "loader-glide",
+];
+const reducedMotionBlock = (css) => (css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g) ?? []).join("\n");
 if (
-  polish.includes("app-branded-loader__progress") &&
-  polish.includes("app-branded-loader__indeterminate") &&
-  polish.includes("caretip-brand-loader-glide") &&
-  polish.includes("cubic-bezier(0.65, 0, 0.35, 1)") &&
-  polish.includes("--caretip-loader-trace: #eb992c") &&
-  polish.includes("prefers-reduced-motion") &&
+  polish.includes("app-branded-loader__coin-slab") &&
+  polish.includes("@keyframes caretip-coin-turn") &&
+  polish.includes("caretip-coin-turn 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite") &&
+  polish.includes("linear-gradient(180deg, #fdab3e, #eb992c)") &&
+  polish.includes("backface-visibility: hidden") &&
+  reducedMotionBlock(polish).includes("caretip-coin-calm") &&
   polish.includes("muted-foreground") &&
   !polish.includes("app-branded-loader__spinner") &&
   !RETIRED_LOADER_PARTS.some((part) => polish.includes(`app-branded-loader${part}`) || polish.includes(`caretip-brand${part}`))
 ) {
-  pass("React CSS: one brand-orange gliding hairline + reduced-motion (no gloss, orbit, pulse or diamond steps)");
+  pass("React CSS: one coin turn in the icon gradient + reduced-motion fade (no progress line, gloss, orbit or steps)");
 } else fail("React branded loader CSS incomplete or retired effects are back");
 
+const walletPathOf = (src) => /d=\{?"(M322\.878 158\.649[^"]+)"/.exec(src)?.[1] ?? /"(M322\.878 158\.649[^"]+)"/.exec(src)?.[1] ?? null;
+const htmlWallet = walletPathOf(html);
+const markWallet = walletPathOf(mark);
 if (
-  html.includes("--caretip-loader-trace: #eb992c") &&
-  html.includes("cubic-bezier(0.65, 0, 0.35, 1)") &&
-  html.includes("translateX(263%)") &&
-  polish.includes("translateX(263%)") &&
+  html.includes("caretip-coin-turn 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite") &&
+  html.includes("linear-gradient(180deg, #fdab3e, #eb992c)") &&
+  html.includes("29.4% {\n          transform: rotateY(0deg);".replace(/\n/g, html.includes("\r\n") ? "\r\n" : "\n")) &&
+  polish.includes("29.4% {\n    transform: rotateY(0deg);".replace(/\n/g, polish.includes("\r\n") ? "\r\n" : "\n")) &&
+  reducedMotionBlock(html.replace(/^ {6}/gm, "")).includes("caretip-coin-calm") &&
+  htmlWallet !== null &&
+  htmlWallet === markWallet &&
   !RETIRED_LOADER_PARTS.some((part) => html.includes(`caretip-html-boot${part}`) || html.includes(`html-boot-${part.replace(/^loader-/, "")}`))
 ) {
-  pass("HTML cold boot mirrors the React mark (same hairline glide, no retired effects)");
-} else fail("HTML cold-boot mark out of sync with React loader");
+  pass("HTML cold boot mirrors the React coin (same turn, gradient, wallet path, clock and reduced motion)");
+} else fail("HTML cold-boot coin out of sync with the React loader");
+
+if (
+  bootLocale.includes("syncBootCoinClock") &&
+  bootLocale.includes("var COIN_PAGE_CLOCK_START_MS = 400;") &&
+  bootLocale.includes("animation.startTime = COIN_PAGE_CLOCK_START_MS") &&
+  mark.includes("pinCoinToPageClock") &&
+  mark.includes("const COIN_PAGE_CLOCK_START_MS = 400;") &&
+  mark.includes("animation.startTime = COIN_PAGE_CLOCK_START_MS") &&
+  mark.includes("if (!isAppShellInteractive()) pinCoinToPageClock(ref.current)") &&
+  !html.includes("--caretip-coin-delay") &&
+  !polish.includes("--caretip-coin-delay")
+) {
+  pass("HTML boot and React coin share one clock (hand-off continues the turn)");
+} else fail("Coin clock not shared between boot-locale.js and CareTipCoinMark");
 
 if (globals.includes("prefers-reduced-motion") && globals.includes(".app-setup-loading--exiting")) {
   pass("Overlay fade respects reduced-motion");
@@ -101,17 +137,18 @@ if (globals.includes("prefers-reduced-motion") && globals.includes(".app-setup-l
 
 if (
   mark.includes("CareTipBrandedLoaderMark") &&
-  mark.includes("app-branded-loader__progress") &&
-  mark.includes("app-branded-loader__indeterminate") &&
+  mark.includes("<CareTipCoinMark />") &&
+  mark.includes("app-branded-loader__coin-slab") &&
+  !mark.includes("app-branded-loader__progress") &&
+  !mark.includes("app-branded-loader__indeterminate") &&
   !mark.includes("app-branded-loader__steps") &&
   !mark.includes("app-branded-loader__shine") &&
-  mark.includes("/brand/caretip-app-icon.svg") &&
   mark.includes("common.gettingReady") &&
   mark.includes("app-branded-loader__tagline") &&
   !mark.includes("app-branded-loader__brand") &&
   !mark.includes("LoadingSpinner")
 ) {
-  pass("Shared CareTipBrandedLoaderMark uses app icon + hairline + one getting-ready sentence");
+  pass("Shared CareTipBrandedLoaderMark uses the coin mark + one getting-ready sentence");
 } else fail("CareTipBrandedLoaderMark contract failed");
 
 if (screen.includes("CareTipBrandedLoaderMark") && manager.includes("AppBrandedLoadingScreen")) {
@@ -125,6 +162,79 @@ if (
 ) {
   pass("AppBrandedLoadingScreen uses one tagline and an opaque instant cover");
 } else fail("AppBrandedLoadingScreen still stacks a second loading message or fades in over page copy");
+
+// —— Loader UX (timing, exit, patience) ——
+const themeInit = read("public/theme-init.js");
+const timing = read("src/app/lib/appLoadingTiming.ts");
+const managerSrc = manager;
+if (
+  !html.includes("html:not([data-boot-copy]) .caretip-html-boot__mark") &&
+  html.includes("html[data-boot-google-return] .caretip-html-boot__mark") &&
+  themeInit.includes('"/auth/google/complete"') &&
+  themeInit.includes('setAttribute("data-boot-google-return", "")') &&
+  /\.caretip-html-boot__mark \{\s*animation: caretip-boot-fade-in/.test(html)
+) {
+  pass("Boot coin is visible from the first paint (no script wait); only the Google return page hides it");
+} else fail("Boot coin still waits for a script, or the Google return page is not protected");
+
+if (
+  /\.caretip-html-boot__tagline \{[^}]*min-height: calc\(0\.875rem \* 1\.45\)/.test(html) &&
+  /\.caretip-html-boot__tagline \{[^}]*color: hsl\(0 0% 22%\)/.test(html) &&
+  /html\.dark \.caretip-html-boot__tagline \{\s*color: hsl\(215 14% 72%\)/.test(html)
+) {
+  pass("Boot tagline keeps its line before the text arrives and matches the React tagline colours");
+} else fail("Boot tagline shifts the coin or its colours differ from the React loader");
+
+if (
+  managerSrc.includes("dismissHtmlBootAfterExitFade();") &&
+  bridge.includes(".finished.then(finish, finish)") &&
+  !/beginHtmlBootBridgeExit\(\);\s*dismissHtmlMarketingBootBridge\(\);/.test(managerSrc)
+) {
+  pass("Boot screen crossfades out (removed after its fade, never in the same task)");
+} else fail("Boot screen is still removed in the same task as its fade starts (hard cut)");
+
+if (
+  bootLocale.includes("var BOOT_SLOW_MS = 6000;") &&
+  bootLocale.includes("var BOOT_STALLED_MS = 15000;") &&
+  bootLocale.includes("enterBootProblemState") &&
+  bootLocale.includes("__caretipOnBootLoadFailed") &&
+  themeInit.includes("__caretipBootLoadFailed = true") &&
+  html.includes('id="caretip-html-boot-retry"') &&
+  /\.caretip-html-boot--stalled \.caretip-html-boot__coin-slab/.test(html) &&
+  bootLocale.includes('slow: "Dauert etwas länger als gewohnt…"') &&
+  bootLocale.includes('slow: "Taking a little longer than usual…"') &&
+  bootLocale.includes('reload: "Neu laden"') &&
+  bootLocale.includes('reload: "Reload"')
+) {
+  pass("Boot screen says when a wait is long and offers a reload when the app does not arrive");
+} else fail("Boot screen patience (slow sentence, stalled state, reload) missing");
+
+if (
+  en.includes('"loadingSlow": "Taking a little longer than usual…"') &&
+  de.includes('"loadingSlow": "Dauert etwas länger als gewohnt…"') &&
+  mark.includes("useSlowWait(withTagline && !override)") &&
+  mark.includes('"app-branded-loader--deferred"') &&
+  polish.includes(".app-branded-loader--deferred .app-branded-loader__mark")
+) {
+  pass("React loader: slow sentence for long default waits; in-app waits fade in after 300 ms");
+} else fail("React loader slow sentence or deferred in-app loader missing");
+
+if (
+  timing.includes("export const OVERLAY_SHOW_THRESHOLD_MS = 300;") &&
+  timing.includes("export const SOFT_MIN_OVERLAY_VISIBLE_MS = 500;") &&
+  timing.includes("shouldBypassOverlayShowThreshold(winnerKey, false) ? 0 : SOFT_MIN_OVERLAY_VISIBLE_MS")
+) {
+  pass("In-app overlay: 300 ms show threshold, 500 ms minimum once shown (hand-offs keep 0)");
+} else fail("In-app overlay timing not as specified");
+
+// A fading ancestor flattens the 3D coin and layers paint in source order: the rim must come first.
+if (
+  html.indexOf('class="caretip-html-boot__coin-edges"') < html.indexOf('caretip-html-boot__coin-face--back"') &&
+  mark.indexOf('className="app-branded-loader__coin-edges"') < mark.indexOf('app-branded-loader__coin-face--back"') &&
+  html.indexOf('caretip-html-boot__coin-face--back"') > 0
+) {
+  pass("Coin rim is drawn before its faces (no flat tile while the loader fades out)");
+} else fail("Coin rim comes after a face: a fading loader shows a flat rim-coloured tile");
 
 const contexts = read("src/app/lib/appLoadingContexts.ts");
 if (

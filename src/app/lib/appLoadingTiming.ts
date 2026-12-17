@@ -1,6 +1,7 @@
 /** Presentation-only timing — never delays API calls or navigation. */
 
-export const OVERLAY_SHOW_THRESHOLD_MS = 200;
+/** A wait shorter than this never shows the overlay (300 ms: below it a loader reads as a flicker). */
+export const OVERLAY_SHOW_THRESHOLD_MS = 300;
 export const OVERLAY_EXIT_DEBOUNCE_MS = 120;
 export const OVERLAY_FADE_MS = 180;
 
@@ -12,11 +13,18 @@ export const DEFAULT_MIN_OVERLAY_VISIBLE_MS = 0;
 export const PREMIUM_MIN_OVERLAY_VISIBLE_MS = 0;
 
 /**
- * Minimum time AppBrandedLoadingScreen stays mounted after becoming visible.
- * Always 0 — show-threshold already skips flashes for sub-200ms work.
+ * An in-app overlay that did appear (its wait passed the show threshold) stays at least this long, so it
+ * reads as one deliberate moment instead of a flash. Hand-offs (cold boot, checkout, journeys) keep 0:
+ * they continue a screen that is already up, and padding them would feel like a second loader.
  */
-export function resolveMinOverlayVisibleMs(_winnerKey: string | null | undefined): number {
-  return 0;
+export const SOFT_MIN_OVERLAY_VISIBLE_MS = 500;
+
+/**
+ * Minimum time AppBrandedLoadingScreen stays mounted after becoming visible: 0 for hand-offs (see
+ * {@link shouldBypassOverlayShowThreshold}), {@link SOFT_MIN_OVERLAY_VISIBLE_MS} for in-app waits.
+ */
+export function resolveMinOverlayVisibleMs(winnerKey: string | null | undefined): number {
+  return shouldBypassOverlayShowThreshold(winnerKey, false) ? 0 : SOFT_MIN_OVERLAY_VISIBLE_MS;
 }
 
 /**

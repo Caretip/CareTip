@@ -21,6 +21,44 @@
 })();
 
 /**
+ * The boot loader's coin is visible from the first paint (index.html), with one exception: the Google
+ * redirect return, where boot-locale.js swaps in the Google progress state and the CareTip mark must never
+ * flash. This head script runs before the first paint, so it flags that page in time.
+ */
+(function () {
+  try {
+    if (location.pathname.split("?")[0] === "/auth/google/complete") {
+      document.documentElement.setAttribute("data-boot-google-return", "");
+    }
+  } catch {
+    /* ignore */
+  }
+})();
+
+/**
+ * The app's entry module failing to download (connection dropped, blocked file) can happen before
+ * boot-locale.js runs, so the listener lives here, in the head. boot-locale.js turns the flag into the
+ * boot screen's "could not load" state with a reload button.
+ */
+(function () {
+  try {
+    window.addEventListener(
+      "error",
+      function (event) {
+        var target = event && event.target;
+        if (!target || target.tagName !== "SCRIPT") return;
+        if (target.type !== "module" || String(target.src || "").indexOf("/assets/") === -1) return;
+        window.__caretipBootLoadFailed = true;
+        if (typeof window.__caretipOnBootLoadFailed === "function") window.__caretipOnBootLoadFailed();
+      },
+      true,
+    );
+  } catch {
+    /* ignore */
+  }
+})();
+
+/**
  * Starts the language chunk, and landing styles on the home page, alongside the main bundle. This has
  * to be a head script placed before the main stylesheet: later scripts wait for that stylesheet.
  */

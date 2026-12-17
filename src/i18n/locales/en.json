@@ -171,6 +171,7 @@
   "common": {
     "settingUp": "Just a moment…",
     "gettingReady": "Just a moment…",
+    "loadingSlow": "Taking a little longer than usual…",
     "preparingWorkspace": "Preparing your workspace…",
     "creatingWorkspace": "Setting up your workspace…",
     "savingChanges": "Saving your changes…",

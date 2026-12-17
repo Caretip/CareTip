@@ -110,10 +110,13 @@
         }
       }
 
-      /* Same mark as React .app-branded-loader: the app icon, still, one hairline with a gliding orange segment, one sentence */
+      /* Same mark as React .app-branded-loader: the app tile turns once like a coin, rests, turns again; one
+         sentence below. Tile = the app icon's own gradient + white wallet path (no image request). The rim is
+         shading on the tile's side. boot-locale.js pins the coin's animations to the page clock (cycle start 400 ms),
+         and React does the same, so the hand-off continues the turn instead of restarting it. */
       .caretip-html-boot__mark {
-        --caretip-loader-trace: #eb992c;
-        --caretip-loader-track: rgba(17, 17, 17, 0.08);
+        --caretip-coin-size: 4rem;
+        --caretip-coin-floor: rgba(28, 26, 23, 0.2);
         position: relative;
         display: flex;
         flex-direction: column;
@@ -124,82 +127,205 @@
       }
 
       html.dark .caretip-html-boot__mark {
-        --caretip-loader-track: rgba(255, 255, 255, 0.12);
+        --caretip-coin-floor: rgba(0, 0, 0, 0.75);
       }
 
-      /* Shown once boot-locale.js has run (it sets data-boot-copy, or swaps in the Google sign-in state on
-         the Google return URL, where the CareTip mark must never flash). CSS fallback if it never runs. */
-      html:not([data-boot-copy]) .caretip-html-boot__mark {
+      /* Visible from the first paint: the coin needs no download, so it never waits for a script. It fades in
+         after a short beat, so a page that is ready within ~150 ms never flashes the logo. Only the Google
+         return page hides it: theme-init.js (head, before the first paint) flags that path, and boot-locale.js
+         then swaps in the Google sign-in state there. */
+      .caretip-html-boot__mark {
+        animation: caretip-boot-fade-in 0.24s ease-out 0.12s backwards;
+      }
+
+      html[data-boot-google-return] .caretip-html-boot__mark {
         visibility: hidden;
-        animation: caretip-boot-mark-reveal 0s linear 1.2s forwards;
       }
 
-      @keyframes caretip-boot-mark-reveal {
+      @keyframes caretip-boot-fade-in {
+        from {
+          opacity: 0;
+        }
         to {
-          visibility: visible;
+          opacity: 1;
         }
       }
 
-      .caretip-html-boot__mark img {
-        display: block;
-        width: 4rem;
-        height: 4rem;
-        object-fit: contain;
+      .caretip-html-boot__defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
       }
 
-      .caretip-html-boot__progress {
+      .caretip-html-boot__coin {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        perspective: calc(var(--caretip-coin-size) * 6.5);
+      }
+
+      .caretip-html-boot__coin-slab {
         position: relative;
         display: block;
-        width: 7rem;
-        height: 2px;
-        margin-top: 1rem;
-        overflow: hidden;
-        border-radius: 999px;
-        background: var(--caretip-loader-track);
+        width: var(--caretip-coin-size);
+        height: var(--caretip-coin-size);
+        transform-style: preserve-3d;
+        animation: caretip-coin-turn 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
       }
 
-      .caretip-html-boot__indeterminate {
+      .caretip-html-boot__coin-face,
+      .caretip-html-boot__coin-edges,
+      .caretip-html-boot__coin-edges > span {
         position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        width: 38%;
-        border-radius: inherit;
-        background: var(--caretip-loader-trace);
-        transform: translateX(-100%);
-        animation: caretip-html-boot-glide 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-        will-change: transform;
+        inset: 0;
+        border-radius: 23%;
       }
 
+      .caretip-html-boot__coin-face {
+        display: block;
+        overflow: hidden;
+        background: linear-gradient(180deg, #fdab3e, #eb992c);
+        -webkit-backface-visibility: hidden;
+        backface-visibility: hidden;
+      }
+
+      .caretip-html-boot__coin-face svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        fill: #ffffff;
+      }
+
+      .caretip-html-boot__coin-face--front {
+        transform: translateZ(calc(var(--caretip-coin-size) * 0.0625));
+      }
+
+      .caretip-html-boot__coin-face--back {
+        transform: rotateY(180deg) translateZ(calc(var(--caretip-coin-size) * 0.0625));
+      }
+
+      .caretip-html-boot__coin-edges {
+        border-radius: 0;
+        transform-style: preserve-3d;
+      }
+
+      .caretip-html-boot__coin-edges > span {
+        background: #d38a28;
+        background: color-mix(in srgb, #eb992c 84%, #1c1a17);
+        transform: translateZ(calc(var(--caretip-coin-size) * var(--caretip-coin-k, 0)));
+      }
+
+      .caretip-html-boot__coin-edges > span:nth-child(1) { --caretip-coin-k: -0.0625; }
+      .caretip-html-boot__coin-edges > span:nth-child(2) { --caretip-coin-k: -0.0417; }
+      .caretip-html-boot__coin-edges > span:nth-child(3) { --caretip-coin-k: -0.0208; }
+      .caretip-html-boot__coin-edges > span:nth-child(5) { --caretip-coin-k: 0.0208; }
+      .caretip-html-boot__coin-edges > span:nth-child(6) { --caretip-coin-k: 0.0417; }
+      .caretip-html-boot__coin-edges > span:nth-child(7) { --caretip-coin-k: 0.0625; }
+
+      .caretip-html-boot__coin-floor {
+        display: block;
+        width: calc(var(--caretip-coin-size) * 0.78);
+        height: calc(var(--caretip-coin-size) * 0.16);
+        margin-top: calc(var(--caretip-coin-size) * 0.156);
+        border-radius: 50%;
+        background: radial-gradient(closest-side, var(--caretip-coin-floor), transparent);
+        animation: caretip-coin-floor 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      }
+
+      /* Same colours as the React loader (--muted-foreground), so the hand-off does not shift the sentence.
+         The line is reserved before boot-locale.js fills it, so the coin does not jump when the text lands. */
       .caretip-html-boot__tagline {
         margin: 1.125rem 0 0;
         max-width: min(20rem, 86vw);
+        min-height: calc(0.875rem * 1.45);
         font-size: 0.875rem;
         font-weight: 500;
         letter-spacing: 0.005em;
         line-height: 1.45;
-        color: #64748b;
+        color: hsl(0 0% 22%);
         text-wrap: balance;
       }
 
       html.dark .caretip-html-boot__tagline {
-        color: #a1a1aa;
+        color: hsl(215 14% 72%);
       }
 
-      @keyframes caretip-html-boot-glide {
-        0% {
-          transform: translateX(-100%);
+      html[data-boot-copy] .caretip-html-boot__tagline {
+        animation: caretip-boot-fade-in 0.2s ease-out backwards;
+      }
+
+      /* App did not arrive (script failed, or still nothing after 15 s): the coin stops, the sentence says
+         what is wrong, and one button reloads. Set by boot-locale.js. */
+      .caretip-html-boot__retry {
+        margin-top: 1rem;
+        min-height: 2.75rem;
+        padding: 0 1.25rem;
+        border: 0;
+        border-radius: 0.625rem;
+        background: #eb992c;
+        color: #000000;
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .caretip-html-boot__retry:focus-visible {
+        outline: 2px solid #eb992c;
+        outline-offset: 3px;
+      }
+
+      .caretip-html-boot--stalled .caretip-html-boot__coin-slab,
+      .caretip-html-boot--stalled .caretip-html-boot__coin-floor {
+        animation: none;
+      }
+
+      /* Rest first (0.5 s facing the viewer), then one eased full turn (1.2 s): a quick page shows a calm logo,
+         only a real wait shows motion. */
+      @keyframes caretip-coin-turn {
+        0%,
+        29.4% {
+          transform: rotateY(0deg);
         }
         100% {
-          transform: translateX(263%);
+          transform: rotateY(360deg);
+        }
+      }
+
+      @keyframes caretip-coin-floor {
+        0%,
+        29.4%,
+        64.7%,
+        100% {
+          transform: scaleX(1);
+          opacity: 1;
+        }
+        47.1%,
+        82.4% {
+          transform: scaleX(0.55);
+          opacity: 0.6;
+        }
+      }
+
+      /* Reduced motion: no turning; a slow fade keeps a sign of life. */
+      @keyframes caretip-coin-calm {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.55;
         }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .caretip-html-boot__indeterminate {
+        .caretip-html-boot__coin-slab {
+          animation: caretip-coin-calm 2s ease-in-out infinite;
+        }
+
+        .caretip-html-boot__coin-floor {
           animation: none;
-          transform: none;
-          left: 31%;
         }
       }
 
@@ -261,6 +387,9 @@
         user-select: none;
       }
     </style>
+    <!-- Tiny boot script (tagline, patience, failure state): fetched first, ahead of the app bundle it would
+         otherwise queue behind on a slow connection. -->
+    <link rel="preload" href="/boot-locale.js" as="script" fetchpriority="high" />
     <link rel="preload" href="/fonts/inter/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <!-- Manrope display weights load after first paint (`scheduleHeroDisplayFont`). -->
     <!-- Homepage LCP only. The same HTML is served for every route, so this must not preload the hero elsewhere. -->
@@ -312,20 +441,24 @@
   <body style="margin: 0">
     <div id="caretip-html-boot" role="status" aria-busy="true" aria-label="CareTip">
       <div class="caretip-html-boot__mark">
-        <img
-          src="/brand/caretip-app-icon.svg"
-          width="64"
-          height="64"
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          fetchpriority="high"
-        />
-        <span class="caretip-html-boot__progress" aria-hidden="true"><span class="caretip-html-boot__indeterminate"></span></span>
+        <svg class="caretip-html-boot__defs" aria-hidden="true" focusable="false">
+          <symbol id="caretip-boot-wallet" viewBox="66.43 66.42 332.14 332.14">
+            <path d="M322.878 158.649C341.265 158.649 356.171 173.555 356.171 191.942V301.334H346.658V191.942C346.658 178.809 336.012 168.162 322.878 168.162H308.111C314.283 174.205 318.114 182.629 318.114 191.949V268.048C318.114 286.435 303.208 301.341 284.821 301.341H108.844V172.925C108.844 165.045 115.232 158.656 123.112 158.656H132.632V158.649H322.878ZM265.779 168.174C245.408 168.174 228.362 182.404 224.036 201.467H289.577C292.204 201.467 294.333 203.597 294.333 206.224C294.333 208.85 292.204 210.979 289.577 210.979H222.974L222.987 212.084C223.573 235.214 242.508 253.785 265.779 253.785H308.585V263.297H265.779C237.111 263.297 213.828 240.238 213.466 211.655L213.462 210.979H118.355V291.829H284.821C297.955 291.829 308.602 281.181 308.602 268.048V191.949C308.601 178.816 297.955 168.169 284.821 168.169H265.779V168.174ZM123.112 168.169C120.486 168.169 118.356 170.298 118.355 172.925V201.467H214.325C216.846 187.746 224.719 175.899 235.7 168.169H123.112Z" />
+          </symbol>
+        </svg>
+        <span class="caretip-html-boot__coin" id="caretip-html-boot-coin" aria-hidden="true">
+          <span class="caretip-html-boot__coin-slab">
+            <span class="caretip-html-boot__coin-edges"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span>
+            <span class="caretip-html-boot__coin-face caretip-html-boot__coin-face--back"><svg viewBox="0 0 332.14 332.14" focusable="false"><use href="#caretip-boot-wallet" width="332.14" height="332.14" /></svg></span>
+            <span class="caretip-html-boot__coin-face caretip-html-boot__coin-face--front"><svg viewBox="0 0 332.14 332.14" focusable="false"><use href="#caretip-boot-wallet" width="332.14" height="332.14" /></svg></span>
+          </span>
+          <span class="caretip-html-boot__coin-floor"></span>
+        </span>
         <p class="caretip-html-boot__tagline" id="caretip-html-boot-tagline"></p>
+        <button class="caretip-html-boot__retry" id="caretip-html-boot-retry" type="button" hidden></button>
       </div>
     </div>
-    <script src="/boot-locale.js"></script>
+    <script src="/boot-locale.js" fetchpriority="high"></script>
     <main id="caretip-static-summary" lang="de">
       <h1>CareTip — Digitale Trinkgeld-Plattform</h1>
       <p>

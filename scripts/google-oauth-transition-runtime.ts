@@ -51,8 +51,9 @@ const bootLocale = read("public/boot-locale.js");
 check(/bootPath === GOOGLE_RETURN_PATH\) applyGoogleReturnBootVariant/.test(bootLocale) && /setAttribute\("data-oauth-progress", "google"\)/.test(bootLocale), "B6",
   "the boot screen on the Google return URL shows the Google progress state (before any app code)");
 const indexHtml = read("index.html");
-check(/html:not\(\[data-boot-copy\]\) \.caretip-html-boot__mark \{\s*visibility: hidden;/.test(indexHtml) && /setAttribute\("data-boot-copy", ""\)/.test(bootLocale), "B10",
-  "the CareTip boot mark stays hidden until boot-locale.js has run (no flash before the Google variant), with a CSS fallback");
+const themeInit = read("public/theme-init.js");
+check(/html\[data-boot-google-return\] \.caretip-html-boot__mark \{\s*visibility: hidden;/.test(indexHtml) && /"\/auth\/google\/complete"/.test(themeInit) && /setAttribute\("data-boot-google-return", ""\)/.test(themeInit), "B10",
+  "the CareTip boot mark is hidden on the Google return URL from the first paint (theme-init.js flags it in the head), so it never flashes before the Google variant");
 const intent = read("src/app/lib/authTransitionIntent.ts");
 check(/isGoogleRedirectReturnInProgress\(\)\s*\);/.test(intent), "B7", "the CareTip session-check overlay is suppressed during a Google return");
 const cover = read("src/app/components/auth/SignInHandoffCover.tsx");

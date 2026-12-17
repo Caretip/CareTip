@@ -99,6 +99,9 @@
   var COPY = {
     de: {
       gettingReady: "Einen Moment bitte…",
+      slow: "Dauert etwas länger als gewohnt…",
+      loadProblem: "CareTip konnte nicht vollständig laden. Bitte prüfen Sie Ihre Internetverbindung.",
+      reload: "Neu laden",
       settingUpWorkspace: "Ihr Bereich wird eingerichtet…",
       sessionCheck: "Ihr Konto wird vorbereitet…",
       tipPage: "Ihr Trinkgeld-Erlebnis wird vorbereitet…",
@@ -114,6 +117,9 @@
     },
     en: {
       gettingReady: "Just a moment…",
+      slow: "Taking a little longer than usual…",
+      loadProblem: "CareTip could not finish loading. Please check your internet connection.",
+      reload: "Reload",
       settingUpWorkspace: "Setting up your workspace…",
       sessionCheck: "Preparing your account…",
       tipPage: "Preparing your tipping experience…",
@@ -442,10 +448,112 @@
     }
   }
 
+  /**
+   * Coin loader clock: pin the coin's animations to the page clock (startTime on the document timeline,
+   * which starts with the page). React's CareTipCoinMark pins its coin to the same start during the cold
+   * boot, so when React takes over from this boot screen the coin keeps turning instead of restarting.
+   * Starting at 400 ms adds to the 0.5 s rest at the top of the cycle: the first turn begins at 0.9 s, so
+   * a page that is ready sooner only ever shows a calm logo.
+   * Keep in sync with COIN_PAGE_CLOCK_START_MS in src/app/components/CareTipPageLoader.tsx.
+   */
+  var COIN_PAGE_CLOCK_START_MS = 400;
+
+  function pinCoinToPageClock(coin) {
+    coin.getAnimations({ subtree: true }).forEach(function (animation) {
+      animation.startTime = COIN_PAGE_CLOCK_START_MS;
+    });
+  }
+
+  /**
+   * Patience: a long wait says so, and an app that never arrives offers a way out instead of a loader that
+   * turns forever. The sentence changes only while it is still this script's own default (React may have
+   * set a stage-specific one), and nothing happens once React has started removing the boot screen.
+   */
+  var BOOT_SLOW_MS = 6000;
+  var BOOT_STALLED_MS = 15000;
+
+  function bootScreenWaiting() {
+    var el = global.document && global.document.getElementById("caretip-html-boot");
+    if (!el || !el.isConnected) return null;
+    if (el.classList.contains("caretip-html-boot--exiting")) return null;
+    if (el.hasAttribute("data-oauth-progress")) return null;
+    return el;
+  }
+
+  function setBootSentence(text) {
+    var tagline = global.document.getElementById("caretip-html-boot-tagline");
+    if (!tagline) return;
+    tagline.textContent = text;
+    var el = global.document.getElementById("caretip-html-boot");
+    if (el) el.setAttribute("aria-label", "CareTip — " + text);
+  }
+
+  function enterBootProblemState(copy) {
+    var el = bootScreenWaiting();
+    if (!el || el.classList.contains("caretip-html-boot--stalled")) return;
+    el.classList.add("caretip-html-boot--stalled");
+    el.setAttribute("aria-busy", "false");
+    setBootSentence(copy.loadProblem);
+    var retry = global.document.getElementById("caretip-html-boot-retry");
+    if (retry) {
+      retry.textContent = copy.reload;
+      retry.hidden = false;
+      retry.addEventListener("click", function () {
+        global.location.reload();
+      });
+    }
+  }
+
+  function installBootPatience() {
+    try {
+      var doc = global.document;
+      var tagline = doc && doc.getElementById("caretip-html-boot-tagline");
+      if (!tagline || typeof global.setTimeout !== "function") return;
+      var copy = COPY[readBootLanguage() === "en" ? "en" : "de"];
+      var initialSentence = tagline.textContent;
+      var now = global.performance && typeof global.performance.now === "function" ? global.performance.now() : 0;
+
+      global.setTimeout(function () {
+        if (!bootScreenWaiting()) return;
+        if (tagline.textContent === initialSentence) setBootSentence(copy.slow);
+      }, Math.max(0, BOOT_SLOW_MS - now));
+
+      global.setTimeout(function () {
+        enterBootProblemState(copy);
+      }, Math.max(0, BOOT_STALLED_MS - now));
+
+      // The app's entry module failed to download (theme-init.js listens from the head): say so at once.
+      global.__caretipOnBootLoadFailed = function () {
+        enterBootProblemState(copy);
+      };
+      if (global.__caretipBootLoadFailed) enterBootProblemState(copy);
+    } catch {
+      /* the boot screen simply keeps waiting */
+    }
+  }
+
+  function syncBootCoinClock() {
+    try {
+      var coin = global.document.getElementById("caretip-html-boot-coin");
+      if (!coin || typeof coin.getAnimations !== "function") return;
+      pinCoinToPageClock(coin);
+      // Again on the first frame, in case styles (and so the animations) were not resolved yet.
+      if (typeof global.requestAnimationFrame === "function") {
+        global.requestAnimationFrame(function () {
+          pinCoinToPageClock(coin);
+        });
+      }
+    } catch {
+      /* the turn simply starts from the beginning */
+    }
+  }
+
   if (global.document) {
+    syncBootCoinClock();
     if (global.document.getElementById("caretip-html-boot-tagline")) {
       applyHtmlBootCopy();
       installPublicLandingBootRetain();
+      installBootPatience();
     } else if (global.document.readyState === "loading") {
       global.document.addEventListener("DOMContentLoaded", function () {
         applyHtmlBootCopy();

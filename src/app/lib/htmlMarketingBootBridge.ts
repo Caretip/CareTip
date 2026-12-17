@@ -191,6 +191,44 @@ export function beginHtmlBootBridgeExit(): void {
   boot.setAttribute("aria-busy", "false");
 }
 
+/** Upper bound for waiting on the boot screen's fade-out before it is removed anyway. */
+const HTML_BOOT_EXIT_FADE_FALLBACK_MS = 600;
+
+/**
+ * Removes the boot screen once its fade-out has actually played. A fixed timer is not enough: on a busy
+ * page (the landing page committing) the fade can only start after that work, and a timer that ran from
+ * the moment the class was added removed the screen before any of the fade was seen. With reduced motion
+ * (no fade animation) the screen goes at once.
+ */
+export function dismissHtmlBootAfterExitFade(): void {
+  if (typeof document === "undefined") return;
+  const boot = document.getElementById(BOOT_ID);
+  if (!boot) return;
+  let done = false;
+  const finish = (): void => {
+    if (done) return;
+    done = true;
+    dismissHtmlMarketingBootBridge();
+  };
+  try {
+    const fade =
+      typeof boot.getAnimations === "function"
+        ? boot
+            .getAnimations()
+            .find((a) => (a as CSSAnimation).animationName === "caretip-html-boot-fade-out")
+        : undefined;
+    if (!fade) {
+      finish();
+      return;
+    }
+    fade.finished.then(finish, finish);
+  } catch {
+    finish();
+    return;
+  }
+  window.setTimeout(finish, HTML_BOOT_EXIT_FADE_FALLBACK_MS);
+}
+
 export function dismissHtmlMarketingBootBridge(): void {
   if (typeof document === "undefined") return;
   document.documentElement.classList.remove(ACTIVE_CLASS);
