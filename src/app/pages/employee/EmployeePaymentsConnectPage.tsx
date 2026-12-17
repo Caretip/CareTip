@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
+import { Landmark } from "lucide-react";
 import { EmployeePageHeader } from "../../components/employee/EmployeePageHeader";
 import { EmployeePayoutAccountCard } from "../../components/employee/EmployeePayoutAccountCard";
 import { EmployeeInstantPayoutCard } from "../../components/employee/EmployeeInstantPayoutCard";
@@ -9,18 +9,28 @@ import { EmployeeReceivingPausedBanner } from "../../components/employee/Employe
 import { EmployeeStripeBankPayoutList } from "../../components/employee/EmployeeStripeBankPayoutList";
 import { EmployeeBankPayoutScheduleCard } from "../../components/employee/EmployeeBankPayoutScheduleCard";
 import { isEmployeeBusinessDistributionMode } from "../../components/employee/employeePayoutActivityPresentation";
-import { EMPLOYEE_PAYMENTS_HISTORY_HREF } from "../../components/employee/employeeDashboardNav";
+import {
+  employeeInstantUiMode,
+  employeeInstantVisibleForTipRouting,
+} from "../../components/employee/employeeInstantPayoutPresentation";
 import { employeeUi } from "../../components/employee/employeeDashboardUi";
 import { cn } from "@/lib/utils";
 import { payoutWorkspaceRoot } from "../../components/finance/payout/payoutWorkspaceClasses";
+import { PayoutWorkspacePanel } from "../../components/finance/payout/PayoutWorkspacePanel";
+import { PendingReleaseList } from "../../components/finance/payout/PendingReleaseList";
+import { formatEur } from "../../lib/formatEur";
 import {
   getEmployeeConnectStatus,
   getEmployeeInstantPayoutEligibility,
   getEmployeeProfile,
   type EmployeeInstantPayoutEligibility,
 } from "../../lib/api";
-import { Button } from "../../components/ui/button";
 
+/**
+ * Payments → Connect. Reading order:
+ *   no Stripe account → one onboarding card leads the page;
+ *   connected        → balance hero (with Instant), bank payouts, then release dates, schedule and account.
+ */
 export function EmployeePaymentsConnectPage() {
   const { t } = useTranslation();
   const [receivingPaused, setReceivingPaused] = useState(false);
@@ -71,6 +81,38 @@ export function EmployeePaymentsConnectPage() {
     load();
   }, [load]);
 
+  const noAccount = hasConnectAccount === false;
+  // The Instant zone is part of the hero only when it will show something; an empty tinted column would
+  // read as a broken layout.
+  const instantInHero =
+    routingReady &&
+    !businessDistribution &&
+    (metricsLoading || eligibilityError != null || employeeInstantVisibleForTipRouting(false, employeeInstantUiMode(eligibility)));
+  const instantStandalone =
+    routingReady &&
+    businessDistribution &&
+    employeeInstantVisibleForTipRouting(true, employeeInstantUiMode(eligibility));
+  const instantCard = (layout: "hero" | "panel") => (
+    <EmployeeInstantPayoutCard
+      businessDistribution={businessDistribution}
+      routingReady={routingReady}
+      layout={layout}
+      sharedEligibility={eligibility}
+      sharedLoading={metricsLoading}
+      sharedError={eligibilityError}
+      onSharedReload={reloadEligibility}
+      onSharedEligibilityChange={setEligibility}
+    />
+  );
+  const pendingCents = eligibility?.pendingCents ?? 0;
+  const showReleases =
+    !metricsLoading &&
+    !businessDistribution &&
+    eligibility?.connected === true &&
+    eligibility.balancesRetrieved === true &&
+    pendingCents > 0;
+  const last4 = eligibility?.destinationLast4 ?? null;
+
   return (
     <div className={cn(employeeUi.page, "employee-payments-connect-page")}>
       <div className={cn(employeeUi.pageInner, payoutWorkspaceRoot, "mx-auto max-w-6xl space-y-5 sm:space-y-6")}>
@@ -80,58 +122,74 @@ export function EmployeePaymentsConnectPage() {
           description={t("employee.payouts.connectSubtitle")}
           backAriaLabel={t("employee.payouts.backAria")}
           backVariant="subtle"
-          actions={
-            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
-              <Button asChild variant="outline" className={cn(employeeUi.btnSecondary, "h-auto min-h-11 w-full whitespace-normal sm:w-auto")}>
-                <Link to={EMPLOYEE_PAYMENTS_HISTORY_HREF}>{t("employee.payouts.dashboard.viewHistory")}</Link>
-              </Button>
-            </div>
-          }
         />
         <EmployeeReceivingPausedBanner receivingPaused={receivingPaused} onReactivated={load} />
-        <EmployeePayoutDashboardMetrics
-          eligibility={eligibility}
-          loading={metricsLoading || !routingReady}
-          businessDistribution={businessDistribution}
-          connectCtaOnPage
-        />
-        <div className="caretip-payout-layout min-w-0 gap-4">
-          <div className="min-w-0">
-            {hasConnectAccount === false ? (
-              // No Stripe account yet: the one useful action comes first, not after disabled settings.
-              // Applies in both routing modes — the venue's setting never blocks connecting.
-              <EmployeePayoutAccountCard
-                businessDistribution={businessDistribution}
-                last4={eligibility?.destinationLast4 ?? null}
-                destinationKind={eligibility?.destinationKind ?? null}
-                layout="rail"
-              />
-            ) : (
+
+        {noAccount ? (
+          // No Stripe account yet: the one useful action leads, in both routing modes.
+          <EmployeePayoutAccountCard
+            businessDistribution={businessDistribution}
+            last4={last4}
+            destinationKind={eligibility?.destinationKind ?? null}
+            layout="hero"
+          />
+        ) : (
+          <EmployeePayoutDashboardMetrics
+            eligibility={eligibility}
+            loading={metricsLoading || !routingReady}
+            businessDistribution={businessDistribution}
+            connectCtaOnPage
+            action={instantInHero ? instantCard("hero") : undefined}
+            footer={
+              last4 ? (
+                <span className="caretip-payout-chip">
+                  <span className="caretip-payout-chip__icon" aria-hidden>
+                    <Landmark className="size-3.5" strokeWidth={2} />
+                  </span>
+                  {eligibility?.destinationKind === "card"
+                    ? t("employee.payouts.dashboard.methodCard")
+                    : t("employee.payouts.dashboard.methodBank")}
+                  <span className="caretip-payout-chip__digits">•••• {last4}</span>
+                </span>
+              ) : null
+            }
+          />
+        )}
+
+        {noAccount ? null : (
+          <div className="caretip-payout-layout min-w-0">
+            <div className="min-w-0 space-y-5">
+              {instantStandalone ? instantCard("panel") : null}
               <EmployeeStripeBankPayoutList variant="panel" take={8} />
-            )}
-          </div>
-          <div className="caretip-payout-rail min-w-0 space-y-4">
-            {!businessDistribution && hasConnectAccount === true ? <EmployeeBankPayoutScheduleCard /> : null}
-            <EmployeeInstantPayoutCard
-              businessDistribution={businessDistribution}
-              routingReady={routingReady}
-              layout="rail"
-              sharedEligibility={eligibility}
-              sharedLoading={metricsLoading}
-              sharedError={eligibilityError}
-              onSharedReload={reloadEligibility}
-              onSharedEligibilityChange={setEligibility}
-            />
-            {hasConnectAccount === false ? null : (
+            </div>
+            <div className="caretip-payout-rail caretip-payout-rail--split">
+              {showReleases && eligibility ? (
+                <PayoutWorkspacePanel paddingClassName="p-5 sm:px-6" aria-labelledby="employee-payout-releases-heading">
+                  <div className="caretip-payout-rail-card__head">
+                    <h2 id="employee-payout-releases-heading" className="caretip-payout-section-title">
+                      {t("payouts.pendingReleases.title")}
+                    </h2>
+                    <span className="caretip-payout-rail-card__figure">{formatEur(pendingCents / 100)}</span>
+                  </div>
+                  <PendingReleaseList
+                    releases={eligibility.pendingReleases}
+                    complete={eligibility.pendingReleasesComplete}
+                    pendingCents={pendingCents}
+                    currency={eligibility.currency || "eur"}
+                    showTitle={false}
+                  />
+                </PayoutWorkspacePanel>
+              ) : null}
+              {!businessDistribution && hasConnectAccount === true ? <EmployeeBankPayoutScheduleCard /> : null}
               <EmployeePayoutAccountCard
                 businessDistribution={businessDistribution}
-                last4={eligibility?.destinationLast4 ?? null}
+                last4={last4}
                 destinationKind={eligibility?.destinationKind ?? null}
                 layout="rail"
               />
-            )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

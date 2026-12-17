@@ -32,7 +32,7 @@ export function BusinessStripePayoutsPage() {
   }
 
   return (
-    <BusinessSettingsPanelShell embedded>
+    <BusinessSettingsPanelShell embedded className="business-settings-plain--bare">
       <div className={cn("mx-auto max-w-6xl")}>
         <ConnectPayoutsPanel loading={showInitialSkeleton} />
       </div>

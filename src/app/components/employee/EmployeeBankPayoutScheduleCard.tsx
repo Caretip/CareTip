@@ -80,45 +80,27 @@ export function EmployeeBankPayoutScheduleCard({
     : null;
 
   return (
-    <PayoutWorkspacePanel className="min-w-0">
-      <div className="space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold tracking-tight sm:text-base">
-            {t("employee.payouts.schedule.title")}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t("employee.payouts.schedule.lead")}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("employee.payouts.schedule.speedNote")}
-          </p>
-          {/* No day count here: Stripe's settings can disagree with the available_on it applies. */}
-          {data ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t("employee.payouts.schedule.settlementNote")}
-            </p>
-          ) : null}
-          {data?.lastPolicyApply && !data.lastPolicyApply.policyComplete ? (
-            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-              {t("employee.payouts.schedule.policyPartialSuccess", {
-                schedule: data.lastPolicyApply.schedule.status,
-                settlement: data.lastPolicyApply.settlement?.status ?? "n/a",
-              })}
-            </p>
-          ) : null}
-          {data?.lastPolicyApply?.settlement?.stripeSupportMayBeRequired ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t("employee.payouts.schedule.settlementStripeSupport")}
-            </p>
-          ) : null}
-          {data?.scheduleDrift ? (
-            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-              {t("employee.payouts.schedule.scheduleDriftNotice")}
-            </p>
-          ) : null}
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("employee.payouts.schedule.transferNote")}
-          </p>
-        </div>
+    <PayoutWorkspacePanel className="min-w-0" paddingClassName="p-5 sm:px-6" aria-labelledby="employee-payout-schedule-heading">
+      <h2 id="employee-payout-schedule-heading" className="caretip-payout-section-title">
+        {t("employee.payouts.schedule.title")}
+      </h2>
+      <p className="caretip-payout-section-lead">{t("employee.payouts.schedule.lead")}</p>
 
+      {data?.lastPolicyApply && !data.lastPolicyApply.policyComplete ? (
+        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+          {t("employee.payouts.schedule.policyPartialSuccess", {
+            schedule: data.lastPolicyApply.schedule.status,
+            settlement: data.lastPolicyApply.settlement?.status ?? "n/a",
+          })}
+        </p>
+      ) : null}
+      {data?.scheduleDrift ? (
+        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+          {t("employee.payouts.schedule.scheduleDriftNotice")}
+        </p>
+      ) : null}
+
+      <div className="mt-4">
         {loading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground" aria-busy="true">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -126,56 +108,67 @@ export function EmployeeBankPayoutScheduleCard({
           </div>
         ) : (
           <>
-          {data?.schedule === "manual" ? (
-            <p className="text-xs text-amber-700 dark:text-amber-400">
-              {t("employee.payouts.schedule.legacyManualNotice")}
-            </p>
-          ) : null}
-          <div
-            className={payoutScheduleOptionGrid}
-            role="radiogroup"
-            aria-label={t("employee.payouts.schedule.title")}
-          >
-            {OPTIONS.map((option) => {
-              const selected = data?.schedule === option;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={disabled || saving || !data}
-                  onClick={() => void selectSchedule(option)}
-                  className={cn(
-                    payoutScheduleOptionButton,
-                    payoutScheduleOptionState(selected),
-                    "disabled:cursor-not-allowed disabled:opacity-50",
-                  )}
-                >
-                  {t(`employee.payouts.schedule.options.${option}`)}
-                </button>
-              );
-            })}
-          </div>
+            {data?.schedule === "manual" ? (
+              <p className="mb-2 text-xs text-amber-700 dark:text-amber-400">
+                {t("employee.payouts.schedule.legacyManualNotice")}
+              </p>
+            ) : null}
+            <div
+              className={payoutScheduleOptionGrid}
+              role="radiogroup"
+              aria-label={t("employee.payouts.schedule.title")}
+            >
+              {OPTIONS.map((option) => {
+                const selected = data?.schedule === option;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={disabled || saving || !data}
+                    onClick={() => void selectSchedule(option)}
+                    className={cn(
+                      payoutScheduleOptionButton,
+                      payoutScheduleOptionState(selected),
+                      "disabled:cursor-not-allowed disabled:opacity-50",
+                    )}
+                  >
+                    {t(`employee.payouts.schedule.options.${option}`)}
+                  </button>
+                );
+              })}
+            </div>
           </>
         )}
-
-        {nextPayout && nextZoneLabel ? (
-          <div className="border-t border-border/70 pt-2">
-            <p className="text-xs font-medium text-muted-foreground">
-              {t("employee.payouts.schedule.nextPayoutLabel")}
-            </p>
-            <p className="mt-0.5 text-sm font-semibold tracking-tight text-foreground">
-              {nextPayout.dateText}
-              <span className="px-1.5 font-normal text-muted-foreground" aria-hidden>
-                ·
-              </span>
-              {nextPayout.timeText}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{nextZoneLabel}</p>
-          </div>
-        ) : null}
       </div>
+
+      {nextPayout && nextZoneLabel ? (
+        <div className="mt-4 rounded-xl bg-muted/40 px-3.5 py-3">
+          <p className="caretip-payout-label">{t("employee.payouts.schedule.nextPayoutLabel")}</p>
+          <p className="mt-1 text-sm font-semibold tracking-tight text-foreground">
+            {nextPayout.dateText}
+            <span className="px-1.5 font-normal text-muted-foreground" aria-hidden>
+              ·
+            </span>
+            {nextPayout.timeText}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{nextZoneLabel}</p>
+        </div>
+      ) : null}
+
+      <details className="caretip-payout-details">
+        <summary>{t("payouts.ledger.howItWorks")}</summary>
+        <div className="caretip-payout-details__body">
+          <p>{t("employee.payouts.schedule.speedNote")}</p>
+          {/* No day count here: Stripe's settings can disagree with the available_on it applies. */}
+          {data ? <p>{t("employee.payouts.schedule.settlementNote")}</p> : null}
+          {data?.lastPolicyApply?.settlement?.stripeSupportMayBeRequired ? (
+            <p>{t("employee.payouts.schedule.settlementStripeSupport")}</p>
+          ) : null}
+          <p>{t("employee.payouts.schedule.transferNote")}</p>
+        </div>
+      </details>
     </PayoutWorkspacePanel>
   );
 }

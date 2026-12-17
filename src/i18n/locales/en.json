@@ -99,6 +99,14 @@
       "required": "Please confirm that you have read and agree to the Terms & Conditions, Privacy Policy, Data Processing Agreement (DPA), and Price and Services List.",
       "accepted": "Legal documents accepted."
     },
+    "ledger": {
+      "standard": "Standard payout",
+      "instant": "Instant payout",
+      "payout": "Payout",
+      "emptyTitle": "No payouts yet",
+      "howItWorks": "How it works",
+      "transfersEmptyTitle": "No transfers yet"
+    },
     "pendingReleases": {
       "title": "Becomes available",
       "more_one": "+{{count}} later date",

@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
+import { CreditCard, Landmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/**
+ * Where payouts land, drawn as a small bank-card tile: method, masked number, default badge.
+ * The change action sits under the tile, never on it.
+ */
 export function PayoutDestinationCard({
   sectionTitle,
   methodLabel,
@@ -8,6 +13,7 @@ export function PayoutDestinationCard({
   maskedDisplay,
   ariaLabel,
   changeAction,
+  kind = "bank_account",
   className,
 }: {
   sectionTitle?: string;
@@ -16,22 +22,23 @@ export function PayoutDestinationCard({
   maskedDisplay: string;
   ariaLabel: string;
   changeAction?: ReactNode;
+  kind?: "card" | "bank_account" | null;
   className?: string;
 }) {
+  const Icon = kind === "card" ? CreditCard : Landmark;
   return (
-    <div className={cn("caretip-payout-destination", className)} aria-label={ariaLabel}>
-      {sectionTitle ? (
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{sectionTitle}</p>
-      ) : null}
-      <div className={cn("flex min-w-0 flex-wrap items-start justify-between gap-2", sectionTitle ? "mt-2" : "")}>
-        <p className="min-w-0 text-sm font-medium text-foreground">{methodLabel}</p>
-        <span
-          className="shrink-0 rounded-md border border-border/80 bg-background px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground"
-        >
-          {defaultBadgeLabel}
-        </span>
+    <div className={cn("min-w-0", className)}>
+      {sectionTitle ? <p className="caretip-payout-label mb-2">{sectionTitle}</p> : null}
+      <div className="caretip-payout-destination" aria-label={ariaLabel} role="group">
+        <div className="caretip-payout-destination__top">
+          <span className="caretip-payout-destination__icon" aria-hidden>
+            <Icon className="size-4" strokeWidth={1.9} />
+          </span>
+          <span className="caretip-payout-destination__badge">{defaultBadgeLabel}</span>
+        </div>
+        <p className="caretip-payout-destination__method">{methodLabel}</p>
+        <p className="caretip-payout-destination__masked">{maskedDisplay}</p>
       </div>
-      <p className="caretip-payout-destination__masked text-foreground">{maskedDisplay}</p>
       {changeAction ? <div className="mt-3 min-w-0">{changeAction}</div> : null}
     </div>
   );

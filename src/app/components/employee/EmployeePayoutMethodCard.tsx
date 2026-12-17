@@ -13,13 +13,12 @@ export function EmployeePayoutMethodCard({
     kind === "card"
       ? t("employee.payouts.dashboard.methodCard")
       : t("employee.payouts.dashboard.methodBank");
-  const masked = last4
-    ? t("employee.payouts.dashboard.methodMaskedLast4", { last4 })
-    : t("employee.payouts.dashboard.methodMasked");
+  const masked = last4 ? `•••• ${last4}` : t("employee.payouts.dashboard.methodMasked");
 
   return (
     <PayoutDestinationCard
       methodLabel={label}
+      kind={kind}
       defaultBadgeLabel={t("employee.payouts.dashboard.methodDefault")}
       maskedDisplay={masked}
       ariaLabel={t("employee.payouts.dashboard.methodCardAria")}

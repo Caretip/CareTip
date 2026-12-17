@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import {
   listEmployeeStripeBankPayouts,
   type EmployeeStripeBankPayoutItem,
@@ -15,6 +15,14 @@ import type { FinanceStatusTone } from "../finance/FinanceStatusDot";
 import { EMPLOYEE_PAYMENTS_HISTORY_HREF } from "./employeeDashboardNav";
 import { cn } from "@/lib/utils";
 import { PayoutWorkspacePanel } from "../finance/payout/PayoutWorkspacePanel";
+import {
+  groupPayoutRowsByMonth,
+  PayoutLedgerEmpty,
+  PayoutLedgerHeader,
+  PayoutLedgerIcon,
+  PayoutLedgerMonth,
+  PayoutLedgerRow,
+} from "../finance/payout/PayoutLedger";
 import { EmployeeBankPayoutDetailDialog } from "./EmployeeBankPayoutDetailDialog";
 
 function bankStatusTone(status: string): FinanceStatusTone {
@@ -57,6 +65,24 @@ function formatPayoutDate(iso: string, locale: string): string {
   }
 }
 
+function kindLabel(row: EmployeeStripeBankPayoutItem, t: (key: string) => string): string {
+  if (row.method === "instant") return t("payouts.ledger.instant");
+  if (row.method === "standard") return t("payouts.ledger.standard");
+  return t("payouts.ledger.payout");
+}
+
+function iconTone(row: EmployeeStripeBankPayoutItem): "default" | "danger" | "muted" {
+  const s = row.status.toLowerCase();
+  if (s === "failed") return "danger";
+  if (s === "canceled") return "muted";
+  return "default";
+}
+
+/**
+ * Stripe → bank payouts for the employee, as a month-grouped ledger.
+ * variant "panel": its own card on Payments → Connect (first rows + link to the full history).
+ * variant "page": the full list inside the Payout history tab.
+ */
 export function EmployeeStripeBankPayoutList({
   variant = "page",
   take = 50,
@@ -72,6 +98,7 @@ export function EmployeeStripeBankPayoutList({
   const [detailPayout, setDetailPayout] = useState<EmployeeStripeBankPayoutItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const panel = variant === "panel";
+  const locale = i18n.language;
 
   useEffect(() => {
     let cancelled = false;
@@ -101,98 +128,119 @@ export function EmployeeStripeBankPayoutList({
     setDetailOpen(true);
   };
 
+  const groups = items ? groupPayoutRowsByMonth(items, bankDisplayDateIso, locale) : [];
+  const status = (row: EmployeeStripeBankPayoutItem) => (
+    <FinanceStatusPill
+      tone={bankStatusTone(row.status)}
+      label={bankStatusLabel(row.status, t)}
+      className={cn("max-w-full whitespace-normal", bankStatusPillClass(row.status))}
+    />
+  );
+
   const body = error ? (
     <p className="text-sm text-destructive" role="alert">
       {error}
     </p>
   ) : items == null ? (
-    <p className="text-sm text-muted-foreground">{t("employee.payouts.bankHistory.loading")}</p>
-  ) : !readable ? (
-    <p className="text-sm text-muted-foreground">{t("employee.payouts.bankHistory.useDashboard")}</p>
-  ) : items.length === 0 ? (
-    <div className={panel ? "py-8" : "py-10"}>
-      <p className="text-sm text-muted-foreground">{t("employee.payouts.bankHistory.empty")}</p>
+    <div className="space-y-3 pt-2" aria-busy="true">
+      <span className="sr-only">{t("employee.payouts.bankHistory.loading")}</span>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="flex items-center gap-3" aria-hidden>
+          <div className="size-9 animate-pulse rounded-full bg-muted" />
+          <div className="h-4 flex-1 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-16 animate-pulse rounded bg-muted" />
+        </div>
+      ))}
     </div>
+  ) : !readable ? (
+    <PayoutLedgerEmpty body={t("employee.payouts.bankHistory.useDashboard")} />
+  ) : items.length === 0 ? (
+    <PayoutLedgerEmpty title={t("payouts.ledger.emptyTitle")} body={t("employee.payouts.bankHistory.empty")} />
   ) : (
     <>
-      <ul className="lg:hidden">
-        {items.map((row, index) => (
-          <li key={`${row.createdAt}-${row.amountCents}-${index}`}>
-            <button
-              type="button"
-              onClick={() => openDetail(row)}
-              className="caretip-payout-mobile-record flex w-full min-w-0 items-start justify-between gap-3 text-left"
-            >
-              <div className="min-w-0 space-y-1">
-                <p className="text-sm font-medium">{t(`employee.payouts.bankHistory.method.${row.method}`)}</p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {formatPayoutDate(bankDisplayDateIso(row), i18n.language)}
-                </p>
-                <FinanceStatusPill
-                  tone={bankStatusTone(row.status)}
-                  label={bankStatusLabel(row.status, t)}
-                  className={cn("max-w-full whitespace-normal", bankStatusPillClass(row.status))}
-                />
-              </div>
-              <p className="shrink-0 text-sm font-semibold tabular-nums">{formatEur(row.amountCents / 100)}</p>
-            </button>
-          </li>
+      <div className="caretip-payout-ledger-list lg:hidden">
+        {groups.map((group) => (
+          <div key={group.key} className="caretip-payout-ledger-group">
+            <PayoutLedgerMonth label={group.label} />
+            {group.items.map((row, index) => (
+              <PayoutLedgerRow
+                key={`${row.createdAt}-${row.amountCents}-${index}`}
+                icon={<PayoutLedgerIcon kind={row.method === "instant" ? "instant" : "standard"} tone={iconTone(row)} />}
+                title={kindLabel(row, t)}
+                meta={[
+                  formatPayoutDate(bankDisplayDateIso(row), locale),
+                  row.destinationLast4 ? `••••\u00a0${row.destinationLast4}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                amount={formatEur(row.amountCents / 100)}
+                amountTone={iconTone(row) === "default" ? "default" : "muted"}
+                status={status(row)}
+                onOpen={() => openDetail(row)}
+                openLabel={t("employee.payouts.bankHistory.openDetail")}
+              />
+            ))}
+          </div>
         ))}
-      </ul>
+      </div>
       <div className="caretip-payout-ledger hidden overflow-x-auto lg:block">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">{t("employee.payouts.history.bankTab")}</caption>
           <thead>
-            <tr className="border-b border-border text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground">
-              <th scope="col" className="py-3 pr-3 font-medium">
-                {t("employee.payouts.colDate")}
-              </th>
-              <th scope="col" className="py-3 pr-3 font-medium">
-                {t("employee.payouts.dashboard.colPayoutId")}
-              </th>
-              <th scope="col" className="py-3 pr-3 font-medium">
-                {t("employee.payouts.colAmount")}
-              </th>
-              <th scope="col" className="py-3 pr-3 font-medium">
-                {t("employee.payouts.bankHistory.colMethod")}
-              </th>
-              <th scope="col" className="py-3 pr-3 font-medium">
-                {t("employee.payouts.colStatus")}
-              </th>
-              <th scope="col" className="w-8 py-3 font-medium">
+            <tr>
+              <th scope="col">{t("employee.payouts.dashboard.colPayoutId")}</th>
+              <th scope="col">{t("employee.payouts.colDate")}</th>
+              <th scope="col">{t("employee.payouts.colStatus")}</th>
+              <th scope="col" className="text-right">{t("employee.payouts.colAmount")}</th>
+              <th scope="col" className="w-10">
                 <span className="sr-only">{t("employee.payouts.dashboard.openRow")}</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {items.map((row, index) => (
-              <tr key={`${row.createdAt}-${row.amountCents}-${index}`} className="border-b border-border/70 last:border-0">
-                <td className="py-3.5 pr-3 text-muted-foreground">{formatPayoutDate(bankDisplayDateIso(row), i18n.language)}</td>
-                <td className="max-w-[10rem] truncate py-3.5 pr-3 font-mono text-xs text-muted-foreground" title={row.stripePayoutId ?? undefined}>{payoutRef(row)}</td>
-                <td className="whitespace-nowrap py-3.5 pr-3 font-medium tabular-nums">{formatEur(row.amountCents / 100)}</td>
-                <td className="py-3.5 pr-3 text-muted-foreground">
-                  {row.destinationLast4
-                    ? t("employee.payouts.dashboard.methodMaskedLast4", { last4: row.destinationLast4 })
-                    : t(`employee.payouts.bankHistory.method.${row.method}`)}
-                </td>
-                <td className="py-3.5 pr-3">
-                  <FinanceStatusPill
-                    tone={bankStatusTone(row.status)}
-                    label={bankStatusLabel(row.status, t)}
-                    className={bankStatusPillClass(row.status)}
-                  />
-                </td>
-                <td className="py-3.5">
-                  <button
-                    type="button"
+            {groups.map((group) => (
+              <BankLedgerGroup key={group.key} label={group.label}>
+                {group.items.map((row, index) => (
+                  <tr
+                    key={`${row.createdAt}-${row.amountCents}-${index}`}
+                    className="caretip-payout-ledger__data-row"
                     onClick={() => openDetail(row)}
-                    className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                    aria-label={t("employee.payouts.bankHistory.openDetail")}
                   >
-                    <ChevronRight className="size-4" aria-hidden />
-                  </button>
-                </td>
-              </tr>
+                    <td>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <PayoutLedgerIcon kind={row.method === "instant" ? "instant" : "standard"} tone={iconTone(row)} />
+                        <div className="min-w-0">
+                          <span className="block text-sm font-semibold text-foreground">{kindLabel(row, t)}</span>
+                          <span className="caretip-payout-ledger__ref" title={row.stripePayoutId ?? undefined}>
+                            {payoutRef(row)}
+                            {row.destinationLast4 ? ` · •••• ${row.destinationLast4}` : ""}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap tabular-nums text-muted-foreground">
+                      {formatPayoutDate(bankDisplayDateIso(row), locale)}
+                    </td>
+                    <td>{status(row)}</td>
+                    <td className={cn("caretip-payout-ledger__amount-cell", iconTone(row) !== "default" && "text-muted-foreground")}>
+                      {formatEur(row.amountCents / 100)}
+                    </td>
+                    <td className="text-right">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openDetail(row);
+                        }}
+                        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label={t("employee.payouts.bankHistory.openDetail")}
+                      >
+                        <ChevronRight className="size-4" aria-hidden />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </BankLedgerGroup>
             ))}
           </tbody>
         </table>
@@ -222,20 +270,31 @@ export function EmployeeStripeBankPayoutList({
   }
 
   return (
-    <PayoutWorkspacePanel aria-labelledby="employee-bank-payouts-heading">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 id="employee-bank-payouts-heading" className="min-w-0 text-sm font-semibold tracking-tight sm:text-base">
-          {t("employee.payouts.history.bankTab")}
-        </h2>
-        <Link
-          to={EMPLOYEE_PAYMENTS_HISTORY_HREF}
-          className="shrink-0 text-sm font-medium text-primary underline-offset-2 hover:underline"
-        >
-          {t("employee.payouts.dashboard.viewHistory")}
-        </Link>
-      </div>
+    <PayoutWorkspacePanel paddingClassName="p-5 sm:p-6" aria-labelledby="employee-bank-payouts-heading">
+      <PayoutLedgerHeader
+        id="employee-bank-payouts-heading"
+        title={t("employee.payouts.history.bankTab")}
+        description={t("employee.payouts.history.bankHint")}
+        action={
+          <Link to={EMPLOYEE_PAYMENTS_HISTORY_HREF} className="caretip-payout-link">
+            {t("employee.payouts.dashboard.viewHistory")}
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        }
+      />
       {body}
       {detailDialog}
     </PayoutWorkspacePanel>
+  );
+}
+
+function BankLedgerGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <tr className="caretip-payout-ledger__month-row">
+        <td colSpan={5}>{label}</td>
+      </tr>
+      {children}
+    </>
   );
 }

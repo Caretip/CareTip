@@ -9,7 +9,13 @@ import { formatEur } from "../../lib/formatEur";
 import { formatBerlinDateTime } from "../../lib/physicalQrOrderUi";
 import { logClientError } from "../../lib/clientLog";
 import { toUserFriendlyMessage } from "../../lib/errorMessages";
-import { employeeUi } from "./employeeDashboardUi";
+import {
+  groupPayoutRowsByMonth,
+  PayoutLedgerEmpty,
+  PayoutLedgerIcon,
+  PayoutLedgerMonth,
+  PayoutLedgerRow,
+} from "../finance/payout/PayoutLedger";
 import { FinanceStatusPill } from "../finance/FinanceStatusPill";
 import {
   employeePayoutActivityDisplayAt,
@@ -74,29 +80,29 @@ export function EmployeePayoutActivityList() {
           {error}
         </p>
       ) : (items?.length ?? 0) === 0 ? (
-        <div className={cn(employeeUi.emptyWrap, "py-10 sm:py-12")}>
-          <div className={employeeUi.emptyIcon}>
-            <Receipt className="h-6 w-6" aria-hidden />
-          </div>
-          <h3 className={employeeUi.emptyTitle}>{t("employee.payouts.emptyActivityTitle")}</h3>
-          <p className={employeeUi.emptyDesc}>{t("employee.payouts.emptyActivityBody")}</p>
-        </div>
+        <PayoutLedgerEmpty
+          icon={<Receipt className="size-5" strokeWidth={1.8} />}
+          title={t("payouts.ledger.transfersEmptyTitle")}
+          body={t("employee.payouts.emptyActivityBody")}
+        />
       ) : (
         <>
           <div
-            className={cn(
-              "employee-payout-teaser-row flex gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory",
-              loading && "pointer-events-none opacity-60",
-            )}
+            className={cn("caretip-payout-ledger-list", loading && "pointer-events-none opacity-60")}
             aria-busy={loading || undefined}
           >
-            {(items ?? []).map((row) => (
-              <ActivityTeaserCard key={row.id} row={row} locale={i18n.language} />
+            {groupPayoutRowsByMonth(items ?? [], employeePayoutActivityDisplayAt, i18n.language).map((group) => (
+              <div key={group.key} className="caretip-payout-ledger-group">
+                <PayoutLedgerMonth label={group.label} />
+                {group.items.map((row) => (
+                  <ActivityLedgerRow key={row.id} row={row} locale={i18n.language} />
+                ))}
+              </div>
             ))}
           </div>
           {total > PAGE_SIZE ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <p className="text-xs text-muted-foreground">
+            <div className="caretip-payout-ledger-pager">
+              <p className="tabular-nums">
                 {t("employee.payouts.history.page", { page: pageIndex, pages: pageCount })}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -129,7 +135,12 @@ export function EmployeePayoutActivityList() {
   );
 }
 
-function ActivityTeaserCard({
+function activityRowMeta(row: EmployeePayableActivityItem, locale: string): string {
+  const place = [row.locationName, row.tableName].filter(Boolean).join(" · ");
+  return [formatBerlinDateTime(employeePayoutActivityDisplayAt(row), locale), place || null].filter(Boolean).join(" · ");
+}
+
+function ActivityLedgerRow({
   row,
   locale,
 }: {
@@ -138,35 +149,30 @@ function ActivityTeaserCard({
 }) {
   const { t } = useTranslation();
   const kind = employeePayoutActivityKind(row);
+  const tone = employeePayoutActivityTone(kind);
   return (
-    <article
-      className="employee-payout-teaser shrink-0 snap-start flex w-[9.25rem] min-w-[9.25rem] flex-col gap-1.5 rounded-lg border border-border/60 bg-card p-3"
-    >
-      <p className="text-sm font-semibold tabular-nums leading-tight">
-        {formatEur(row.activityCents / 100)}
-      </p>
-      <p className="line-clamp-2 text-xs font-medium leading-snug text-foreground">
-        {t(employeePayoutActivityKindKey(kind))}
-      </p>
-      <p className="text-[0.6875rem] leading-tight text-muted-foreground">
-        {formatBerlinDateTime(employeePayoutActivityDisplayAt(row), locale)}
-      </p>
-      <div className="mt-auto pt-0.5">
-        {employeePayoutActivityShowsStatusPill(kind) ? (
+    <PayoutLedgerRow
+      icon={<PayoutLedgerIcon kind="transfer" tone={tone === "danger" ? "danger" : kind === "refunded" ? "muted" : "default"} />}
+      title={t(employeePayoutActivityKindKey(kind))}
+      meta={activityRowMeta(row, locale)}
+      amount={formatEur(row.activityCents / 100)}
+      amountTone={kind === "refunded" ? "struck" : kind === "failed" ? "muted" : "default"}
+      status={
+        employeePayoutActivityShowsStatusPill(kind) ? (
           <FinanceStatusPill
-            className="max-w-full whitespace-normal text-[0.625rem]"
-            tone={employeePayoutActivityTone(kind)}
+            className="max-w-full whitespace-normal"
+            tone={tone}
             label={t(employeePayoutActivityStatusKey(kind))}
           />
         ) : (
           <span
-            className="text-[0.6875rem] leading-tight text-muted-foreground"
+            className="text-xs text-muted-foreground"
             aria-label={t("employee.payouts.activityStatus.held_venueAria")}
           >
             {t(employeePayoutActivityStatusKey(kind))}
           </span>
-        )}
-      </div>
-    </article>
+        )
+      }
+    />
   );
 }

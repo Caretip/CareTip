@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { Landmark, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   clearEmployeeConnectStatusClientCache,
@@ -21,8 +21,6 @@ import { PayoutWorkspacePanel } from "../finance/payout/PayoutWorkspacePanel";
 import { employeeUi } from "./employeeDashboardUi";
 import { caretipBtnPrimary } from "@/lib/caretipButtonSystem";
 import { cn } from "@/lib/utils";
-import { FinanceStatusPill } from "../finance/FinanceStatusPill";
-import type { FinanceStatusTone } from "../finance/FinanceStatusDot";
 import {
   employeeConnectIsBusinessDistribution,
   employeePayoutAccountBodyKey,
@@ -35,22 +33,29 @@ import {
   isEmployeePayoutReady,
 } from "./employeePayoutAccountPresentation";
 
-function phaseTone(phase: ReturnType<typeof employeePayoutUiPhase>): FinanceStatusTone {
-  if (phase === "ready") return "success";
-  if (phase === "error") return "danger";
-  if (phase === "attention" || phase === "setup_incomplete") return "warning";
-  return "neutral";
+type Phase = ReturnType<typeof employeePayoutUiPhase>;
+
+function phaseDotClass(phase: Phase): string {
+  if (phase === "ready") return "caretip-payout-account-status__dot--success";
+  if (phase === "error") return "caretip-payout-account-status__dot--danger";
+  if (phase === "attention" || phase === "setup_incomplete") return "caretip-payout-account-status__dot--warning";
+  return "";
 }
 
 const payoutActionClass =
-  "h-auto min-h-11 w-full min-w-0 whitespace-normal px-4 py-2 text-center leading-snug sm:w-auto sm:min-w-[11rem]";
+  "h-auto min-h-11 w-full min-w-0 whitespace-normal px-4 py-2 text-center leading-snug";
 
+/**
+ * The Stripe payout account.
+ * - layout "hero": no account yet — one onboarding card that leads the page with the Connect action.
+ * - layout "rail": status, where payouts land, and the account actions, in the side rail.
+ */
 export function EmployeePayoutAccountCard(props: {
   /** Authoritative Business routing from connect status; optional until this card’s own load completes. */
   businessDistribution?: boolean;
   last4?: string | null;
   destinationKind?: "card" | "bank_account" | null;
-  layout?: "stack" | "rail";
+  layout?: "hero" | "rail";
 }) {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -137,21 +142,28 @@ export function EmployeePayoutAccountCard(props: {
   const bodyKey = employeePayoutAccountBodyKey(businessDistribution, phase, state);
   const showPrimaryCta = employeePayoutShowPrimaryStripeCta(businessDistribution, phase);
   const heldBufferCents = employeePayoutHeldBufferCents(data, phase);
+  const hero = props.layout === "hero";
 
   if (!employeePayoutShowAccountSection(businessDistribution, phase)) {
     return null;
   }
 
-  return (
-    <div>
-      {phase === "loading" ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status">
+  if (phase === "loading") {
+    return (
+      <PayoutWorkspacePanel paddingClassName="p-5 sm:px-6">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           {t("employee.payouts.loading")}
         </div>
-      ) : phase === "error" ? (
+      </PayoutWorkspacePanel>
+    );
+  }
+
+  if (phase === "error") {
+    return (
+      <PayoutWorkspacePanel paddingClassName="p-5 sm:px-6">
         <div className="space-y-3" role="alert">
-          <p className="text-sm text-destructive">{error}</p>
+          <p className="text-sm font-medium text-destructive">{error}</p>
           <p className="text-xs text-muted-foreground">{t("employee.payouts.statusErrorHint")}</p>
           <Button
             type="button"
@@ -162,121 +174,127 @@ export function EmployeePayoutAccountCard(props: {
             {t("employee.payouts.retry")}
           </Button>
         </div>
-      ) : (
-        <PayoutWorkspacePanel
-          className={props.layout === "rail" ? undefined : "border-0 bg-transparent p-0 shadow-none"}
-          paddingClassName={props.layout === "rail" ? undefined : "p-0"}
-          aria-labelledby="employee-payout-account-heading"
-        >
-          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-            <h2 id="employee-payout-account-heading" className="min-w-0 text-sm font-semibold tracking-tight sm:text-base">
-              {t(
-                businessDistribution
-                  ? "employee.payouts.accountTitleCompact"
-                  : props.layout === "rail"
-                    ? "employee.payouts.dashboard.payoutAccount"
-                    : "employee.payouts.accountTitle",
-              )}
-            </h2>
-          </div>
-          <div className={cn("space-y-3", props.layout === "rail" ? "mt-3" : "mt-2")}>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {t("employee.payouts.colStatus")}
-            </p>
-            <FinanceStatusPill
-              tone={phaseTone(phase)}
-              label={ready ? t("employee.payouts.connectedReady") : t(`employee.payouts.state.${state}`)}
-            />
-            {phase === "ready" && !businessDistribution ? (
-              <p className="max-w-xl text-sm leading-snug text-muted-foreground">
-                {t("employee.payouts.stripeSchedule")}
-              </p>
-            ) : bodyKey ? (
-              <p className="max-w-xl text-sm leading-snug text-muted-foreground">{t(bodyKey)}</p>
-            ) : null}
-            {heldBufferCents > 0 ? (
-              <div
-                className="max-w-xl rounded-lg border border-border bg-muted/40 px-3 py-2.5"
-                role="note"
-                data-payout-held-buffer
-              >
-                <p className="text-sm font-medium text-foreground">
-                  {t("employee.payouts.heldBuffer.title", { amount: formatEur(heldBufferCents / 100) })}
-                </p>
-                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
-                  {t(
-                    phase === "not_connected"
-                      ? "employee.payouts.heldBuffer.bodyConnect"
-                      : "employee.payouts.heldBuffer.bodyFinish",
-                  )}
-                </p>
-              </div>
-            ) : null}
-            {props.layout === "rail" && (props.last4 || ready) ? (
-              <div className="pt-1">
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("employee.payouts.dashboard.methodCardAria")}
-                </p>
-                <EmployeePayoutMethodCard last4={props.last4 ?? null} kind={props.destinationKind ?? null} />
-                {ready && data?.canOpenDashboard ? (
-                  <button
-                    type="button"
-                    className="mt-3 max-w-full text-left text-sm font-medium text-primary underline-offset-2 hover:underline disabled:opacity-50"
-                    onClick={() => void onDashboard()}
-                    disabled={busy != null}
-                    data-payout-cta="dashboard"
-                  >
-                    {t("employee.payouts.dashboard.changeAccount")}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
-              {props.layout === "rail" && ready && data?.canOpenDashboard ? null : ready && data?.canOpenDashboard ? (
-                <Button
-                  type="button"
-                  className={cn(caretipBtnPrimary, payoutActionClass)}
-                  onClick={() => void onDashboard()}
-                  disabled={busy != null}
-                  data-payout-cta="dashboard"
-                >
-                  {busy === "dashboard" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {t("employee.payouts.openDashboard")}
-                </Button>
-              ) : null}
-              {showPrimaryCta && primaryCta ? (
-                <Button
-                  type="button"
-                  variant={ready ? "outline" : "default"}
-                  className={cn(ready ? employeeUi.btnSecondary : caretipBtnPrimary, payoutActionClass)}
-                  onClick={() => void onConnect()}
-                  disabled={busy != null || data?.stripeConfigured === false}
-                  data-payout-cta={primaryCta}
-                >
-                  {busy === "onboarding" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {t(employeePayoutPrimaryCtaKey(primaryCta))}
-                </Button>
-              ) : null}
-              {!ready && data?.canOpenDashboard ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={cn(employeeUi.btnSecondary, payoutActionClass)}
-                  onClick={() => void onDashboard()}
-                  disabled={busy != null}
-                  data-payout-cta="dashboard"
-                >
-                  {busy === "dashboard" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {t("employee.payouts.openDashboard")}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          {data?.stripeConfigured === false ? (
-            <p className="mt-3 text-xs text-muted-foreground">{t("employee.payouts.notConfigured")}</p>
-          ) : null}
-        </PayoutWorkspacePanel>
-      )}
+      </PayoutWorkspacePanel>
+    );
+  }
+
+  const statusLabel = ready ? t("employee.payouts.connectedReady") : t(`employee.payouts.state.${state}`);
+  const bodyText =
+    phase === "ready" && !businessDistribution
+      ? t("employee.payouts.stripeSchedule")
+      : bodyKey
+        ? t(bodyKey)
+        : null;
+
+  const status = (
+    <div className="caretip-payout-account-status">
+      <span className={cn("caretip-payout-account-status__dot", phaseDotClass(phase))} aria-hidden />
+      <span className="text-sm font-semibold text-foreground">
+        <span className="sr-only">{t("employee.payouts.colStatus")}: </span>
+        {statusLabel}
+      </span>
     </div>
+  );
+
+  const heldBuffer =
+    heldBufferCents > 0 ? (
+      <div role="note" data-payout-held-buffer>
+        <p className="caretip-payout-onboard__held">
+          {t("employee.payouts.heldBuffer.title", { amount: formatEur(heldBufferCents / 100) })}
+        </p>
+        <p className="mt-1 text-xs leading-snug text-muted-foreground">
+          {t(
+            phase === "not_connected"
+              ? "employee.payouts.heldBuffer.bodyConnect"
+              : "employee.payouts.heldBuffer.bodyFinish",
+          )}
+        </p>
+      </div>
+    ) : null;
+
+  const actions = (
+    <div className="grid min-w-0 gap-2">
+      {showPrimaryCta && primaryCta ? (
+        <Button
+          type="button"
+          variant={ready ? "outline" : "default"}
+          className={cn(ready ? employeeUi.btnSecondary : caretipBtnPrimary, payoutActionClass)}
+          onClick={() => void onConnect()}
+          disabled={busy != null || data?.stripeConfigured === false}
+          data-payout-cta={primaryCta}
+        >
+          {busy === "onboarding" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          {t(employeePayoutPrimaryCtaKey(primaryCta))}
+        </Button>
+      ) : null}
+      {!ready && data?.canOpenDashboard ? (
+        <Button
+          type="button"
+          variant="outline"
+          className={cn(employeeUi.btnSecondary, payoutActionClass)}
+          onClick={() => void onDashboard()}
+          disabled={busy != null}
+          data-payout-cta="dashboard"
+        >
+          {busy === "dashboard" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          {t("employee.payouts.openDashboard")}
+        </Button>
+      ) : null}
+      {data?.stripeConfigured === false ? (
+        <p className="text-xs text-muted-foreground">{t("employee.payouts.notConfigured")}</p>
+      ) : null}
+    </div>
+  );
+
+  if (hero) {
+    return (
+      <section className="caretip-payout-panel caretip-payout-onboard" aria-labelledby="employee-payout-account-heading">
+        <div className="min-w-0">
+          <span className="caretip-payout-onboard__icon" aria-hidden>
+            <Landmark className="size-5" strokeWidth={1.9} />
+          </span>
+          <h2 id="employee-payout-account-heading" className="caretip-payout-onboard__title">
+            {t(businessDistribution ? "employee.payouts.accountTitleCompact" : "employee.payouts.accountTitle")}
+          </h2>
+          {bodyText ? <p className="caretip-payout-onboard__body">{bodyText}</p> : null}
+          {status}
+        </div>
+        <div className="caretip-payout-onboard__steps">
+          {heldBuffer}
+          {actions}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <PayoutWorkspacePanel paddingClassName="p-5 sm:px-6" aria-labelledby="employee-payout-account-heading">
+      <h2 id="employee-payout-account-heading" className="caretip-payout-section-title">
+        {t(businessDistribution ? "employee.payouts.accountTitleCompact" : "employee.payouts.dashboard.payoutAccount")}
+      </h2>
+      {status}
+      {bodyText ? <p className="caretip-payout-section-lead mt-2">{bodyText}</p> : null}
+      {heldBuffer ? <div className="mt-4 rounded-xl bg-muted/40 px-3.5 py-3">{heldBuffer}</div> : null}
+      {props.last4 || ready ? (
+        <div className="mt-4">
+          <EmployeePayoutMethodCard last4={props.last4 ?? null} kind={props.destinationKind ?? null} />
+          {ready && data?.canOpenDashboard ? (
+            <button
+              type="button"
+              className="caretip-payout-link mt-3"
+              onClick={() => void onDashboard()}
+              disabled={busy != null}
+              data-payout-cta="dashboard"
+            >
+              {busy === "dashboard" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+              {t("employee.payouts.dashboard.changeAccount")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {(showPrimaryCta && primaryCta) || (!ready && data?.canOpenDashboard) || data?.stripeConfigured === false ? (
+        <div className="mt-4">{actions}</div>
+      ) : null}
+    </PayoutWorkspacePanel>
   );
 }

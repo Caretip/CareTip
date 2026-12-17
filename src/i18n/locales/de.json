@@ -99,6 +99,14 @@
       "required": "Bitte bestätigen Sie, dass Sie die Allgemeinen Geschäftsbedingungen, die Datenschutzerklärung, den Auftragsverarbeitungsvertrag (AVV) sowie das Preis- und Leistungsverzeichnis gelesen haben und akzeptieren.",
       "accepted": "Rechtliche Dokumente akzeptiert."
     },
+    "ledger": {
+      "standard": "Standard-Auszahlung",
+      "instant": "Sofortauszahlung",
+      "payout": "Auszahlung",
+      "emptyTitle": "Noch keine Auszahlungen",
+      "howItWorks": "So funktioniert’s",
+      "transfersEmptyTitle": "Noch keine Überweisungen"
+    },
     "pendingReleases": {
       "title": "Wird verfügbar",
       "more_one": "+{{count}} späterer Termin",
