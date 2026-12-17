@@ -587,3 +587,114 @@ html .caretip-about-page .caretip-about-hero-wise.caretip-about-hero-photo {
     width: 100%;
   }
 }
+
+/* —— Page label, same mark as the landing sections (2026-12-16): fading hairline, diamond, label, diamond,
+   hairline. Replaces the short solid bar that read as a broken line. Left-aligned labels (contact) keep the
+   diamond in front and one hairline trailing out, as the landing's left-aligned sections do. —— */
+:is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow),
+.caretip-contact-page .caretip-contact-eyebrow,
+.caretip-pricing-page .caretip-pricing-hero-v2__badge {
+  --mk-label-diamond: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M4 0 8 4 4 8 0 4z' fill='%23eb992c'/%3E%3C/svg%3E");
+  justify-content: center;
+}
+:is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow)::before,
+:is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow)::after,
+.caretip-contact-page .caretip-contact-eyebrow::before,
+.caretip-contact-page .caretip-contact-eyebrow::after,
+.caretip-pricing-page .caretip-pricing-hero-v2__badge::before,
+.caretip-pricing-page .caretip-pricing-hero-v2__badge::after {
+  content: "";
+  flex: 0 0 auto;
+  width: calc(3.5rem + 0.625rem + 0.5rem);
+  height: 0.5rem;
+  border-radius: 0;
+}
+:is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow)::before,
+.caretip-pricing-page .caretip-pricing-hero-v2__badge::before {
+  background:
+    var(--mk-label-diamond) right center / 0.5rem 0.5rem no-repeat,
+    linear-gradient(to right, rgb(235 153 44 / 0), rgb(235 153 44 / 0.8)) left center / 3.5rem 1px no-repeat;
+}
+:is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow)::after,
+.caretip-pricing-page .caretip-pricing-hero-v2__badge::after {
+  background:
+    var(--mk-label-diamond) left center / 0.5rem 0.5rem no-repeat,
+    linear-gradient(to left, rgb(235 153 44 / 0), rgb(235 153 44 / 0.8)) right center / 3.5rem 1px no-repeat;
+}
+.caretip-contact-page .caretip-contact-eyebrow::before {
+  width: 0.5rem;
+  background: var(--mk-label-diamond) center / 0.5rem 0.5rem no-repeat;
+}
+.caretip-contact-page .caretip-contact-eyebrow::after {
+  width: 4.5rem;
+  background: linear-gradient(to left, rgb(235 153 44 / 0), rgb(235 153 44 / 0.8)) left center / 4.5rem 1px no-repeat;
+}
+.caretip-contact-page .caretip-contact-eyebrow { justify-content: flex-start; }
+@media (max-width: 374px) {
+  :is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow)::before,
+  :is(.caretip-faq-help-hero__eyebrow, .caretip-features-eyebrow, .caretip-cookies-hero__eyebrow)::after,
+  .caretip-pricing-page .caretip-pricing-hero-v2__badge::before,
+  .caretip-pricing-page .caretip-pricing-hero-v2__badge::after {
+    width: calc(2rem + 0.625rem + 0.5rem);
+    background-size: 0.5rem 0.5rem, 2rem 1px;
+  }
+}
+
+/* —— Industry + About labels: the landing mark too (2026-12-17). Left-aligned copy: diamond, label, one
+   hairline trailing out. Centred copy (industry pages on phones): hairline, diamond, label, diamond,
+   hairline. —— */
+.caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow),
+.caretip-about-page :is(.caretip-about-split__eyebrow, .caretip-about-beliefs__eyebrow),
+.caretip-about-hero-photo__eyebrow {
+  --mk-label-diamond: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M4 0 8 4 4 8 0 4z' fill='%23eb992c'/%3E%3C/svg%3E");
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.625rem;
+}
+.caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow)::before,
+.caretip-about-page :is(.caretip-about-split__eyebrow, .caretip-about-beliefs__eyebrow)::before,
+.caretip-about-hero-photo__eyebrow::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 0;
+  background: var(--mk-label-diamond) center / 0.5rem 0.5rem no-repeat;
+}
+.caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow)::after,
+.caretip-about-page :is(.caretip-about-split__eyebrow, .caretip-about-beliefs__eyebrow)::after,
+.caretip-about-hero-photo__eyebrow::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 4.5rem;
+  height: 1px;
+  background: linear-gradient(to left, rgb(235 153 44 / 0), rgb(235 153 44 / 0.8));
+}
+@media (max-width: 1023px) {
+  .caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow)::before {
+    width: calc(3.5rem + 0.625rem + 0.5rem);
+    background:
+      var(--mk-label-diamond) right center / 0.5rem 0.5rem no-repeat,
+      linear-gradient(to right, rgb(235 153 44 / 0), rgb(235 153 44 / 0.8)) left center / 3.5rem 1px no-repeat;
+  }
+  .caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow)::after {
+    width: calc(3.5rem + 0.625rem + 0.5rem);
+    height: 0.5rem;
+    background:
+      var(--mk-label-diamond) left center / 0.5rem 0.5rem no-repeat,
+      linear-gradient(to left, rgb(235 153 44 / 0), rgb(235 153 44 / 0.8)) right center / 3.5rem 1px no-repeat;
+  }
+}
+/* Phones: the label stays on one line, so the hairlines step aside and the two diamonds frame it. */
+@media (max-width: 479px) {
+  .caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow) {
+    letter-spacing: 0.14em !important;
+    white-space: nowrap;
+  }
+  .caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow)::before,
+  .caretip-industry-page :is(.caretip-industry-page__eyebrow, .caretip-industry-page__benefits-eyebrow)::after {
+    width: 0.5rem;
+    height: 0.5rem;
+    background: var(--mk-label-diamond) center / 0.5rem 0.5rem no-repeat;
+  }
+}

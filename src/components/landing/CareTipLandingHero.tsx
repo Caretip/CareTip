@@ -53,8 +53,10 @@ export const CareTipLandingHero = memo(function CareTipLandingHero({
   const primaryCtaMobile = t("landing.showcase.primaryCtaMobile");
   const activePrimaryCta =
     isCompactHeroCta && landingCopyVisible(primaryCtaMobile) ? primaryCtaMobile : primaryCtaLabel;
-  const activeHeadline =
-    isMobileHeadline && landingCopyVisible(heroHeadlineMobile) ? heroHeadlineMobile : heroHeadline;
+  // The four short lines ("Mehr Trinkgeld / für dein Team. / Null Aufwand / für dein Business.") read as two
+  // balanced pairs in both languages at every width. The longer desktop lines wrapped again in the column
+  // and stranded words ("für dein", a trailing "for"), so the four-line structure is used everywhere.
+  const activeHeadline = landingCopyVisible(heroHeadlineMobile) ? heroHeadlineMobile : heroHeadline;
 
   const activeDescription =
     isMobileHeadline && landingCopyVisible(heroDescriptionMobile)
