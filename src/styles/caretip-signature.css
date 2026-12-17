@@ -1202,3 +1202,118 @@ html body .caretip-landing.caretip-landing--premium #recognition .caretip-motiva
 html body .caretip-landing.caretip-landing--premium #industries .caretip-industry-photo-card__label strong {
   text-wrap: balance;
 }
+
+/* ---------- 21. Sidebar sub-navigation: one tree style for business + employee, desktop + drawer ----------
+   A hairline guide runs down from the centre of the parent icon; child labels start exactly where the parent
+   label starts, one step smaller and quieter; the current child gets a short orange marker on the guide.
+   --subnav-guide / --subnav-indent are measured from the list's left edge (parent icon centre / label start). */
+
+html body .caretip-sidebar-subnav {
+  --subnav-guide: 1.3125rem;
+  --subnav-indent: 2.625rem;
+  --subnav-gap: 0.5rem;
+  position: relative;
+  display: grid;
+  gap: 0.0625rem;
+  margin: 0.125rem 0 0.375rem !important;
+  padding: 0 !important;
+}
+
+html body .caretip-sidebar-subnav::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--subnav-guide) - 0.5px);
+  top: 0.25rem;
+  bottom: 0.25rem;
+  width: 1px;
+  background: hsl(var(--sidebar-border, var(--border)));
+  pointer-events: none;
+}
+
+html body .caretip-sidebar-subnav > li {
+  min-width: 0;
+}
+
+html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  width: calc(100% - var(--subnav-guide) - var(--subnav-gap)) !important;
+  min-height: 2.125rem;
+  margin: 0 0 0 calc(var(--subnav-guide) + var(--subnav-gap)) !important;
+  padding: 0.375rem 0.75rem 0.375rem calc(var(--subnav-indent) - var(--subnav-guide) - var(--subnav-gap)) !important;
+  border-radius: 0.5rem !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.005em;
+  text-align: left !important;
+  color: hsl(var(--sidebar-foreground) / 0.66) !important;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link > span:first-child {
+  width: 100%;
+}
+
+html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link:hover {
+  background: hsl(var(--sidebar-accent) / 0.6) !important;
+  color: hsl(var(--sidebar-foreground)) !important;
+}
+
+html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link:focus-visible {
+  outline: 2px solid hsl(var(--sidebar-ring, var(--ring)));
+  outline-offset: -2px;
+}
+
+html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--subnav-gap) - 1px);
+  top: 0.4375rem;
+  bottom: 0.4375rem;
+  width: 2px;
+  height: auto;
+  border-radius: 9999px;
+  background: transparent !important;
+  transform: none;
+  transition: background-color 0.15s ease;
+}
+
+html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link[aria-current="page"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: hsl(var(--sidebar-foreground)) !important;
+  font-weight: 600 !important;
+}
+
+html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link[aria-current="page"]::before {
+  background: #eb992c !important;
+}
+
+/* Employee desktop sidebar: its parent links sit 10px in from the list edge, so the guide and indent move too. */
+html body .employee-sidebar .caretip-sidebar-subnav {
+  --subnav-guide: 1.9375rem;
+  --subnav-indent: 3.25rem;
+}
+
+/* Phone drawer: larger icons and padding move the parent label; rows keep a 44px touch target. */
+html body .caretip-mobile-drawer-panel .caretip-sidebar-subnav {
+  --subnav-guide: 1.4375rem;
+  --subnav-indent: 2.875rem;
+}
+
+html body .caretip-mobile-drawer-panel .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link {
+  min-height: 2.75rem;
+  font-size: 0.875rem !important;
+}
+
+@media (pointer: coarse) {
+  html body .caretip-sidebar-subnav .caretip-sidebar-subnav__link.caretip-sidebar-subnav__link {
+    min-height: 2.75rem;
+  }
+}

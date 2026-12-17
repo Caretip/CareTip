@@ -190,7 +190,7 @@ function SidebarChildNavItem({
   );
 
   const itemClass = cn(
-    "business-sidebar-child-link flex w-full flex-col items-stretch py-1.5 pl-11 pr-3 text-left font-sans text-xs font-medium leading-snug tracking-tight transition-colors",
+    "business-sidebar-child-link caretip-sidebar-subnav__link flex w-full flex-col items-stretch text-left font-sans font-medium tracking-tight transition-colors",
     lock.locked
       ? "cursor-pointer text-sidebar-foreground/55 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground/75"
       : childActive
@@ -310,7 +310,7 @@ function SidebarGroup({
         aria-hidden={!isExpanded}
         {...(isExpanded ? {} : { inert: "" })}
       >
-        <ul className="overflow-hidden">
+        <ul className="caretip-sidebar-subnav overflow-hidden">
           {entry.children.map((child) => (
             <SidebarChildNavItem
               key={child.href}

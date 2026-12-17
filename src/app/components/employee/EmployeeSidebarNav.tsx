@@ -198,7 +198,7 @@ function EmployeeSidebarGroup({
         aria-hidden={!expanded}
         {...(expanded ? {} : { inert: "" })}
       >
-        <ul className="overflow-hidden" role="list">
+        <ul className="caretip-sidebar-subnav overflow-hidden" role="list">
           {entry.children.map((child) => {
             const childActive = isEmployeeDashboardNavActive(child.href, pathname);
             return (
@@ -208,7 +208,7 @@ function EmployeeSidebarGroup({
                   onPointerDown={() => warmSidebarDestination(child.href)}
                   onClick={onNavigate}
                   className={cn(
-                    "employee-sidebar-child-link flex w-full items-center py-2 pl-11 pr-3 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                    "employee-sidebar-child-link caretip-sidebar-subnav__link flex w-full items-center text-left font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                     childActive
                       ? cn("text-primary", navPending && "employee-sidebar-child-link--pending")
                       : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
