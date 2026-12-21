@@ -58,7 +58,17 @@ export function EmployeeWorkLocationCard({ assignment, loading = false, loadFail
       <MapPin className="employee-tip-location-chip__pin" strokeWidth={2.25} aria-hidden />
       <span className="employee-tip-location-chip__text">
         <span className="employee-tip-location-chip__label">{t("employee.workLocation.chipLabel")}</span>
-        <span className="employee-tip-location-chip__value">{value}</span>
+        <span className="employee-tip-location-chip__value">
+          {place && tablesText && !(loading && !assignment) ? (
+            <>
+              {place}
+              {/* Tables are dropped on narrow screens so the place name stays readable. */}
+              <span className="employee-tip-location-chip__tables"> · {tablesText}</span>
+            </>
+          ) : (
+            value
+          )}
+        </span>
       </span>
       <ChevronRight className="employee-tip-location-chip__chevron" aria-hidden />
     </Link>

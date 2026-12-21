@@ -4448,7 +4448,7 @@
       "emptyTitle": "Noch kein Trinkgeld-Standort",
       "emptyHint": "Ihr Manager legt den Standort für Ihre CareTip-Trinkgelder fest.",
       "tables": "Tische: {{names}}",
-      "chipLabel": "Ihr Trinkgeld-Standort",
+      "chipLabel": "Trinkgeld-Standort",
       "notAssigned": "Noch nicht zugewiesen",
       "loadingShort": "Wird geladen…",
       "tableNumber": "Tisch {{name}}",

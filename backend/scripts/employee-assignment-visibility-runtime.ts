@@ -422,9 +422,11 @@ async function main() {
       webAssignmentPage.includes("EmployeeAssignmentCard") &&
       webAssignmentPage.includes("readEmployeeAssignmentSnapshot") &&
       webDashboard.includes("EmployeeWorkLocationCard") &&
-      !webNav.includes('href: "/employee/assignment"')
+      // 2026-12-21: tip location moved into the overview hero (chip under "My QR") and given a
+      // sidebar entry ("Tip location"), replacing the 2026-10 "no sidebar link" layout.
+      webNav.includes('href: "/employee/assignment"')
     ) {
-      pass("web tip location is on the employee overview; assignment route remains without a sidebar link");
+      pass("web tip location is on the employee overview (hero chip) and in the sidebar; assignment route remains");
     } else {
       fail("web employee assignment page/nav integration missing");
     }

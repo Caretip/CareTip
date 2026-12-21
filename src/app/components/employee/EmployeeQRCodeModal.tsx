@@ -19,6 +19,12 @@ import {
 import { logClientError } from "../../lib/clientLog";
 import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 
+/**
+ * On-screen QR size only (the downloaded image keeps full resolution): large enough to scan from a
+ * phone held up to it, small enough that the dialog and its buttons fit on short screens.
+ */
+const QR_VIEW_STYLE = { width: "min(12.5rem, 56vw, 28dvh)" } as const;
+
 type EmployeeQRCodeModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -93,10 +99,10 @@ export function EmployeeQRCodeModal({
             {t("employee.qrModal.description")}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col items-center gap-4 py-2">
-          <div className="flex min-h-[280px] w-full items-center justify-center rounded-md border border-border bg-white p-4">
+        <div className="flex flex-col items-center gap-3 py-1 sm:gap-4 sm:py-2">
+          <div className="flex w-full items-center justify-center rounded-md border border-border bg-white p-2 sm:p-3">
             {imgLoading ? (
-              <div className="w-full max-w-[280px]">
+              <div style={QR_VIEW_STYLE}>
                 <div className="aspect-square w-full animate-pulse rounded-xl bg-muted" />
                 <p className="mt-3 text-center text-xs font-medium text-muted-foreground">
                   {t("employee.qrModal.loadingQr")}
@@ -106,7 +112,8 @@ export function EmployeeQRCodeModal({
               <img
                 src={dataUrl}
                 alt={`QR code for ${employeeName}`}
-                className="max-w-full h-auto rounded-lg"
+                style={QR_VIEW_STYLE}
+                className="aspect-square h-auto max-w-full rounded-lg"
               />
             ) : null}
           </div>

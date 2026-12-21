@@ -548,6 +548,8 @@ export const EmployeeDashboard = memo(function EmployeeDashboard() {
                 }
               />
               <div className="employee-qr-signature">
+                {/* One row, two equal halves: "My QR" and where guests tip you. */}
+                <div className="employee-hero-pair">
                 <div className="employee-hero-cta-row employee-qr-signature__row">
                 <Button
                   type="button"
@@ -573,6 +575,7 @@ export const EmployeeDashboard = memo(function EmployeeDashboard() {
                   loading={workLocationStatus === "loading"}
                   loadFailed={workLocationStatus === "error"}
                 />
+                </div>
               </div>
             </motion.div>
           }

@@ -4447,7 +4447,7 @@
       "emptyTitle": "No tip location yet",
       "emptyHint": "Your manager assigns the location used for your CareTip tips.",
       "tables": "Tables: {{names}}",
-      "chipLabel": "Your tip location",
+      "chipLabel": "Tip location",
       "notAssigned": "Not assigned yet",
       "loadingShort": "Loading…",
       "tableNumber": "Table {{name}}",

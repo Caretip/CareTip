@@ -493,3 +493,114 @@
     transform: none;
   }
 }
+
+/* ── Hero action pair: "My QR" + tip location in one row, two equal halves (all widths) ──────── */
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-hero-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-hero-pair > .employee-hero-cta-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch;
+  width: 100% !important;
+  min-width: 0;
+  margin: 0;
+  gap: 0;
+}
+
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-hero-pair .employee-hero-cta-row > .dashboard-hero-action {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 2.75rem !important;
+  min-height: 2.75rem !important;
+  padding-inline: 0.75rem !important;
+  border-radius: 0.625rem !important;
+  gap: 0.4rem;
+  font-size: 0.8125rem !important;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-hero-pair .employee-hero-cta-row > .dashboard-hero-action svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-hero-pair .employee-tip-location-chip {
+  box-sizing: border-box;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 0.5rem 0 0.625rem;
+  gap: 0.45rem;
+  border-radius: 0.625rem;
+}
+
+.employee-hero-pair .employee-tip-location-chip__pin {
+  width: 1rem;
+  height: 1rem;
+}
+
+.employee-hero-pair .employee-tip-location-chip__label {
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+
+.employee-hero-pair .employee-tip-location-chip__value {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.employee-hero-pair .employee-tip-location-chip__chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Phones: place name only (tables hidden), no arrow on very narrow screens; the whole tile is tappable. */
+@media (max-width: 639px) {
+  .employee-hero-pair .employee-tip-location-chip__tables {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .employee-hero-pair .employee-tip-location-chip__chevron {
+    display: none;
+  }
+
+  .caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-hero-pair .employee-tip-location-chip {
+    padding-right: 0.625rem;
+  }
+}
+
+/* Smallest phones: the pin says "location", so the label gives way and the place may wrap to two lines. */
+@media (max-width: 360px) {
+  .employee-hero-pair .employee-tip-location-chip__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .employee-hero-pair .employee-tip-location-chip__value {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+    font-size: 0.71875rem;
+    line-height: 1.2;
+  }
+}
