@@ -1,0 +1,2 @@
+-- FK support for subscription_billing_notifications.subscription_id -> subscriptions(id) ON DELETE SET NULL (FK indexing audit follow-up 2026-12-21). One statement per file: CONCURRENTLY cannot run in a transaction block.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "subscription_billing_notifications_subscription_id_fk_idx" ON "subscription_billing_notifications" ("subscription_id") WHERE "subscription_id" IS NOT NULL;

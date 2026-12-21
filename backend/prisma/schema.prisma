@@ -715,6 +715,8 @@ model RefreshToken {
   @@index([userId])
   @@index([userId, revokedAt])
   @@index([expiresAt])
+  // Raw-SQL partial FK index refresh_tokens_replaced_by_token_id_fk_idx (self-referencing SET NULL on
+  // token delete). See docs/audits/CARETIP_FOREIGN_KEY_INDEXING_AUDIT.md.
   @@map("refresh_tokens")
 }
 
@@ -1351,6 +1353,8 @@ model Employee {
   @@index([businessId, locationId])
   @@index([businessId, isActive, name])
   @@index([businessId, isDeleted])
+  // Raw-SQL partial FK index employees_location_id_fk_idx (location delete -> SET NULL). See
+  // docs/audits/CARETIP_FOREIGN_KEY_INDEXING_AUDIT.md. Do not drop it in a generated migration.
   @@map("employees")
 }
 
@@ -1744,6 +1748,10 @@ model Transaction {
 
   @@index([employeeId, status, createdAt(sort: Desc)])
   @@index([businessId, status, createdAt(sort: Desc)])
+  // Raw-SQL partial indexes (Prisma 6 cannot model WHERE): tips_business_id_location_id_created_at_idx,
+  // tips_business_id_table_id_created_at_idx (analytics), and FK support tips_location_id_fk_idx /
+  // tips_table_id_fk_idx (ON DELETE SET NULL when a location/table is deleted). See
+  // docs/audits/CARETIP_FOREIGN_KEY_INDEXING_AUDIT.md. Do not drop them in a generated migration.
   @@map("tips")
 }
 
@@ -1894,6 +1902,8 @@ model SubscriptionBillingNotification {
   @@index([businessId, status])
   @@index([status, updatedAt])
   @@index([status, nextAttemptAt])
+  // Raw-SQL partial FK index subscription_billing_notifications_subscription_id_fk_idx (subscription
+  // delete -> SET NULL). See docs/audits/CARETIP_FOREIGN_KEY_INDEXING_AUDIT.md.
   @@map("subscription_billing_notifications")
 }
 
