@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { QrCode, WifiOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { isApiRequestError } from "../../lib/apiError";
@@ -62,6 +63,16 @@ export function GuestEntryErrorState({ error }: { error: GuestEntryError | strin
   return (
     <div className={cf.stateCenter} data-caretip-route-ready="" role="alert" aria-live="assertive">
       <div className="flex max-w-sm flex-col items-center text-center">
+        <span
+          className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-foreground/80 ring-1 ring-primary/20"
+          aria-hidden
+        >
+          {resolved?.kind === "connection" ? (
+            <WifiOff className="h-6 w-6" strokeWidth={2} />
+          ) : (
+            <QrCode className="h-6 w-6" strokeWidth={2} />
+          )}
+        </span>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
         <p className="mt-2 text-[0.95rem] leading-relaxed text-muted-foreground">{body}</p>
         {retryable ? (

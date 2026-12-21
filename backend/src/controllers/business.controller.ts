@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { resolveClientIp } from "../lib/clientIp.js";
 import { Prisma } from "@prisma/client";
 import * as businessService from "../services/business.service.js";
+import { remindEmployeesToConnectStripe } from "../services/notifications/employeeStripeConnectReminder.service.js";
 import { prisma } from "../prisma.js";
 import {
   logServerError,
@@ -609,4 +610,36 @@ export async function getMyQrAnalytics(req: Request, res: Response) {
 export async function getStats(req: Request, res: Response) {
   /** @deprecated Client-supplied businessId is ignored — tenant resolved from JWT. */
   return getMyStats(req, res);
+}
+
+/** POST /api/business/me/team/stripe-connect-reminders — inbox + push, max once per employee per 24 h. */
+export async function postTeamStripeConnectReminders(req: Request, res: Response) {
+  const userId = req.user?.userId ?? req.user?.id;
+  try {
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const business = await businessService.getBusinessIdForManagerUser(userId);
+    if (!business) {
+      return res.status(404).json({ success: false, code: "BUSINESS_NOT_FOUND", message: "Business not found" });
+    }
+    const result = await remindEmployeesToConnectStripe(business.id);
+    if (!result.ok) {
+      if (result.reason === "not_direct_mode") {
+        return res.status(409).json({
+          success: false,
+          code: "REMINDER_NOT_NEEDED",
+          message: "Your venue receives the tips, so team members do not need Stripe.",
+        });
+      }
+      return res.status(404).json({ success: false, code: "BUSINESS_NOT_FOUND", message: "Business not found" });
+    }
+    return res.json({
+      success: true,
+      reminded: result.reminded,
+      alreadyReminded: result.alreadyReminded,
+      eligible: result.eligible,
+    });
+  } catch (err) {
+    logServerError("business.postTeamStripeConnectReminders", err, { userId });
+    return res.status(500).json({ success: false, message: "Reminders could not be sent." });
+  }
 }

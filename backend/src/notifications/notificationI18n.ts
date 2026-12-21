@@ -103,6 +103,7 @@ export type NotificationTemplate =
   | { id: "physical_qr_delivered" }
   | { id: "employee_inactivity_warning" }
   | { id: "employee_inactivity_admin"; params: { employeeName: string } }
+  | { id: "employee_stripe_connect_reminder"; params: { businessName: string } }
   | { id: "employee_payout_started"; params: PayoutTemplateParams }
   | { id: "employee_payout_paid"; params: PayoutTemplateParams }
   | { id: "employee_payout_failed"; params: PayoutTemplateParams }
@@ -511,6 +512,16 @@ export function renderNotificationTemplate(
         : {
             title: "A team member was set inactive due to inactivity",
             body: `${template.params.employeeName} was set inactive in CareTip after 45 days without an eligible tip. Their Stripe account was not disconnected.`,
+          };
+    case "employee_stripe_connect_reminder":
+      return de
+        ? {
+            title: "Stripe verbinden, um ausgezahlt zu werden",
+            body: `${template.params.businessName} bittet Sie, Stripe zu verbinden, damit Ihr Trinkgeld ausgezahlt werden kann. Das dauert nur wenige Minuten.`,
+          }
+        : {
+            title: "Connect Stripe to get paid",
+            body: `${template.params.businessName} asked you to connect Stripe so your tips can be paid out. It only takes a few minutes.`,
           };
     case "employee_payout_started": {
       const amount = formatNotificationAmountCents(template.params.amountCents, template.params.currency, locale);

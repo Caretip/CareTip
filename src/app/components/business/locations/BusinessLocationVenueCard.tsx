@@ -3,7 +3,6 @@ import { LayoutGrid, MapPin, MoreHorizontal, Pencil, Plus, QrCode, Trash2 } from
 import { useTranslation } from "react-i18next";
 import type { LocationDTO, TableDTO } from "@/app/lib/api";
 import { Button } from "@/components/ui/button";
-import { caretipBtnPrimaryCompact } from "@/lib/caretipButtonSystem";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -113,10 +112,12 @@ export function BusinessLocationVenueCard({
         </div>
 
         <div className="venue-section__actions">
+          {/* Secondary per card: the page keeps one primary action ("Add location"). */}
           <Button
             type="button"
+            variant="outline"
             {...createTableProps}
-            className={cn(caretipBtnPrimaryCompact, "venue-section__create gap-1.5")}
+            className="venue-section__create h-9 gap-1.5 font-semibold"
           >
             <Plus className="h-4 w-4" aria-hidden />
             {t("business.locationsPage.createTableShort")}

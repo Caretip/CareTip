@@ -2,7 +2,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { Check, Clock, Lock, PenLine } from "lucide-react";
+import { Check, Clock, Lock, Mail, PenLine } from "lucide-react";
 
 /** When the checkout loader switches to "still connecting, keep this page open". */
 const CHECKOUT_SLOW_NOTICE_MS = 4000;
@@ -70,6 +70,8 @@ export function TipAmountPage() {
   const [customAmount, setCustomAmount] = useState("");
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [guestEmail, setGuestEmail] = useState("");
+  /** Optional receipt email stays one quiet link until the guest asks for it (value kept either way). */
+  const [emailOpen, setEmailOpen] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [resolveError, setResolveError] = useState<GuestEntryError | null>(null);
   /** Same gates as checkout, asked up front; null = not known (page behaves as before). */
@@ -335,6 +337,7 @@ export function TipAmountPage() {
   if (!employeeId) {
     return (
       <CustomerFlowShell
+        hideCareTipLine
         headerVariant="employee"
         employee={{ name: t("tipFlow.common.teamMember") }}
         loading
@@ -346,6 +349,7 @@ export function TipAmountPage() {
 
   return (
     <CustomerFlowShell
+      hideCareTipLine
       withBottomCta={Boolean(selectedAmount)}
       headerVariant="employee"
       headerLeading={
@@ -488,6 +492,20 @@ export function TipAmountPage() {
         ) : null}
       </section>
 
+      {!emailOpen && !guestEmail ? (
+        <div className="guest-email guest-email--collapsed pt-1">
+          <button
+            type="button"
+            className="guest-email__toggle"
+            onClick={() => setEmailOpen(true)}
+            aria-expanded={false}
+            disabled={processing}
+          >
+            <Mail className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
+            {t("tipFlow.tipAmount.emailAdd")}
+          </button>
+        </div>
+      ) : (
       <section className="guest-email pt-2" aria-labelledby="tip-guest-email-label">
         <label
           id="tip-guest-email-label"
@@ -507,8 +525,10 @@ export function TipAmountPage() {
           placeholder={t("tipFlow.tipAmount.emailPlaceholder")}
           className={cf.inputEmail}
           disabled={processing}
+          autoFocus={emailOpen && !guestEmail}
         />
       </section>
+      )}
       </>
       )}
     </CustomerFlowShell>

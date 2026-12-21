@@ -73,9 +73,10 @@ import {
 } from "./config/emailEnv.js";
 import { getObservabilityHealthDiagnostics } from "./config/observabilityEnv.js";
 import { securityHeadersMiddleware } from "./middleware/securityHeaders.middleware.js";
-import { authenticatedApiRateLimit } from "./middleware/securityRateLimit.middleware.js";
+import { authenticatedApiRateLimit, teamStripeReminderRateLimit } from "./middleware/securityRateLimit.middleware.js";
 import { configureTrustProxy, noteForwardedChain, describeProxyChain } from "./lib/clientIp.js";
 import { startNotificationWorker, stopNotificationWorker } from "./services/notifications/notificationWorker.js";
+import { startRefreshTokenCleanup, stopRefreshTokenCleanup } from "./services/refreshTokenCleanup.service.js";
 import { closeSocketServer, socketAdapterReady } from "./socket/socketServer.js";
 import { closeRateLimitStore, warmRateLimitStore } from "./utils/rateLimitStore.js";
 import { checkPersistentRedisOutage, getRedisHealthSnapshot } from "./lib/redisHealth.js";
@@ -255,6 +256,16 @@ app.get(
   requireCompletedOnboarding,
   businessController.getMyStats
 );
+/** Remind team members without a ready Stripe account (inbox + push, max once per employee per 24 h). */
+app.post(
+  "/api/business/me/team/stripe-connect-reminders",
+  authMiddleware,
+  requireVerifiedEmail,
+  requireRole(Role.MANAGER),
+  requireCompletedOnboarding,
+  teamStripeReminderRateLimit,
+  businessController.postTeamStripeConnectReminders
+);
 app.get(
   "/api/business/qr-analytics",
   authMiddleware,
@@ -357,6 +368,7 @@ function shutdownGracefully(signal: string): void {
   console.info(`[server] ${signal}: draining (up to ${SHUTDOWN_DRAIN_MS}ms)`);
   if (redisHealthTimer) clearInterval(redisHealthTimer);
   stopNotificationWorker();
+  stopRefreshTokenCleanup();
   void import("./services/internalJobHealth.service.js").then(({ stopJobHealthWatchdog }) => stopJobHealthWatchdog());
   let finished = false;
   const finish = (reason: string) => {
@@ -399,6 +411,8 @@ void assertEnvForAuth().then(waitForRedisBeforeListening).then(() => {
     console.log(`Caretip API running on http://localhost:${PORT}`);
     // Production only by default (see notificationWorker.ts); claims are safe across instances.
     startNotificationWorker();
+    // Production only by default: deletes refresh tokens that can never be accepted again (6-hourly, batched).
+    startRefreshTokenCleanup();
     // Production only by default: alerts once a day per financial job whose cron stopped or fails.
     void import("./services/internalJobHealth.service.js").then(({ startJobHealthWatchdog }) => startJobHealthWatchdog());
     // Non-financial raw SQL still compares bound dates with `timestamp` columns and is only correct

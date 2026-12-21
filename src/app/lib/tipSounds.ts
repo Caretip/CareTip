@@ -29,3 +29,17 @@ export function playChaChingSound(): void {
     logClientError("tipSounds.playChaChingSound", err);
   }
 }
+
+/**
+ * A short double buzz with the tip sound on phones that support it (Android; iOS Safari has no
+ * Vibration API, so this is a silent no-op there). Never throws.
+ */
+export function vibrateTipArrival(): void {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([40, 60, 40]);
+    }
+  } catch {
+    /* unsupported or blocked: the sound and toast still play */
+  }
+}

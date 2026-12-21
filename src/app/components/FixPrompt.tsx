@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId } from "react";
+import { useCallback, useEffect, useId, type ReactNode } from "react";
 import { Link } from "react-router";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useSetupPromptIntelligence } from "../hooks/useSetupPromptIntelligence";
@@ -36,7 +36,11 @@ export type FixPromptProps = {
   density?: FixPromptDensity;
   actionLabel?: string;
   actionTo?: string;
-  onAction?: () => void;
+  /**
+   * Button action. A promise keeps the prompt up while it runs and marks it actioned only when it
+   * resolves to something other than false (e.g. a Stripe redirect actually started).
+   */
+  onAction?: () => void | Promise<boolean | void>;
   secondaryLabel?: string;
   secondaryTo?: string;
   onSecondaryClick?: () => void;
@@ -45,6 +49,12 @@ export type FixPromptProps = {
   tone?: FixPromptTone;
   className?: string;
   enabled?: boolean;
+  /** Small leading icon; switches the compact prompt to the one-line callout layout. */
+  icon?: ReactNode;
+  /** Primary action is working (e.g. creating a Stripe link): spinner + disabled. */
+  actionBusy?: boolean;
+  /** Trailing icon on the primary action (e.g. leaves the app). */
+  actionIcon?: ReactNode;
 };
 
 export function FixPrompt({
@@ -63,6 +73,9 @@ export function FixPrompt({
   density = "default",
   className,
   enabled = true,
+  icon,
+  actionBusy = false,
+  actionIcon,
 }: FixPromptProps) {
   const panelId = useId();
   const kind = ID_TO_KIND[id];
@@ -86,9 +99,16 @@ export function FixPrompt({
   }, [show, dismiss]);
 
   const handlePrimaryClick = useCallback(() => {
+    if (actionBusy) return;
+    const result = onAction?.();
+    if (result instanceof Promise) {
+      void result.then((done) => {
+        if (done !== false) markActioned();
+      });
+      return;
+    }
     markActioned();
-    onAction?.();
-  }, [markActioned, onAction]);
+  }, [actionBusy, markActioned, onAction]);
 
   if (loading || !show) return null;
 
@@ -96,6 +116,7 @@ export function FixPrompt({
   const hasPrimary = Boolean(actionLabel && (actionTo || onAction));
   const hasActions = hasSecondary || hasPrimary;
   const compact = density === "compact";
+  const callout = compact && icon != null;
 
   const shell =
     tone === "info"
@@ -110,7 +131,7 @@ export function FixPrompt({
     <div
       className={cn(
         "fix-prompt relative text-sm text-foreground",
-        compact ? cn("fix-prompt--compact", shell) : cn("rounded-xl p-4 pt-3 pr-14 sm:pr-16", shell),
+        compact ? cn("fix-prompt--compact", callout && "fix-prompt--callout", shell) : cn("rounded-xl p-4 pt-3 pr-14 sm:pr-16", shell),
         className,
       )}
       role="region"
@@ -135,6 +156,7 @@ export function FixPrompt({
       <div
         className={cn(
           "fix-prompt__body",
+          callout && "fix-prompt__body--callout",
           compact
             ? cn(
                 "flex flex-col gap-2",
@@ -143,6 +165,11 @@ export function FixPrompt({
             : cn("flex flex-col gap-3 sm:gap-4", hasActions && "sm:flex-row sm:items-start sm:justify-between"),
         )}
       >
+        {callout ? (
+          <span className="fix-prompt__icon" aria-hidden>
+            {icon}
+          </span>
+        ) : null}
         <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5", compact && "fix-prompt__text")}>
           <p
             id={panelId}
@@ -192,10 +219,14 @@ export function FixPrompt({
               ) : (
                 <Button
                   type="button"
-                  className="h-9 shrink-0 bg-primary hover:bg-primary/90"
+                  className="fix-prompt__primary h-9 shrink-0 bg-primary hover:bg-primary/90"
                   onClick={handlePrimaryClick}
+                  disabled={actionBusy}
+                  aria-busy={actionBusy || undefined}
                 >
+                  {actionBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                   {actionLabel}
+                  {!actionBusy && actionIcon ? actionIcon : null}
                 </Button>
               )
             ) : null}

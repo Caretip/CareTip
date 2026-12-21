@@ -7,7 +7,7 @@ import { REALTIME_EVENTS } from "../../lib/realtime/realtimeContracts";
 import { invalidateEmployeeGoalClientCaches } from "../../lib/employeeGoalClientSync";
 import { shouldProcessRealtimeEvent, tipRealtimeDedupeId } from "../../lib/realtime/realtimeEventDedupe";
 import { recordNewEmployeeTip } from "../../lib/employeeNotificationStore";
-import { playChaChingSound } from "../../lib/tipSounds";
+import { playChaChingSound, vibrateTipArrival } from "../../lib/tipSounds";
 import { isProtectedApiReady } from "../../lib/authRestore";
 import type { TipItem } from "../../lib/api";
 
@@ -82,6 +82,7 @@ export function EmployeeDashboardRealtimeSync({
       }, 900);
 
       playChaChingSound();
+      vibrateTipArrival();
     });
   }, [socket, employeeId, refreshDashboardQuiet, applyLiveTip]);
 

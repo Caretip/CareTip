@@ -1119,8 +1119,20 @@
   border-radius: 14px !important;
 }
 
+/* No photo: a calm monogram (letter in a soft disc) rather than one giant letter filling the tile. */
 .customer-flow .guest-grid__photo [data-letter-avatar] {
-  font-size: clamp(2rem, 11vw, 3rem) !important;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.92) 0 31%, rgb(255 255 255 / 0) 31.5%),
+    linear-gradient(155deg, rgb(235 153 44 / 0.22), rgb(235 153 44 / 0.08)) !important;
+  color: hsl(var(--foreground) / 0.82) !important;
+  font-size: clamp(1.5rem, 7.5vw, 2.125rem) !important;
+  font-weight: 650;
+}
+
+.dark .customer-flow .guest-grid__photo [data-letter-avatar] {
+  background:
+    radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.1) 0 31%, rgb(255 255 255 / 0) 31.5%),
+    linear-gradient(155deg, rgb(235 153 44 / 0.2), rgb(235 153 44 / 0.06)) !important;
 }
 
 .guest-grid__name {
@@ -1252,6 +1264,44 @@ html body .guest-amount__check svg {
 .customer-flow .guest-email input {
   min-height: 3rem;
   border-radius: 14px;
+}
+
+/* Optional receipt email, folded: one quiet text link under the amounts. */
+.customer-flow .guest-email--collapsed {
+  padding-top: 0.75rem !important;
+}
+
+.customer-flow .guest-email__toggle {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.125rem;
+  border: 0;
+  background: none;
+  color: hsl(var(--foreground));
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: hsl(var(--foreground) / 0.28);
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.customer-flow .guest-email__toggle:hover {
+  text-decoration-color: var(--guest-accent);
+}
+
+.customer-flow .guest-email__toggle:focus-visible {
+  outline: 2px solid var(--guest-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.customer-flow .guest-email__toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* —— Pay button: the amount is on it —— */

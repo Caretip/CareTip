@@ -12,7 +12,8 @@ import {
 } from "@/app/components/ui/dialog";
 
 type CustomerJourneySupportFooterProps = {
-  label: string;
+  /** CareTip line under the help link; omit to show the help link only. */
+  label?: string;
   className?: string;
 };
 
@@ -33,7 +34,7 @@ export function CustomerJourneySupportFooter({
         >
           {t("tipFlow.support.helpLink")}
         </button>
-        <CustomerJourneyCareTipAttribution label={label} />
+        {label ? <CustomerJourneyCareTipAttribution label={label} /> : null}
       </div>
 
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>

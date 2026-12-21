@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRequireAuth } from "../../hooks/useRequireAuth";
 import { processBillingCheckoutSuccess } from "../../lib/subscriptionActivationNotification";
@@ -72,7 +73,10 @@ export function BusinessSettingsPage() {
     <main className={businessUi.modulePageShell}>
       <div className={businessUi.modulePageContained}>
         <header className="mb-6 border-b border-border pb-5">
-          <p className={dashboardWorkspaceUi.eyebrow}>{t("business.settings.eyebrow")}</p>
+          {/* Same small label as the other module headers (not all caps). */}
+          <p className={cn(dashboardWorkspaceUi.eyebrow, "font-medium normal-case tracking-[0.02em]")}>
+            {t("business.settings.eyebrow")}
+          </p>
           <h1 className={dashboardWorkspaceUi.pageTitle}>{t(activeMeta.labelKey)}</h1>
           <p className={dashboardWorkspaceUi.pageDescription}>{t(activeMeta.descriptionKey)}</p>
         </header>

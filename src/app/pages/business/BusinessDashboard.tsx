@@ -536,6 +536,7 @@ export const BusinessDashboard = memo(function BusinessDashboard() {
                   hasTipActivityInPeriod={hasTipActivityInPeriod}
                   topPerformersCount={leaderboardPreview.length}
                   kpiReady={kpiUsable}
+                  today={displayStats?.operationalPulse?.tipsToday ?? null}
                 />
               )}
             </motion.div>

@@ -174,6 +174,8 @@
     "test:tip-distribution": "dotenv -e ../.env -e .env -- tsx scripts/tip-distribution-runtime.ts",
     "test:tip-distribution-employee-activity": "tsx scripts/tip-distribution-employee-activity-runtime.ts",
     "test:business-financial-metrics": "dotenv -e ../.env -e .env -- tsx scripts/business-financial-metrics-runtime.ts",
+    "test:refresh-token-cleanup": "tsx scripts/refresh-token-cleanup-runtime.ts",
+    "test:business-net-figures-and-reminders": "tsx scripts/business-net-figures-and-reminders-runtime.ts",
     "test:financial-p0-remediation": "dotenv -e ../.env -e .env -- tsx scripts/financial-p0-remediation-runtime.ts",
     "test:business-payout-reconciliation": "dotenv -e ../.env -e .env -- tsx scripts/business-payout-reconciliation-runtime.ts",
     "test:business-bank-payout-schedule": "tsx scripts/business-bank-payout-schedule-runtime.ts",

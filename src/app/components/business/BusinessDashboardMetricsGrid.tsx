@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import { Coins, Users, Wallet } from "lucide-react";
+import { CalendarClock, Coins, Users, Wallet } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CountUpMetric } from "../dashboard/CountUpMetric";
 import { DashboardHeroMetricSkeleton } from "../dashboard/DashboardAnalyticsLoader";
@@ -24,6 +24,11 @@ type BusinessDashboardMetricsGridProps = {
   topPerformersCount: number;
   /** When true, records first_kpi + KpiSurface probe for this memoized surface only. */
   kpiReady?: boolean;
+  /**
+   * Today (venue calendar day), independent of the week/month/year tabs. Server figure
+   * (operationalPulse.tipsToday): Stripe-confirmed tips net of refunds and lost disputes.
+   */
+  today?: { amount: number; count: number } | null;
 };
 
 function BusinessDashboardMetricsGridInner({
@@ -35,6 +40,7 @@ function BusinessDashboardMetricsGridInner({
   hasTipActivityInPeriod,
   topPerformersCount,
   kpiReady = false,
+  today,
 }: BusinessDashboardMetricsGridProps) {
   useDashboardKpiProfile("business", kpiReady);
   const { t } = useTranslation();
@@ -62,7 +68,29 @@ function BusinessDashboardMetricsGridInner({
         <p className="sr-only">{refreshingLabel}</p>
       ) : null}
 
-      <div className="business-period-summary__row">
+      <div className={cn("business-period-summary__row", today !== undefined && "business-period-summary__row--with-today")}>
+        {today !== undefined ? (
+          <article className="business-period-summary__metric business-period-summary__metric--today">
+            <p className="business-period-summary__label">
+              <CalendarClock className="business-period-summary__icon" aria-hidden />
+              {t("business.dashboard.statsTotalTipsToday")}
+            </p>
+            <p className="business-period-summary__value">
+              {today == null ? (
+                <DashboardHeroMetricSkeleton variant="currency" />
+              ) : (
+                <CountUpMetric value={today.amount} kind="eur" />
+              )}
+            </p>
+            <p className="business-period-summary__hint">
+              {today == null
+                ? null
+                : today.count > 0
+                  ? t("business.dashboard.statsTodayCount", { count: today.count })
+                  : t("format.metricZeroTips")}
+            </p>
+          </article>
+        ) : null}
         <article className="business-period-summary__metric business-period-summary__metric--primary">
           <p className="business-period-summary__label">
             <Coins className="business-period-summary__icon" aria-hidden />

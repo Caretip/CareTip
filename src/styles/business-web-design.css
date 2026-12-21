@@ -224,6 +224,17 @@
   }
 }
 
+/* Overview with "Tips today" first: four equal cards; two by two on phones. */
+.caretip-dashboard-shell.business-dashboard .business-period-summary__row--with-today {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 899px) {
+  .caretip-dashboard-shell.business-dashboard .business-period-summary__row--with-today {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Kill featured orange KPI chrome on overview */
 .caretip-dashboard-shell.business-dashboard .business-stat-card,
 .caretip-dashboard-shell.business-dashboard .business-stat-card--featured,

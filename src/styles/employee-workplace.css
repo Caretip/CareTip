@@ -385,70 +385,111 @@
   }
 }
 
-/* ── Overview entry row (EmployeeWorkLocationCard on /employee/dashboard) ─────────────────────── */
-.caretip-dashboard-shell.employee-dashboard .employee-work-location {
+/* ── Hero tip-location chip (EmployeeWorkLocationCard under "My QR" on /employee/dashboard) ──────── */
+.caretip-dashboard-shell.employee-dashboard .employee-tip-location-chip {
   display: flex;
   align-items: center;
-  gap: 0.875rem;
+  gap: 0.625rem;
   width: 100%;
   min-width: 0;
-  min-height: 4rem;
-  margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 1.25rem;
-  border: 1px solid hsl(var(--border) / 0.8);
-  background: hsl(var(--card));
-  background-image: radial-gradient(90% 140% at 100% 0%, hsl(var(--primary) / 0.07), transparent 60%);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.625rem 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid hsl(var(--border) / 0.7);
+  background: hsl(var(--card) / 0.7);
   color: hsl(var(--foreground));
   text-decoration: none;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
-.caretip-dashboard-shell.employee-dashboard .employee-work-location:hover {
-  border-color: hsl(var(--primary) / 0.45);
+.caretip-dashboard-shell.employee-dashboard .employee-tip-location-chip:hover {
+  border-color: hsl(var(--primary) / 0.5);
+  background: hsl(var(--card));
 }
 
-.caretip-dashboard-shell.employee-dashboard .employee-work-location:focus-visible {
+.caretip-dashboard-shell.employee-dashboard .employee-tip-location-chip:focus-visible {
   outline: 2px solid hsl(var(--primary));
   outline-offset: 2px;
 }
 
-.employee-work-location__pin {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.employee-tip-location-chip__pin {
   flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.875rem;
-  color: hsl(var(--primary));
-  background: hsl(var(--primary) / 0.13);
-  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.2) inset;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: hsl(var(--foreground) / 0.75);
 }
 
-.employee-work-location__cta {
+.employee-tip-location-chip__text {
+  display: flex;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  flex-direction: column;
+  gap: 0.0625rem;
 }
 
-.employee-work-location__chevron {
+.employee-tip-location-chip__label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: hsl(var(--muted-foreground));
+}
+
+.employee-tip-location-chip__value {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.employee-tip-location-chip--empty .employee-tip-location-chip__value {
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+
+.employee-tip-location-chip__chevron {
   flex: none;
+  width: 1rem;
+  height: 1rem;
   color: hsl(var(--muted-foreground));
   transition: transform 150ms ease, color 150ms ease;
 }
 
-.caretip-dashboard-shell.employee-dashboard .employee-work-location:hover .employee-work-location__chevron {
-  color: hsl(var(--primary));
+.caretip-dashboard-shell.employee-dashboard .employee-tip-location-chip:hover .employee-tip-location-chip__chevron {
+  color: hsl(var(--foreground));
   transform: translateX(2px);
 }
 
+/* The overview hero is a dark panel in both themes: light-on-dark chip there. */
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-tip-location-chip {
+  border-color: rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.06);
+  color: #fff;
+}
+
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-tip-location-chip:hover {
+  border-color: rgb(235 153 44 / 0.6);
+  background: rgb(255 255 255 / 0.1);
+}
+
+.employee-dashboard-hero .employee-tip-location-chip__pin {
+  color: #eb992c;
+}
+
+.employee-dashboard-hero .employee-tip-location-chip__label,
+.employee-dashboard-hero .employee-tip-location-chip__chevron,
+.employee-dashboard-hero .employee-tip-location-chip--empty .employee-tip-location-chip__value {
+  color: rgb(255 255 255 / 0.68);
+}
+
+.caretip-dashboard-shell.employee-dashboard .employee-dashboard-hero .employee-tip-location-chip:hover .employee-tip-location-chip__chevron {
+  color: #fff;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .caretip-dashboard-shell.employee-dashboard .employee-work-location:hover .employee-work-location__chevron {
+  .caretip-dashboard-shell.employee-dashboard .employee-tip-location-chip:hover .employee-tip-location-chip__chevron {
     transform: none;
   }
 }

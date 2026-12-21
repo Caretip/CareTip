@@ -536,6 +536,12 @@ export function invalidateBusinessStatsTipCaches(businessId: string): void {
   invalidateCacheKeyPrefix(`business-stats-aboveFold:${businessId}:`);
 }
 
+/** Team page per-employee totals (all time) after a refund or dispute. */
+export function invalidateBusinessStatsRosterCache(businessId: string): void {
+  invalidateCacheKey(`business-stats-roster:${businessId}`);
+  invalidateCacheKey(`business-stats:${businessId}:all`);
+}
+
 function runBusinessDashboardDb<T>(businessId: string, fn: () => Promise<T>): Promise<T> {
   return runSerializedByKey(`biz-dash-db:${businessId}`, fn);
 }

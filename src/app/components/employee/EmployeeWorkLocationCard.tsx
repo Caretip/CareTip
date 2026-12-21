@@ -1,26 +1,66 @@
 import { ChevronRight, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { cn } from "@/lib/utils";
 import type { EmployeeSelfAssignment } from "../../lib/api";
 
 type Props = {
-  /** Kept for the overview's existing data flow; the details live on /employee/assignment. */
   assignment?: EmployeeSelfAssignment | undefined;
   loading?: boolean;
   loadFailed?: boolean;
+  className?: string;
 };
 
-/** Overview entry point to the employee's tip location page (one row, whole row is the link). */
-export function EmployeeWorkLocationCard(_props: Props) {
+/** Up to two table names as named by the venue ("12" reads as "Table 12"); more become a count. */
+function tablesSummary(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  tables: EmployeeSelfAssignment["tables"],
+): string | null {
+  if (tables.length === 0) return null;
+  if (tables.length <= 2) {
+    return tables
+      .map((tb) => {
+        const name = tb.name.trim();
+        return /^\d/.test(name) ? t("employee.workLocation.tableNumber", { name }) : name;
+      })
+      .join(", ");
+  }
+  return t("employee.workLocation.tablesCount", { count: tables.length });
+}
+
+/**
+ * Hero chip under "My QR": where guests tip this employee (location · tables), linking to the full
+ * assignment page. Shows the real place instead of a generic "view" link.
+ */
+export function EmployeeWorkLocationCard({ assignment, loading = false, loadFailed = false, className }: Props) {
   const { t } = useTranslation();
 
+  const location = assignment?.location ?? null;
+  const tables = assignment?.tables ?? [];
+  const tablesText = tablesSummary(t, tables);
+  const place = location?.name ?? (tables[0]?.location.name || null);
+
+  let value: string;
+  if (loading && !assignment) value = t("employee.workLocation.loadingShort");
+  else if (loadFailed && !assignment) value = t("employee.workLocation.viewCta");
+  else if (!place) value = t("employee.workLocation.notAssigned");
+  else value = tablesText ? `${place} · ${tablesText}` : place;
+
+  const unassigned = !loading && !loadFailed && !place;
+
   return (
-    <Link to="/employee/assignment" className="employee-work-location">
-      <span className="employee-work-location__pin" aria-hidden="true">
-        <MapPin className="h-5 w-5" strokeWidth={2} />
+    <Link
+      to="/employee/assignment"
+      className={cn("employee-tip-location-chip", unassigned && "employee-tip-location-chip--empty", className)}
+      aria-label={`${t("employee.workLocation.chipLabel")}: ${value}`}
+      aria-busy={(loading && !assignment) || undefined}
+    >
+      <MapPin className="employee-tip-location-chip__pin" strokeWidth={2.25} aria-hidden />
+      <span className="employee-tip-location-chip__text">
+        <span className="employee-tip-location-chip__label">{t("employee.workLocation.chipLabel")}</span>
+        <span className="employee-tip-location-chip__value">{value}</span>
       </span>
-      <span className="employee-work-location__cta">{t("employee.workLocation.viewCta")}</span>
-      <ChevronRight className="employee-work-location__chevron h-5 w-5" aria-hidden="true" />
+      <ChevronRight className="employee-tip-location-chip__chevron" aria-hidden />
     </Link>
   );
 }

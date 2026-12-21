@@ -1,3 +1,4 @@
+import { businessNetTipsSource } from "./netTipsSql.js";
 import { sqlUtcTimestamp } from "./sqlUtcTimestamp.js";
 import { Prisma } from "@prisma/client";
 import { DateTime } from "luxon";
@@ -487,7 +488,7 @@ export async function queryPriorPeriodTipTotals(opts: {
     SELECT
       COALESCE(SUM(amount), 0)::float AS total,
       COUNT(*)::int AS c
-    FROM tips
+    FROM ${businessNetTipsSource(opts.businessId)} tips
     WHERE business_id = ${opts.businessId}
       AND status = 'success'
       AND created_at >= ${sqlUtcTimestamp(priorStart)}
@@ -603,7 +604,7 @@ export async function queryBusinessDashboardMetaAndSummaryMetrics(opts: {
     ),
     tip_scoped AS (
       SELECT t.amount, t.created_at
-      FROM tips t
+      FROM ${businessNetTipsSource(opts.businessId)} t
       CROSS JOIN bounds bd
       WHERE t.business_id = ${opts.businessId}
         AND t.status = 'success'
@@ -673,7 +674,7 @@ export async function queryBusinessDashboardMetaAndSummaryMetrics(opts: {
       : Prisma.sql`
     WITH tip_scoped AS (
       SELECT amount, created_at
-      FROM tips
+      FROM ${businessNetTipsSource(opts.businessId)} tips
       WHERE business_id = ${opts.businessId}
         AND status = 'success'
         AND created_at >= ${sqlUtcTimestamp(new Date(
@@ -791,7 +792,7 @@ export async function queryBusinessTipsByEmployee(opts: {
       employee_id,
       COALESCE(SUM(amount), 0)::float AS total,
       COUNT(*)::int AS count
-    FROM tips
+    FROM ${businessNetTipsSource(opts.businessId)} tips
     WHERE business_id = ${opts.businessId}
       AND status = 'success'
       AND created_at >= ${sqlUtcTimestamp(opts.startUtc)}
@@ -943,7 +944,7 @@ async function queryBusinessTipPeriodRollups(opts: {
           EXTRACT(HOUR FROM (${local}))::int AS hr,
           SUM(amount) AS total,
           COUNT(*)::int AS tip_count
-        FROM tips
+        FROM ${businessNetTipsSource(opts.businessId)} tips
         WHERE business_id = ${opts.businessId}
           AND status = 'success'
           AND created_at >= ${sqlUtcTimestamp(opts.startUtc)}
@@ -977,7 +978,7 @@ async function queryBusinessTipPeriodRollups(opts: {
     prisma.$queryRaw<TipSourceRollupRow[]>(Prisma.sql`
       WITH sources AS MATERIALIZED (
         SELECT employee_id, location_id, table_id, SUM(amount) AS total, COUNT(*)::int AS tip_count
-        FROM tips
+        FROM ${businessNetTipsSource(opts.businessId)} tips
         WHERE business_id = ${opts.businessId}
           AND status = 'success'
           AND created_at >= ${sqlUtcTimestamp(opts.startUtc)}
@@ -1206,7 +1207,7 @@ export async function queryBusinessDashboardSummaryMetrics(opts: {
       (COUNT(*) FILTER (
         WHERE created_at >= ${sqlUtcTimestamp(opts.todayStart)} AND created_at <= ${sqlUtcTimestamp(opts.todayEnd)}
       ))::int AS today_count
-    FROM tips
+    FROM ${businessNetTipsSource(opts.businessId)} tips
     WHERE business_id = ${opts.businessId}
       AND status = 'success'
       AND created_at >= ${sqlUtcTimestamp(lowerBound)}

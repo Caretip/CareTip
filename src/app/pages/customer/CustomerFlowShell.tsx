@@ -28,6 +28,8 @@ type CustomerFlowShellProps = {
   stepTitle?: string;
   trustMessage?: ReactNode;
   showCareTipAttribution?: boolean;
+  /** Keep the help link but drop the CareTip line (e.g. next to "Secure payment powered by Stripe"). */
+  hideCareTipLine?: boolean;
   loading?: boolean;
   loadingMessage?: string;
   loadingContext?: AppLoadingContext;
@@ -51,6 +53,7 @@ export function CustomerFlowShell({
   stepTitle,
   trustMessage,
   showCareTipAttribution = true,
+  hideCareTipLine = false,
   headerTrailing,
   loading = false,
   loadingMessage,
@@ -137,7 +140,7 @@ export function CustomerFlowShell({
 
           {showCareTipAttribution ? (
             <CustomerJourneySupportFooter
-              label={t("tipFlow.common.poweredByCareTip")}
+              label={hideCareTipLine ? undefined : t("tipFlow.common.poweredByCareTip")}
               className="pt-4 sm:pt-6"
             />
           ) : null}

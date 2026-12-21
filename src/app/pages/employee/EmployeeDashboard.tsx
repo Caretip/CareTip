@@ -568,6 +568,11 @@ export const EmployeeDashboard = memo(function EmployeeDashboard() {
                   )}
                 </Button>
                 </div>
+                <EmployeeWorkLocationCard
+                  assignment={workLocation}
+                  loading={workLocationStatus === "loading"}
+                  loadFailed={workLocationStatus === "error"}
+                />
               </div>
             </motion.div>
           }
@@ -671,12 +676,6 @@ export const EmployeeDashboard = memo(function EmployeeDashboard() {
             />
           </DashboardChartsIdleMount>
           </div>
-
-          <EmployeeWorkLocationCard
-            assignment={workLocation}
-            loading={workLocationStatus === "loading"}
-            loadFailed={workLocationStatus === "error"}
-          />
 
         </div>
       </div>

@@ -52,6 +52,12 @@ export const employeeDashboardNavEntries: readonly EmployeeDashboardNavEntry[] =
     // No featureKey: employees have no plan; their own goals are never locked.
   },
   {
+    type: "link",
+    labelKey: "dashboardNav.employee.assignment",
+    href: "/employee/assignment",
+    icon: "locations",
+  },
+  {
     type: "group",
     id: "payments",
     labelKey: "dashboardNav.employee.payments",

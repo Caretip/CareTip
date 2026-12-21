@@ -266,7 +266,8 @@ export function TipSuccessExperience({
 
         {showAttribution && !embedded ? (
           <div className="mt-8 w-full max-w-md sm:mt-10">
-            <CustomerJourneyCareTipAttribution label={t("tipFlow.common.poweredByCareTip")} />
+            {/* Brand line about the tipping experience; the payment itself is credited to Stripe above. */}
+            <CustomerJourneyCareTipAttribution label={t("tipFlow.success.careTipThanks")} />
           </div>
         ) : null}
       </div>

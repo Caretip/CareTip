@@ -262,3 +262,13 @@ export const authenticatedApiRateLimit: RequestHandler = (req, res, next) => {
   }
   runLayers(req, res, next, layers, API_MSG, "api");
 };
+
+/**
+ * Manager "remind team to connect Stripe". The service already sends at most one reminder per
+ * employee per 24 h; this only caps button mashing / scripted calls.
+ */
+export const teamStripeReminderRateLimit = createAuthUserLimiter(
+  "team-stripe-reminder",
+  { ip: { max: 30, windowMs: 15 * 60_000 }, user: { max: 10, windowMs: 15 * 60_000 } },
+  "Too many reminder requests. Please try again later.",
+);

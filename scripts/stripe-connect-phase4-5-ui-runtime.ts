@@ -620,33 +620,30 @@ function testStripeConnectionMessaging(): boolean {
     fail("Employee dashboard must state guests can tip before employee Stripe setup");
     ok = false;
   }
-  if (!en.business.fixConnect.descriptionDirect || !en.business.fixConnect.descriptionBusiness) {
-    fail("Business fixConnect must have Mode A/B aware descriptions");
-    ok = false;
+  // Business: guests cannot tip until the venue's Stripe account is ready (destination-charge gate
+  // in assertBusinessReadyForConnectTipDestination), in every payout mode. Keep the copy short.
+  const bizKeys = ["title", "description", "titleIncomplete", "descriptionIncomplete", "action", "actionComplete"];
+  for (const [lang, msgs] of [["en", en], ["de", de]] as const) {
+    for (const key of bizKeys) {
+      const value = msgs.business.fixConnect[key] ?? "";
+      if (!value) {
+        fail(`${lang} business.fixConnect.${key} missing`);
+        ok = false;
+      } else if (value.length > 80) {
+        fail(`${lang} business.fixConnect.${key} must stay short (<= 80 chars)`);
+        ok = false;
+      }
+    }
+    for (const key of ["fixConnectTitle", "fixConnectDesc", "fixConnectTitleIncomplete", "fixConnectDescIncomplete"]) {
+      const value = msgs.employee.dashboard[key] ?? "";
+      if (!value || value.length > 80) {
+        fail(`${lang} employee.dashboard.${key} must exist and stay short (<= 80 chars)`);
+        ok = false;
+      }
+    }
   }
-  const unifiedBizConnect =
-    "Connect your business Stripe account to accept tips. Depending on your payout settings";
-  if (
-    !(en.business.fixConnect.description ?? "").includes(unifiedBizConnect) ||
-    !(en.business.fixConnect.descriptionDirect ?? "").includes(unifiedBizConnect) ||
-    !(en.business.fixConnect.descriptionBusiness ?? "").includes(unifiedBizConnect)
-  ) {
-    fail("Business fixConnect descriptions must use current dual payout-mode architecture copy");
-    ok = false;
-  }
-  if (/Eligible tips then go to each employee/i.test(en.business.fixConnect.descriptionDirect ?? "")) {
-    fail("Business fixConnect must not use outdated direct-only tip routing wording");
-    ok = false;
-  }
-  if (
-    !(de.business.fixConnect.descriptionDirect ?? "").includes("Auszahlungseinstellung") ||
-    !(de.business.fixConnect.description ?? "").includes("betriebliches Stripe-Konto")
-  ) {
-    fail("DE business fixConnect must describe payout settings + business Stripe account");
-    ok = false;
-  }
-  if (!de.business.fixConnect.descriptionDirect || !de.employee.dashboard.fixConnectDescIncomplete) {
-    fail("DE Stripe connection messaging keys missing");
+  if (!/Guests can tip once/i.test(en.business.fixConnect.description ?? "")) {
+    fail("Business fixConnect must say guests can tip only once the venue is connected");
     ok = false;
   }
   if (!en.employee.payouts.dashboard.setupTitle || !en.business.stripe.payoutsWorkspace.business.setupTitle) {
@@ -659,13 +656,22 @@ function testStripeConnectionMessaging(): boolean {
     ok = false;
   }
   const employeePrompt = read("src/app/components/employee/EmployeeStripeConnectPrompt.tsx");
-  if (!employeePrompt.includes("employeeConnectIsBusinessDistribution")) {
-    fail("Employee Stripe prompt must remain Mode B aware");
+  if (!employeePrompt.includes("employeeStripeConnectPromptActive")) {
+    fail("Employee Stripe prompt must remain Mode B aware (employeeStripeConnectPromptActive)");
     ok = false;
   }
   const businessPrompt = read("src/app/components/business/BusinessStripeConnectPrompt.tsx");
-  if (!businessPrompt.includes("getEmployeeTipPayoutMode") || !businessPrompt.includes("descriptionDirect")) {
-    fail("Business Stripe prompt must load payout mode for contextual copy");
+  for (const [name, src, linkFn] of [
+    ["Employee", employeePrompt, "createEmployeeConnectAccountLink"],
+    ["Business", businessPrompt, "createConnectAccountLink"],
+  ] as const) {
+    if (!src.includes(linkFn) || !src.includes(`performExternalStripeRedirect(url, "connect")`)) {
+      fail(`${name} Stripe prompt button must open Stripe directly (Account Link + allow-listed redirect)`);
+      ok = false;
+    }
+  }
+  if (!businessPrompt.includes("getEmployeeTipPayoutMode")) {
+    fail("Business Stripe prompt fingerprint must include payout mode");
     ok = false;
   }
   if (ok) pass("Stripe connection messaging matches Mode A/B + unconnected payout setup");

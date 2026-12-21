@@ -2957,6 +2957,23 @@ export async function fetchBusinessActivity(params?: {
   };
 }
 
+export type TeamStripeReminderResult = {
+  success: true;
+  reminded: number;
+  alreadyReminded: number;
+  eligible: number;
+};
+
+/** Inbox + push to team members whose Stripe is not ready; at most once per employee per 24 h. */
+export async function remindTeamToConnectStripe(): Promise<TeamStripeReminderResult> {
+  return apiRequest<TeamStripeReminderResult>(apiPath("/api/business/me/team/stripe-connect-reminders"), {
+    method: "POST",
+    headers: getHeaders(),
+    credentials: "include",
+    body: JSON.stringify({}),
+  });
+}
+
 export async function listEmployeeTips(params: {
   take?: number;
   skip?: number;

@@ -59,6 +59,7 @@ import { StaffRosterTableSkeleton, InlineSpinner } from "../../components/dashbo
 import { useBusinessPageBoot } from "../../lib/useBusinessPageBoot";
 import { EmployeeProfilePhoto } from "../../components/ui/profile-avatar";
 import { StaffPayoutConnectBadge } from "../../components/business/staff/StaffPayoutConnectBadge";
+import { TeamStripeReminderButton } from "../../components/business/staff/TeamStripeReminderButton";
 import { toUserFriendlyMessage } from "../../lib/errorMessages";
 import { canUseProductionQr } from "../../lib/businessVerificationCapabilities";
 import { logClientError } from "../../lib/clientLog";
@@ -1081,7 +1082,8 @@ export function StaffManagementPage() {
         <TeamGrowthUpgradeNotice />
       ) : teamAtLimit ? (
         <TeamGrowthUpgradeNotice variant="limit" occupied={slotUsage.occupied} limit={slotUsage.limit ?? 0} />
-      ) : (
+      ) : slotUsage.limit === null && pendingInviteCount === 0 && !inviteCode ? null : (
+        /* Only when it carries something (code, slot counter, pending invites): the header already has the buttons. */
         <div className="team-employees-invite">
           <p className="team-employees-invite__title">{t("business.staffPage.inviteTeamTitle")}</p>
           <p className="team-employees-invite__desc">{t("business.staffPage.inviteTeamDesc")}</p>
@@ -1151,7 +1153,19 @@ export function StaffManagementPage() {
             </h2>
             <p className="team-employees-roster__meta">
               {t("business.staffPage.rosterSectionMeta", { count: employees.length })}
+              {employees.length > 0 ? (
+                <>
+                  {" · "}
+                  {t("business.staffPage.rosterStripeMeta", {
+                    connected: employees.filter((e) => e.payoutConnectState === "connected").length,
+                    count: employees.length,
+                  })}
+                </>
+              ) : null}
             </p>
+            <TeamStripeReminderButton
+              notReadyCount={employees.filter((e) => e.isActive && e.payoutConnectState !== "connected").length}
+            />
           </div>
           <div className="team-employees-search">
             <Search className="team-employees-search__icon" aria-hidden />

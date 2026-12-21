@@ -42,7 +42,8 @@
   font-size: 0.875rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-  color: hsl(var(--primary));
+  /* Ink, not orange: small brand-orange text on white is hard to read. */
+  color: hsl(var(--foreground));
 }
 
 .business-activity-center-item__amount--desktop {
@@ -63,7 +64,7 @@
     font-size: 0.9375rem;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
-    color: hsl(var(--primary));
+    color: hsl(var(--foreground));
     white-space: nowrap;
   }
 

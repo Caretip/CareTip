@@ -2,6 +2,7 @@
  * Canonical business financial metrics from CareTip ledger (not Stripe).
  */
 import { sqlUtcTimestamp } from "../utils/sqlUtcTimestamp.js";
+import { TIP_RETURN_ROW_COUNTS } from "../utils/netTipsSql.js";
 import { EmployeeTipPayoutMode, Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import {
@@ -99,11 +100,11 @@ export async function loadBusinessFinancialMetrics(
         SELECT
           ROUND(t.amount * 100)::bigint AS gross_cents,
           COALESCE(SUM(CASE WHEN r.kind = 'refund' AND r.status = 'succeeded' THEN ROUND(r.amount_eur * 100) ELSE 0 END), 0)::bigint AS refunded_cents,
-          COALESCE(SUM(CASE WHEN r.kind = 'dispute' AND r.status = 'lost' THEN ROUND(r.amount_eur * 100) ELSE 0 END), 0)::bigint AS lost_cents
+          COALESCE(SUM(CASE WHEN r.kind IN ('dispute', 'chargeback') AND r.status = 'lost' THEN ROUND(r.amount_eur * 100) ELSE 0 END), 0)::bigint AS lost_cents
         FROM tips t
         LEFT JOIN tip_refunds r
           ON (r.tip_id = t.id OR (r.tip_id IS NULL AND r.stripe_payment_intent_id = t.stripe_payment_intent_id))
-         AND ((r.kind = 'refund' AND r.status = 'succeeded') OR (r.kind = 'dispute' AND r.status = 'lost'))
+         AND ${TIP_RETURN_ROW_COUNTS}
         WHERE t.business_id = ${businessId} AND t.status = 'success' ${periodFilter}
         GROUP BY t.id, t.amount
       )

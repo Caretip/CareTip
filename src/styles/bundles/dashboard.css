@@ -38,6 +38,7 @@
 @import "../employee-hero-mobile.css";
 @import "../business-hero-mobile.css";
 @import "../employee-workplace.css";
+@import "../fix-prompt-callout.css";
 
 /* Portaled notification popover — not inside .caretip-dashboard-shell */
 .caretip-notification-panel {

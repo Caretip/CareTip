@@ -40,6 +40,19 @@ async function resolveBusinessFromPaymentIntent(
   };
 }
 
+/**
+ * Dashboard figures are net of refunds and lost disputes, so a recorded return must not wait for the
+ * cache TTL. Fire-and-forget like the new-tip path (emitTip): never blocks or fails the ledger write.
+ */
+function refreshBusinessFiguresAfterReturn(businessId: string): void {
+  void import("../business.service.js")
+    .then(({ invalidateBusinessStatsTipCaches, invalidateBusinessStatsRosterCache }) => {
+      invalidateBusinessStatsTipCaches(businessId);
+      invalidateBusinessStatsRosterCache(businessId);
+    })
+    .catch(() => undefined);
+}
+
 export async function upsertStripeRefundEvent(input: {
   stripeRefundId: string;
   stripePaymentIntentId?: string | null;
@@ -140,6 +153,7 @@ export async function upsertStripeRefundEvent(input: {
       })
     : false;
   if (!handled) await recordRefund(prisma);
+  refreshBusinessFiguresAfterReturn(linked.businessId);
 
   // P1-2: a succeeded refund on a destination charge must have reversed the connected account's
   // transfer. Detection only; runs after the refund row commits and never blocks the ledger write.
@@ -407,6 +421,7 @@ export async function upsertStripeDisputeEvent(input: {
       })
     : "missing";
   if (result !== "applied") await recordDispute(prisma);
+  refreshBusinessFiguresAfterReturn(linked.businessId);
   if (result === "skipped_mismatch") {
     console.warn("[tipRefunds] dispute payable skipped — connected account mismatch", {
       stripeDisputeId: input.stripeDisputeId,

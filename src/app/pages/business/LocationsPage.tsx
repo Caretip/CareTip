@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { LayoutGrid, MapPin } from "lucide-react";
+import { LayoutGrid, MapPin, Plus } from "lucide-react";
 import { BusinessLocationVenueCard } from "../../components/business/locations/BusinessLocationVenueCard";
 import { toast } from "sonner";
 import { useRequireAuth } from "../../hooks/useRequireAuth";
@@ -391,11 +390,6 @@ function LocationsPageContent() {
     <div className="locations-workspace min-h-screen bg-background pb-20">
       <div className={businessUi.subPageTop}>
         <div className="dashboard-page-contained mx-auto w-full max-w-5xl space-y-2.5">
-          <div className={businessUi.subPageBreadcrumb}>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/dashboard">{t("business.locationsPage.backAria")}</Link>
-            </Button>
-          </div>
           <BusinessModuleWorkspaceHeader
             personality="locations"
             badge={t("business.locationsPage.eyebrow")}
@@ -410,6 +404,7 @@ function LocationsPageContent() {
                 disabled={!isBusiness || atSingleLocationCap}
                 className={cn(businessUi.btnPrimary, "w-full sm:w-auto")}
               >
+                <Plus className="h-4 w-4" aria-hidden />
                 {t("business.locationsPage.addNew")}
               </Button>
             }
