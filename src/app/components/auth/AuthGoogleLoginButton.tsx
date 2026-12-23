@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { GoogleLogin, useGoogleOAuth, type CredentialResponse } from "@react-oauth/google";
 import { Info } from "lucide-react";
 import type { GoogleOAuthUxMode } from "@/app/lib/googleOAuthRedirectWeb";
+import type { GoogleCredentialResponse } from "@/app/lib/googleGsiClient";
 import { hasGoogleGsiScriptFailed, subscribeGoogleGsiScriptStatus } from "@/app/lib/googleGsiScriptStatus";
+import { GoogleGsiButton, useGoogleGsiReady } from "./GoogleGsiButton";
 
 type AuthGoogleLoginButtonProps = {
-  onSuccess: (cred: CredentialResponse) => void;
+  onSuccess: (cred: GoogleCredentialResponse) => void;
   onError: () => void;
   /** popup (desktop default) or redirect (mobile web, no second tab). */
   uxMode?: GoogleOAuthUxMode;
@@ -40,6 +41,13 @@ const GSI_BUTTON_HEIGHT = 32;
 const GSI_DEFAULT_SCALE = 44 / GSI_BUTTON_HEIGHT;
 /** After returning to this tab, wait this long for the popup credential before offering recovery. */
 const POPUP_STALL_GRACE_MS = 4000;
+/**
+ * Google draws its button twice (a quick draft, then its real button), each looking different. A
+ * cover shaped like Google's outline sits over it until the real button has painted, then fades
+ * once. The cover fades; Google's button itself is never transparent (Firefox Android treats a
+ * near-invisible button iframe as inactive).
+ */
+const COVER_FADE_MS = 120;
 
 function clampGsiWidth(px: number): number {
   return Math.round(Math.min(GSI_MAX_WIDTH, Math.max(GSI_MIN_WIDTH, px)));
@@ -48,7 +56,7 @@ function clampGsiWidth(px: number): number {
 /**
  * Official GIS "Continue with Google" button (neutral: never shows the visitor's Google account), sized
  * to the auth form width.
- * Mounts only after gsi/client loads — avoids renderButton races on undefined containers.
+ * Google's script is loaded once per page session (googleGsiClient), so return visits render at once.
  */
 export function AuthGoogleLoginButton({
   onSuccess,
@@ -59,7 +67,11 @@ export function AuthGoogleLoginButton({
   onActivate,
 }: AuthGoogleLoginButtonProps) {
   const { t } = useTranslation();
-  const { scriptLoadedSuccessfully } = useGoogleOAuth();
+  const { ready: gsiReady } = useGoogleGsiReady();
+  /** Google's real button has painted: start fading the cover. */
+  const [painted, setPainted] = useState(false);
+  /** Cover fully faded: remove it. */
+  const [coverGone, setCoverGone] = useState(false);
   const scriptFailed = useSyncExternalStore(subscribeGoogleGsiScriptStatus, hasGoogleGsiScriptFailed, () => false);
   const hostRef = useRef<HTMLDivElement>(null);
   /**
@@ -81,7 +93,7 @@ export function AuthGoogleLoginButton({
     const el = hostRef.current;
     if (!el) return;
     const measure = () => {
-      // Outer box of the frame (the loading placeholder has the same outer size as the real frame).
+      // Outer box of the frame (rendered from the first paint; Google's button is scaled into it).
       const frame = el.querySelector<HTMLElement>(".caretip-oauth-google-button__frame");
       const frameHeight = frame?.offsetHeight ?? 0;
       const frameWidth = frame?.offsetWidth || el.getBoundingClientRect().width;
@@ -143,7 +155,14 @@ export function AuthGoogleLoginButton({
     };
   }, [uxMode]);
 
-  const handleSuccess = (cred: CredentialResponse) => {
+  useEffect(() => {
+    if (!painted || coverGone) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const id = window.setTimeout(() => setCoverGone(true), reduce ? 0 : COVER_FADE_MS + 40);
+    return () => window.clearTimeout(id);
+  }, [painted, coverGone]);
+
+  const handleSuccess = (cred: GoogleCredentialResponse) => {
     attemptRef.current = false;
     if (stallTimerRef.current != null) window.clearTimeout(stallTimerRef.current);
     onSuccess(cred);
@@ -168,28 +187,35 @@ export function AuthGoogleLoginButton({
         pointerOverRef.current = false;
       }}
     >
-      {scriptLoadedSuccessfully && width != null ? (
+      {gsiReady || !scriptFailed ? (
         <div className="caretip-oauth-google-button__frame">
-          <GoogleLogin
-            onSuccess={handleSuccess}
-            onError={handleError}
-            useOneTap={false}
-            auto_select={false}
-            type="standard"
-            theme="outline"
-            size={GSI_SIZE}
-            text="continue_with"
-            shape="rectangular"
-            logo_alignment="center"
-            width={width}
-            {...(redirect ? { ux_mode: "redirect" as const, login_uri: loginUri } : {})}
-            containerProps={{
-              className: "caretip-oauth-gsi-host",
-              style: { width, height: GSI_BUTTON_HEIGHT, transform: `scale(${scale})` },
-            }}
-          />
+          {gsiReady && width != null ? (
+            <GoogleGsiButton
+              onCredential={handleSuccess}
+              onError={handleError}
+              size={GSI_SIZE}
+              text="continue_with"
+              logoAlignment="center"
+              width={width}
+              uxMode={redirect ? "redirect" : "popup"}
+              loginUri={redirect ? loginUri : undefined}
+              className="caretip-oauth-gsi-host"
+              style={{ width, height: GSI_BUTTON_HEIGHT, transform: `scale(${scale})` }}
+              onPainted={() => setPainted(true)}
+            />
+          ) : null}
+          {coverGone ? null : (
+            <div
+              className="caretip-oauth-google-button__placeholder caretip-oauth-google-button__cover"
+              aria-hidden
+              style={{
+                opacity: painted ? 0 : 1,
+                transition: `opacity ${COVER_FADE_MS}ms ease-out`,
+              }}
+            />
+          )}
         </div>
-      ) : scriptFailed ? (
+      ) : (
         // The Google script was blocked or failed: say so instead of showing an empty, dead box.
         <div
           className="caretip-oauth-google-button__unavailable"
@@ -199,11 +225,6 @@ export function AuthGoogleLoginButton({
           <Info className="caretip-oauth-google-button__unavailable-icon" aria-hidden="true" />
           <span>{t("auth.oauth.googleUnavailable")}</span>
         </div>
-      ) : (
-        <div
-          className="caretip-oauth-google-button__frame caretip-oauth-google-button__placeholder"
-          aria-hidden
-        />
       )}
       {leavingForGoogle ? (
         <div

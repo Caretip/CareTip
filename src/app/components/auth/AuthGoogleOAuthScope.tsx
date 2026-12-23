@@ -1,21 +1,16 @@
-import type { ReactNode } from "react";
-import { GoogleOAuthProvider } from "@react-oauth/google";
-import { useTranslation } from "react-i18next";
+import { useEffect, type ReactNode } from "react";
 import { googleOAuthWebClientId } from "@/app/lib/googleOAuthWebClientId";
-import { markGoogleGsiScriptFailed } from "@/app/lib/googleGsiScriptStatus";
+import { loadGoogleGsi } from "@/app/lib/googleGsiClient";
 
 /**
- * GIS provider for surfaces that render GoogleLogin.
- * Must not wrap the public landing tree — GSI would compete with first paint.
+ * Marks a surface that renders Google's button and starts loading Google's script (once per page
+ * session; see googleGsiClient). Must not wrap the public landing tree — GSI would compete with
+ * first paint.
  */
 export function AuthGoogleOAuthScope({ children }: { children: ReactNode }) {
-  const { i18n } = useTranslation();
   const clientId = googleOAuthWebClientId();
-  if (!clientId) return children;
-  const locale = i18n.language?.toLowerCase().startsWith("de") ? "de" : "en";
-  return (
-    <GoogleOAuthProvider clientId={clientId} locale={locale} onScriptLoadError={markGoogleGsiScriptFailed}>
-      {children}
-    </GoogleOAuthProvider>
-  );
+  useEffect(() => {
+    if (clientId) void loadGoogleGsi();
+  }, [clientId]);
+  return children;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { CredentialResponse } from "@react-oauth/google";
+import type { GoogleCredentialResponse as CredentialResponse } from "@/app/lib/googleGsiClient";
 import { AuthGoogleLoginButton } from "@/app/components/auth/AuthGoogleLoginButton";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";

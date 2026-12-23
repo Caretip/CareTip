@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleGsiButton } from "@/app/components/auth/GoogleGsiButton";
 import { Link2, Unlink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -385,8 +385,8 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
                     </button>
                   ) : provider === "google" && linkingGoogle && !walkthroughDemo ? (
                     <div className="min-w-[220px]">
-                      <GoogleLogin
-                        onSuccess={(cred) => {
+                      <GoogleGsiButton
+                        onCredential={(cred) => {
                           if (cred.credential) void finishLink("google", cred.credential);
                         }}
                         onError={() => {
@@ -395,11 +395,9 @@ export function LinkedOAuthAccountsSection({ loading }: { loading?: boolean }) {
                           }));
                           setLinkingGoogle(false);
                         }}
-                        useOneTap={false}
-                        theme="outline"
                         size="medium"
                         text="continue_with"
-                        shape="rectangular"
+                        logoAlignment="left"
                         width={220}
                       />
                       <button

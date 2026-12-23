@@ -1,5 +1,5 @@
 /**
- * Web OAuth client ID for `@react-oauth/google`.
+ * Web OAuth client ID for Google Identity Services (googleGsiClient).
  * Vite inlines `import.meta.env` at **build** time — set on your host (e.g. Vercel) and redeploy.
  *
  * - Prefer `VITE_GOOGLE_CLIENT_ID` (canonical for this repo).

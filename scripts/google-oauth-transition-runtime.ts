@@ -79,7 +79,7 @@ check(/titleRef\.current\?\.focus\(\)/.test(progress), "P9", "focus moves to the
 
 // ── 3/4: Google button ───────────────────────────────────────────────────────────────────────────
 const btn = read("src/app/components/auth/AuthGoogleLoginButton.tsx");
-check(/useState<number \| null>\(null\)/.test(btn) && /scriptLoadedSuccessfully && width != null \?/.test(btn), "G1", "Google button renders only once its width is measured (no redraw)");
+check(/useState<number \| null>\(null\)/.test(btn) && /gsiReady && width != null \?/.test(btn), "G1", "Google button renders only once its width is measured (no redraw)");
 check(/useLayoutEffect\(\(\) => \{\s*const el = hostRef\.current;/.test(btn), "G2", "width measured before paint");
 check(/if \(uxMode === "redirect"\) setLeavingForGoogle\(true\)/.test(btn), "G3", "redirect tap shows Opening Google…");
 check(/if \(document\.visibilityState !== "hidden"\) setLeavingForGoogle\(false\)/.test(btn) && /addEventListener\("pageshow", onReturn\)/.test(btn), "G4",

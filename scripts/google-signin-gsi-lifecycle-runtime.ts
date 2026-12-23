@@ -19,7 +19,11 @@ function read(rel: string): string {
 }
 
 const row = read("src/app/components/auth/OAuthProviderRow.tsx");
-const googleButton = read("src/app/components/auth/AuthGoogleLoginButton.tsx");
+const authButton = read("src/app/components/auth/AuthGoogleLoginButton.tsx");
+const gsiButton = read("src/app/components/auth/GoogleGsiButton.tsx");
+const gsiClient = read("src/app/lib/googleGsiClient.ts");
+/** The sign-in button and the component that calls Google's renderButton, read together. */
+const googleButton = `${authButton}\n${gsiButton}\n${gsiClient}`;
 const css = read("src/styles/caretip-oauth-circles.css");
 const authCss = read("src/styles/caretip-auth.css");
 const app = read("src/app/App.tsx");
@@ -35,7 +39,7 @@ if (!row.includes("gsiMounted") && !row.includes("setGsiMounted")) {
 if (
   row.includes("if (!showGoogle) return null;") &&
   row.includes("<AuthGoogleLoginButton") &&
-  googleButton.includes("<GoogleLogin") &&
+  authButton.includes("<GoogleGsiButton") &&
   !row.includes("gsiMounted && showGoogle && !disabled")
 ) {
   pass("GoogleLogin stays mounted while Google is configured (not torn down on disabled)");
@@ -56,11 +60,11 @@ if (row.includes("onSuccess={onGoogleSuccess}") && row.includes("useCallback")) 
 }
 
 if (
-  googleButton.includes('type="standard"') &&
-  googleButton.includes('text="continue_with"') &&
-  googleButton.includes('shape="rectangular"') &&
-  googleButton.includes("containerProps") &&
-  /Math\.min\(GSI_MAX_WIDTH, Math\.max\(GSI_MIN_WIDTH/.test(googleButton)
+  gsiButton.includes('type: "standard"') &&
+  authButton.includes('text="continue_with"') &&
+  gsiButton.includes('shape: "rectangular"') &&
+  gsiButton.includes("renderGoogleGsiButton(host") &&
+  /Math\.min\(GSI_MAX_WIDTH, Math\.max\(GSI_MIN_WIDTH/.test(authButton)
 ) {
   pass("GIS renders the standard Continue with Google button within its 200–400px width limits");
 } else {
@@ -69,10 +73,11 @@ if (
 
 // Neutral button: Google personalizes the large button ("Continue as <name>" + email + photo) for
 // returning visitors and offers no opt-out; medium/small buttons are documented as never personalized.
+const settingsSection = read("src/app/components/business/settings/LinkedOAuthAccountsSection.tsx");
 if (
-  /const GSI_SIZE = "(medium|small)" as const;/.test(googleButton) &&
-  googleButton.includes("size={GSI_SIZE}") &&
-  !/size="large"/.test(googleButton)
+  /const GSI_SIZE = "(medium|small)" as const;/.test(authButton) &&
+  authButton.includes("size={GSI_SIZE}") &&
+  !/size="large"/.test(authButton + settingsSection)
 ) {
   pass("GIS renders the medium button, which Google never personalizes with the visitor's account");
 } else {
@@ -80,8 +85,8 @@ if (
 }
 
 if (
-  googleButton.includes("useOneTap={false}") &&
-  googleButton.includes("auto_select={false}") &&
+  gsiClient.includes("auto_select: false") &&
+  !/\.prompt\(/.test(gsiClient + gsiButton) &&
   !googleButton.includes("login_hint") &&
   !googleButton.includes("use_fedcm_for_button") &&
   !/useGoogleOneTapLogin|google\.accounts\.id\.prompt/.test(row + googleButton)
@@ -132,6 +137,33 @@ if (css.includes("opacity: 0.02") || css.includes("opacity: 0.011") || /opacity:
   pass("GIS button is not hidden behind near-zero opacity");
 }
 
+// No blink on return visits: Google's script is added once per page and kept; a later mount sees it
+// at once instead of waiting for a fresh copy to load (the old wrapper re-added it on every mount).
+if (
+  /if \(isGoogleGsiReady\(\)\) return Promise\.resolve\(true\);/.test(gsiClient) &&
+  /useState\(isGoogleGsiReady\)/.test(gsiButton) &&
+  !/return \(\) => \{[^}]*remove/.test(oauthScope + gsiButton)
+) {
+  pass("Google's script loads once per page session and is never removed on unmount");
+} else {
+  fail("Google's script must load once per page and be reused (no re-add/remove per visit)");
+}
+
+// One visible change: a cover hides Google's draft→final swap and fades once. Only the cover fades;
+// Google's button is never transparent.
+if (
+  /caretip-oauth-google-button__cover/.test(authButton) &&
+  /opacity: painted \? 0 : 1/.test(authButton) &&
+  /onPainted=\{\(\) => setPainted\(true\)\}/.test(authButton) &&
+  /PAINT_FALLBACK_MS/.test(gsiButton) &&
+  !/opacity/.test(gsiButton) &&
+  /\.caretip-oauth-google-button__cover \{[^}]*pointer-events: none/.test(css)
+) {
+  pass("Cover over Google's button fades once Google's real button painted (button itself stays opaque, clicks pass through)");
+} else {
+  fail("Google's draft/final swap must be covered and revealed once; never fade Google's own button");
+}
+
 const googleSlotCss = css.slice(css.indexOf(".caretip-oauth-google-slot {"));
 if (
   /\.caretip-oauth-google-slot \{[^}]*transform: none/.test(css) &&
@@ -154,19 +186,20 @@ if (authCss.includes(".caretip-auth-oauth iframe:not(.caretip-oauth-gsi-host ifr
   fail("Unexpected caretip-auth.css oauth iframe drift");
 }
 
-if (app.includes("GoogleOAuthProvider")) {
-  fail("GoogleOAuthProvider must not wrap the public landing App tree");
+if (app.includes("GoogleOAuthProvider") || app.includes("AuthGoogleOAuthScope") || app.includes("loadGoogleGsi")) {
+  fail("Google's script must not load from the public landing App tree");
 } else {
   pass("Public App tree does not mount GIS on caretip.de first paint");
 }
 
 if (
-  oauthScope.includes("GoogleOAuthProvider") &&
+  oauthScope.includes("loadGoogleGsi") &&
   row.includes("AuthGoogleOAuthScope") &&
   row.includes("AuthGoogleLoginButton") &&
-  row.includes("onSocialCredential")
+  row.includes("onSocialCredential") &&
+  gsiClient.includes("id.renderButton(parent, options)")
 ) {
-  pass("GIS still flows Provider → GoogleLogin → onSocialCredential (no custom fake button)");
+  pass("GIS still flows Google's renderButton → onSocialCredential (no custom fake button)");
 } else {
   fail("Do not replace the official GIS button with a custom control");
 }

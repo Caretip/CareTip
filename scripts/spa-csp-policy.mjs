@@ -7,7 +7,7 @@
  * |--------------|---------|---------------------|
  * | 'self' | Dev Vite proxy (/api, /socket.io); same-origin prod | All API + socket in dev |
  * | caretip.de / www / *.caretip.de (https + wss) | Production SPA; canonical API https://api.caretip.de + its Socket.IO | Login, dashboard, realtime |
- * | oauth2.googleapis.com, www.googleapis.com, accounts.google.com | @react-oauth/google | Google sign-in |
+ * | oauth2.googleapis.com, www.googleapis.com, accounts.google.com | Google Identity Services (googleGsiClient) | Google sign-in |
  * | firebase*.googleapis.com, *.googleapis.com | FCM web push + Firebase SDK | Push notifications |
  * | assets.calendly.com (script/style/connect) | Request Demo Calendly popup widget |
  * | calendly.com / *.calendly.com (frame/connect) | Calendly booking iframe + API |

@@ -243,6 +243,19 @@
 }
 
 /*
+ * The same stand-in, laid over Google's button while Google swaps its quick draft for its real
+ * button, then faded once (AuthGoogleLoginButton). Only the cover fades: Google's button is never
+ * made transparent. Clicks pass through to Google's button underneath.
+ */
+.caretip-oauth-google-button__cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+/*
  * Google script blocked/failed: one horizontal notice across the full form width (the slot is
  * capped at Google's button width only while the real button can render).
  */
