@@ -10,6 +10,8 @@ import { EmployeeMobileSidebar } from "../components/employee/EmployeeMobileSide
 import { getEmployeeProfile, peekEmployeeProfileSession } from "../lib/api";
 import { EMPLOYEE_DASHBOARD_ROOT } from "../components/employee/employeeDashboardUi";
 import { cn } from "@/lib/utils";
+import { DashboardBottomNav } from "../components/dashboard/DashboardBottomNav";
+import { employeeBottomNavItems } from "../components/dashboard/dashboardBottomNavItems";
 import { PushNotificationSync } from "../components/PushNotificationSync";
 import { NotificationInboxSync } from "../components/NotificationInboxSync";
 import { RouteChunkBoundary } from "../routing/RouteChunkBoundary";
@@ -103,12 +105,12 @@ export function EmployeeLayout() {
 
           <div
             className={cn(
-              "caretip-dashboard-shell dashboard-workspace font-sans flex min-h-screen min-w-0 flex-col overflow-x-hidden lg:pl-64",
+              "caretip-dashboard-shell dashboard-workspace font-sans flex min-h-screen min-w-0 flex-col overflow-x-hidden lg:pl-64 caretip-dashboard-shell--bottom-nav",
               EMPLOYEE_DASHBOARD_ROOT,
             )}
             {...{ [PROTECTED_APP_SHELL_READY_ATTR]: "" }}
           >
-            <DashboardHeader onMenuClick={openMobileMenu} />
+            <DashboardHeader />
             <main className="caretip-dashboard-page-enter min-w-0 flex-1 overflow-x-clip">
               <RouteChunkBoundary variant="shell" registrationKey="employee-outlet">
                 <DashboardReactProfiler id="employee:Outlet">
@@ -117,6 +119,9 @@ export function EmployeeLayout() {
               </RouteChunkBoundary>
             </main>
             <Footer variant="minimal" />
+              {isAppReady ? (
+                <DashboardBottomNav items={employeeBottomNavItems} onMoreClick={openMobileMenu} moreOpen={mobileMenuOpen} />
+              ) : null}
           </div>
         </div>
       </div>

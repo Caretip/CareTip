@@ -2943,6 +2943,14 @@
     }
   },
   "dashboardNav": {
+    "bottomNav": {
+      "ariaLabel": "Hauptnavigation",
+      "home": "Start",
+      "tips": "Trinkgeld",
+      "qr": "QR-Codes",
+      "payouts": "Auszahlung",
+      "more": "Mehr"
+    },
     "employee": {
       "overview": "Überblick",
       "inbox": "Posteingang",

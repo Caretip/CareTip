@@ -8,6 +8,8 @@ import { useAuth } from "../hooks/useAuth";
 import { SidebarSkeleton } from "../components/ui/sidebar-skeleton";
 import { BUSINESS_DASHBOARD_ROOT } from "../components/business/businessDashboardUi";
 import { cn } from "@/lib/utils";
+import { DashboardBottomNav } from "../components/dashboard/DashboardBottomNav";
+import { businessBottomNavItems } from "../components/dashboard/dashboardBottomNavItems";
 import { PushNotificationSync } from "../components/PushNotificationSync";
 import { NotificationInboxSync } from "../components/NotificationInboxSync";
 import { BusinessVerificationRealtimeSync } from "../components/BusinessVerificationRealtimeSync";
@@ -132,12 +134,12 @@ export function BusinessLayout() {
             <BusinessMobileSidebar isOpen={mobileMenuOpen} onClose={closeMobileMenu} />
             <div
               className={cn(
-                "caretip-dashboard-shell dashboard-workspace font-sans flex min-h-screen min-w-0 flex-col overflow-x-hidden lg:pl-64",
+                "caretip-dashboard-shell dashboard-workspace font-sans flex min-h-screen min-w-0 flex-col overflow-x-hidden lg:pl-64 caretip-dashboard-shell--bottom-nav",
                 BUSINESS_DASHBOARD_ROOT,
               )}
               {...{ [PROTECTED_APP_SHELL_READY_ATTR]: "" }}
             >
-              <DashboardHeader onMenuClick={openMobileMenu} />
+              <DashboardHeader />
               <main className="caretip-dashboard-page-enter min-w-0 flex-1 overflow-x-clip">
                 <RouteChunkBoundary variant="shell" registrationKey="business-outlet">
                   <BusinessFeatureInfoDrawerProvider>
@@ -148,6 +150,9 @@ export function BusinessLayout() {
                 </RouteChunkBoundary>
               </main>
               <Footer variant="minimal" />
+              {isAppReady ? (
+                <DashboardBottomNav items={businessBottomNavItems} onMoreClick={openMobileMenu} moreOpen={mobileMenuOpen} />
+              ) : null}
             </div>
           </div>
         </div>

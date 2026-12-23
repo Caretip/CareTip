@@ -2942,6 +2942,14 @@
     }
   },
   "dashboardNav": {
+    "bottomNav": {
+      "ariaLabel": "Main navigation",
+      "home": "Home",
+      "tips": "Tips",
+      "qr": "QR codes",
+      "payouts": "Payouts",
+      "more": "More"
+    },
     "employee": {
       "overview": "Overview",
       "inbox": "Inbox",

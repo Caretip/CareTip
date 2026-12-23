@@ -76,6 +76,7 @@ function DashboardHeaderBar({
         )}
       >
         <div className="caretip-dashboard-header-leading flex min-w-0 flex-1 items-center gap-2 lg:gap-3">
+          {onMenuClick ? (
           <button
             type="button"
             onClick={onMenuClick}
@@ -84,6 +85,7 @@ function DashboardHeaderBar({
           >
             <Menu className="h-[1.125rem] w-[1.125rem] text-foreground" />
           </button>
+          ) : null}
 
           {/*
             Mobile CareTip branding — sits with the leading cluster (not centered over actions).

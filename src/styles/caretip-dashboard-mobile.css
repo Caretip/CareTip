@@ -532,3 +532,122 @@
     font-size: 0.8125rem;
   }
 }
+
+/* -------------------------------------------------------------------------
+ * Bottom navigation (below lg) — replaces the hamburger drawer as primary nav.
+ * "More" still opens the drawer for the full sidebar tree.
+ * ---------------------------------------------------------------------- */
+:root {
+  --caretip-bottom-nav-height: 3.75rem;
+}
+
+.caretip-bottom-nav {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  /* Above the sticky header (30), below the drawer overlay (40) / panel (50). */
+  z-index: 35;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: hsl(var(--background) / 0.96);
+  border-top: 1px solid hsl(var(--border) / 0.85);
+  box-shadow: 0 -4px 16px -8px rgb(0 0 0 / 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.caretip-bottom-nav__list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: var(--caretip-bottom-nav-height);
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 0.25rem;
+  list-style: none;
+}
+
+.caretip-bottom-nav__cell {
+  display: flex;
+  min-width: 0;
+}
+
+.caretip-bottom-nav__item {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.125rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.005em;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 150ms ease;
+}
+
+.caretip-bottom-nav__item:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -4px;
+  border-radius: 0.75rem;
+}
+
+.caretip-bottom-nav__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  transition: background-color 150ms ease;
+}
+
+.caretip-bottom-nav__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caretip-bottom-nav__item--active {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.caretip-bottom-nav__item--active .caretip-bottom-nav__icon {
+  background: hsl(var(--primary) / 0.14);
+  color: hsl(var(--primary));
+}
+
+.caretip-bottom-nav__item--pending .caretip-bottom-nav__icon {
+  opacity: 0.75;
+}
+
+@media (hover: hover) {
+  .caretip-bottom-nav__item:not(.caretip-bottom-nav__item--active):hover {
+    color: hsl(var(--foreground));
+  }
+}
+
+@media (max-width: 1023px) {
+  /* Keep footer + last content clear of the fixed bar. */
+  .caretip-dashboard-shell--bottom-nav {
+    padding-bottom: calc(var(--caretip-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* PWA install banner sits above the bar instead of under it. */
+  body:has(.caretip-bottom-nav) .caretip-pwa-install-banner {
+    bottom: calc(var(--caretip-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .caretip-bottom-nav {
+    display: none;
+  }
+}
