@@ -37,6 +37,7 @@ import { BusinessLogoMark } from "../../components/business/BusinessLogoMark";
 import { PlatformSponsoredAccessSection } from "../../components/platform/PlatformSponsoredAccessSection";
 import { PlatformLegalHoldPanel } from "../../components/platform/PlatformLegalHoldPanel";
 import { PlatformBusinessPayoutSchedulePanel } from "../../components/platform/PlatformBusinessPayoutSchedulePanel";
+import { PlatformBusinessStripeConnectCard } from "../../components/platform/PlatformBusinessStripeConnectCard";
 import { BusinessWorkflowVerificationPanels } from "../../components/platform/BusinessWorkflowVerificationPanels";
 import {
   ConsoleCard,
@@ -492,6 +493,16 @@ export function BusinessDetailPage() {
 
       {tab === "payouts" ? (
         <ConsoleTabPanel idBase="biz" value="payouts">
+          <PlatformBusinessStripeConnectCard
+            row={row}
+            onReminded={(sentAtIso) =>
+              setRow((prev) =>
+                prev?.businessStripeConnect
+                  ? { ...prev, businessStripeConnect: { ...prev.businessStripeConnect, reminderSentAt: sentAtIso } }
+                  : prev,
+              )
+            }
+          />
           <ConsoleCard>
             <PlatformBusinessPayoutSchedulePanel businessId={id} />
           </ConsoleCard>

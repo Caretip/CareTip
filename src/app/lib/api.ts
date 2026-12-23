@@ -7088,6 +7088,27 @@ export interface PlatformBusinessRow {
     connectionState: EmployeePayoutConnectionState;
     accountSuffix: string | null;
   }>;
+  /** Venue's own Stripe Connect account (guests can tip only once it is ready). */
+  businessStripeConnect?: {
+    connectionState: EmployeePayoutConnectionState;
+    ready: boolean;
+    reminderSentAt: string | null;
+  };
+}
+
+/** Platform admin: inbox + push to the venue manager to finish Stripe (max one per venue per 24 h). */
+export async function remindPlatformBusinessToConnectStripe(
+  businessId: string,
+): Promise<{ sent: true; started: boolean }> {
+  return apiRequest(
+    apiPath(`/api/platform/businesses/${encodeURIComponent(businessId)}/stripe-connect-reminder`),
+    {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({}),
+      credentials: "include",
+    },
+  );
 }
 
 export type PlatformBusinessStatusFilter =

@@ -546,6 +546,46 @@ export async function getBusiness(req: Request, res: Response) {
   }
 }
 
+/**
+ * POST /api/platform/businesses/:id/stripe-connect-reminder
+ * Inbox + push to the venue manager to finish Stripe Connect. At most one per venue per 24 h
+ * (shared clock with the automatic 3-day reminder). Audited by auditPlatformWriteIntent.
+ */
+export async function postBusinessStripeConnectReminder(req: Request, res: Response) {
+  try {
+    const id = req.params.id?.trim();
+    if (!id) return res.status(400).json({ message: "id is required" });
+    const { remindBusinessToConnectStripe } = await import(
+      "../services/notifications/businessStripeConnectReminder.service.js"
+    );
+    const result = await remindBusinessToConnectStripe(id);
+    if (result.ok) return res.json({ sent: true, started: result.started });
+    switch (result.reason) {
+      case "not_found":
+        return res.status(404).json({ message: "Business not found", code: "NOT_FOUND" });
+      case "already_ready":
+        return res.status(409).json({ message: "This venue's Stripe account is already ready.", code: "ALREADY_READY" });
+      case "not_eligible":
+        return res.status(409).json({
+          message: "Only approved, active venues can be reminded.",
+          code: "NOT_ELIGIBLE",
+        });
+      case "recently_reminded":
+        return res.status(429).json({
+          message: "This venue was already reminded in the last 24 hours.",
+          code: "RECENTLY_REMINDED",
+        });
+      default:
+        return res.status(500).json({ message: "We couldn't send the reminder. Try again.", code: "DELIVERY_FAILED" });
+    }
+  } catch (err) {
+    logServerError("platform.postBusinessStripeConnectReminder", err);
+    return res.status(500).json({
+      message: clientSafeMessage(err, "We couldn't send the reminder. Try again."),
+    });
+  }
+}
+
 export async function getBusinessPayoutScheduleContext(req: Request, res: Response) {
   try {
     const { id } = req.params;

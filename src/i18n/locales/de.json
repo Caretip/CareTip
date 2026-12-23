@@ -2099,7 +2099,15 @@
       },
       "business_verification_approved": {
         "title": "Verifizierung freigegeben",
-        "body": "{{businessName}} ist freigeschaltet. QR-Codes und Gast-Trinkgeld können jetzt aktiviert werden."
+        "body": "{{businessName}} ist freigeschaltet. QR-Codes sind jetzt verfügbar; Gast-Trinkgeld startet, sobald Stripe eingerichtet ist.",
+        "bodyStripeReady": "{{businessName}} ist freigeschaltet. QR-Codes und Gast-Trinkgeld sind jetzt verfügbar.",
+        "bodyConnectStripe": "{{businessName}} ist freigeschaltet. Verbinden Sie jetzt Stripe: Erst danach können Gäste Trinkgeld geben."
+      },
+      "business_stripe_connect_reminder": {
+        "title": "Stripe verbinden, um Trinkgeld zu empfangen",
+        "body": "Verbinden Sie Stripe, damit Gäste bei {{businessName}} Trinkgeld geben können. Das dauert nur wenige Minuten.",
+        "titleStarted": "Stripe-Einrichtung abschließen",
+        "bodyStarted": "Die Stripe-Einrichtung für {{businessName}} ist noch nicht abgeschlossen. Gäste können Trinkgeld geben, sobald sie fertig ist."
       },
       "business_verification_rejected": {
         "title": "Verifizierung abgelehnt",
@@ -10176,6 +10184,21 @@
       "employeePayoutColName": "Mitarbeiter",
       "employeePayoutColStatus": "Auszahlungskonto",
       "employeePayoutColSuffix": "Konto",
+      "stripeReminder": {
+        "title": "Stripe-Konto des Betriebs",
+        "status": "Status",
+        "lastReminder": "Letzte Erinnerung",
+        "never": "Noch nie",
+        "button": "An Stripe-Verbindung erinnern",
+        "hintAuto": "Gäste können erst Trinkgeld geben, wenn Stripe verbunden ist. Der Betrieb wird außerdem alle 3 Tage automatisch erinnert.",
+        "hintRecent": "Der Betrieb wurde in den letzten 24 Stunden erinnert. Danach können Sie erneut erinnern.",
+        "hintReady": "Verbunden. Gäste können bei diesem Betrieb Trinkgeld geben.",
+        "hintNotEligible": "Nur freigegebene, aktive Betriebe können erinnert werden.",
+        "sent": "Erinnerung an {{name}} gesendet.",
+        "recent": "Dieser Betrieb wurde in den letzten 24 Stunden bereits erinnert.",
+        "alreadyReady": "Das Stripe-Konto dieses Betriebs ist bereits verbunden.",
+        "failed": "Die Erinnerung konnte nicht gesendet werden. Bitte erneut versuchen."
+      },
       "payoutState": {
         "not_connected": "Nicht verbunden",
         "setup_required": "Einrichtung erforderlich",

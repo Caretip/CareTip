@@ -291,13 +291,26 @@ function renderTemplate(
           businessName: String(p.businessName ?? ""),
         }),
       };
-    case "business_verification_approved":
+    case "business_verification_approved": {
+      // Tipping goes live only once Stripe is ready; older rows have no flag (neutral wording).
+      const bodyKey =
+        p.stripeReady === true ? "bodyStripeReady" : p.stripeReady === false ? "bodyConnectStripe" : "body";
       return {
         title: t("notifications.templates.business_verification_approved.title"),
-        message: t("notifications.templates.business_verification_approved.body", {
+        message: t(`notifications.templates.business_verification_approved.${bodyKey}`, {
           businessName: String(p.businessName ?? ""),
         }),
       };
+    }
+    case "business_stripe_connect_reminder": {
+      const started = p.started === true;
+      return {
+        title: t(`notifications.templates.business_stripe_connect_reminder.${started ? "titleStarted" : "title"}`),
+        message: t(`notifications.templates.business_stripe_connect_reminder.${started ? "bodyStarted" : "body"}`, {
+          businessName: String(p.businessName ?? ""),
+        }),
+      };
+    }
     case "business_verification_rejected":
       return {
         title: t("notifications.templates.business_verification_rejected.title"),

@@ -1011,6 +1011,8 @@ model Business {
   /// Count of `requirements.currently_due` items (not the raw list).
   stripeConnectRequirementsDue Int @default(0) @map("stripe_connect_requirements_due")
   stripeConnectUpdatedAt DateTime? @map("stripe_connect_updated_at")
+  /// Last "connect Stripe" reminder sent to the venue manager (inbox + push). Drives the 3-day cadence.
+  stripeConnectReminderSentAt DateTime? @map("stripe_connect_reminder_sent_at")
   /// Server-authoritative routing for NEW tips only. Default: pay connected employees directly.
   employeeTipPayoutMode EmployeeTipPayoutMode @default(direct_to_employee) @map("employee_tip_payout_mode")
   /// Bank payout cadence for available Connect balance (distinct from Instant Payout).

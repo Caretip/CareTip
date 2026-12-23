@@ -369,6 +369,9 @@ function shutdownGracefully(signal: string): void {
   if (redisHealthTimer) clearInterval(redisHealthTimer);
   stopNotificationWorker();
   stopRefreshTokenCleanup();
+  void import("./services/notifications/businessStripeConnectReminder.service.js").then(
+    ({ stopBusinessStripeReminderSweep }) => stopBusinessStripeReminderSweep(),
+  );
   void import("./services/internalJobHealth.service.js").then(({ stopJobHealthWatchdog }) => stopJobHealthWatchdog());
   let finished = false;
   const finish = (reason: string) => {
@@ -413,6 +416,10 @@ void assertEnvForAuth().then(waitForRedisBeforeListening).then(() => {
     startNotificationWorker();
     // Production only by default: deletes refresh tokens that can never be accepted again (6-hourly, batched).
     startRefreshTokenCleanup();
+    // Production only by default: inbox + push "connect Stripe" reminder to venues every 3 days until ready.
+    void import("./services/notifications/businessStripeConnectReminder.service.js").then(
+      ({ startBusinessStripeReminderSweep }) => startBusinessStripeReminderSweep(),
+    );
     // Production only by default: alerts once a day per financial job whose cron stopped or fails.
     void import("./services/internalJobHealth.service.js").then(({ startJobHealthWatchdog }) => startJobHealthWatchdog());
     // Non-financial raw SQL still compares bound dates with `timestamp` columns and is only correct

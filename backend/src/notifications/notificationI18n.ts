@@ -59,7 +59,7 @@ export type NotificationTemplate =
   | { id: "qr_scan"; params: { place: string } }
   | { id: "qr_payment_success"; params: { amount: number; employeeName: string } }
   | { id: "verification_document_uploaded"; params: { businessName: string } }
-  | { id: "business_verification_approved"; params: { businessName: string } }
+  | { id: "business_verification_approved"; params: { businessName: string; stripeReady?: boolean } }
   | { id: "business_verification_rejected"; params: { businessName: string } }
   | { id: "support_created_admin"; params: { ticketNumber: string; businessName: string; category: SupportTicketCategory } }
   | { id: "support_created_business"; params: { ticketNumber: string; subject: string } }
@@ -104,6 +104,7 @@ export type NotificationTemplate =
   | { id: "employee_inactivity_warning" }
   | { id: "employee_inactivity_admin"; params: { employeeName: string } }
   | { id: "employee_stripe_connect_reminder"; params: { businessName: string } }
+  | { id: "business_stripe_connect_reminder"; params: { businessName: string; started: boolean } }
   | { id: "employee_payout_started"; params: PayoutTemplateParams }
   | { id: "employee_payout_paid"; params: PayoutTemplateParams }
   | { id: "employee_payout_failed"; params: PayoutTemplateParams }
@@ -259,14 +260,38 @@ export function renderNotificationTemplate(
             body: `${template.params.businessName} submitted documents for review.`,
           };
     case "business_verification_approved":
+      // Guests can only tip once the venue's Stripe account is ready. Rows written before the
+      // stripeReady flag existed get the neutral wording instead of promising live tipping.
+      if (template.params.stripeReady === true) {
+        return de
+          ? {
+              title: "Verifizierung freigegeben",
+              body: `${template.params.businessName} ist freigeschaltet. QR-Codes und Gast-Trinkgeld sind jetzt verfügbar.`,
+            }
+          : {
+              title: "Venue verification approved",
+              body: `${template.params.businessName} is approved. QR codes and guest tipping are now available.`,
+            };
+      }
+      if (template.params.stripeReady === false) {
+        return de
+          ? {
+              title: "Verifizierung freigegeben",
+              body: `${template.params.businessName} ist freigeschaltet. Verbinden Sie jetzt Stripe: Erst danach können Gäste Trinkgeld geben.`,
+            }
+          : {
+              title: "Venue verification approved",
+              body: `${template.params.businessName} is approved. Connect Stripe next: guests can tip once Stripe is set up.`,
+            };
+      }
       return de
         ? {
             title: "Verifizierung freigegeben",
-            body: `${template.params.businessName} ist freigeschaltet. QR-Codes und Gast-Trinkgeld können jetzt aktiviert werden.`,
+            body: `${template.params.businessName} ist freigeschaltet. QR-Codes sind jetzt verfügbar; Gast-Trinkgeld startet, sobald Stripe eingerichtet ist.`,
           }
         : {
             title: "Venue verification approved",
-            body: `${template.params.businessName} is approved. QR code generation and guest tipping are now available.`,
+            body: `${template.params.businessName} is approved. QR codes are now available; guest tipping starts once Stripe is set up.`,
           };
     case "business_verification_rejected":
       return de
@@ -522,6 +547,27 @@ export function renderNotificationTemplate(
         : {
             title: "Connect Stripe to get paid",
             body: `${template.params.businessName} asked you to connect Stripe so your tips can be paid out. It only takes a few minutes.`,
+          };
+    case "business_stripe_connect_reminder":
+      if (template.params.started) {
+        return de
+          ? {
+              title: "Stripe-Einrichtung abschließen",
+              body: `Die Stripe-Einrichtung für ${template.params.businessName} ist noch nicht abgeschlossen. Gäste können Trinkgeld geben, sobald sie fertig ist.`,
+            }
+          : {
+              title: "Finish your Stripe setup",
+              body: `Your Stripe setup for ${template.params.businessName} is not finished. Guests can tip once it is complete.`,
+            };
+      }
+      return de
+        ? {
+            title: "Stripe verbinden, um Trinkgeld zu empfangen",
+            body: `Verbinden Sie Stripe, damit Gäste bei ${template.params.businessName} Trinkgeld geben können. Das dauert nur wenige Minuten.`,
+          }
+        : {
+            title: "Connect Stripe to accept tips",
+            body: `Connect Stripe so guests can start tipping at ${template.params.businessName}. It only takes a few minutes.`,
           };
     case "employee_payout_started": {
       const amount = formatNotificationAmountCents(template.params.amountCents, template.params.currency, locale);

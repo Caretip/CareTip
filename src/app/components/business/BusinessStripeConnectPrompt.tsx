@@ -36,6 +36,8 @@ export function BusinessStripeConnectPrompt({ density, className }: BusinessStri
   const apiReady = isAuthenticatedWithAccessToken(user, authStatus);
   const { data, loading, error } = useConnectStatus(apiReady);
   const [payoutMode, setPayoutMode] = useState<EmployeeTipPayoutMode | null>(null);
+  /** Mode request finished (success or failure): a failed lookup must not hide the prompt. */
+  const [payoutModeSettled, setPayoutModeSettled] = useState(false);
   const issueActive = connectNeedsSetup(data, loading, error);
   const conditionVersion = `${data?.status ?? "not_ready"}:${payoutMode ?? "unknown"}`;
 
@@ -75,7 +77,7 @@ export function BusinessStripeConnectPrompt({ density, className }: BusinessStri
    * evaluate on known inputs. Payout mode is part of the fingerprint, so it must be known too.
    */
   const evaluationReady =
-    !loading && !error && data != null && (!issueActive || payoutMode != null);
+    !loading && !error && data != null && (!issueActive || payoutModeSettled);
 
   useEffect(() => {
     // The mode is part of the prompt's fingerprint (dismissals are per status + mode).
@@ -83,13 +85,19 @@ export function BusinessStripeConnectPrompt({ density, className }: BusinessStri
     let cancelled = false;
     void getEmployeeTipPayoutMode()
       .then((res) => {
-        if (!cancelled) setPayoutMode(res.mode);
+        if (!cancelled) {
+          setPayoutMode(res.mode);
+          setPayoutModeSettled(true);
+        }
       })
       .catch((err) => {
         if (!isApiAuthSessionError(err)) {
           logClientError("BusinessStripeConnectPrompt.mode", err);
         }
-        if (!cancelled) setPayoutMode(null);
+        if (!cancelled) {
+          setPayoutMode(null);
+          setPayoutModeSettled(true);
+        }
       });
     return () => {
       cancelled = true;

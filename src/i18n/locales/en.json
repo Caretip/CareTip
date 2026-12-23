@@ -2098,7 +2098,15 @@
       },
       "business_verification_approved": {
         "title": "Venue verification approved",
-        "body": "{{businessName}} is approved. QR code generation and guest tipping are now available."
+        "body": "{{businessName}} is approved. QR codes are now available; guest tipping starts once Stripe is set up.",
+        "bodyStripeReady": "{{businessName}} is approved. QR codes and guest tipping are now available.",
+        "bodyConnectStripe": "{{businessName}} is approved. Connect Stripe next: guests can tip once Stripe is set up."
+      },
+      "business_stripe_connect_reminder": {
+        "title": "Connect Stripe to accept tips",
+        "body": "Connect Stripe so guests can start tipping at {{businessName}}. It only takes a few minutes.",
+        "titleStarted": "Finish your Stripe setup",
+        "bodyStarted": "Your Stripe setup for {{businessName}} is not finished. Guests can tip once it is complete."
       },
       "business_verification_rejected": {
         "title": "Verification not approved",
@@ -10178,6 +10186,21 @@
       "employeePayoutColName": "Employee",
       "employeePayoutColStatus": "Payout account",
       "employeePayoutColSuffix": "Account",
+      "stripeReminder": {
+        "title": "Venue Stripe account",
+        "status": "Status",
+        "lastReminder": "Last reminder",
+        "never": "Never",
+        "button": "Remind to connect Stripe",
+        "hintAuto": "Guests can tip only once this is connected. The manager is also reminded automatically every 3 days.",
+        "hintRecent": "The manager was reminded in the last 24 hours. You can send another reminder after that.",
+        "hintReady": "Connected. Guests can tip at this venue.",
+        "hintNotEligible": "Only approved, active venues can be reminded.",
+        "sent": "Reminder sent to {{name}}.",
+        "recent": "This venue was already reminded in the last 24 hours.",
+        "alreadyReady": "This venue's Stripe account is already connected.",
+        "failed": "We couldn't send the reminder. Try again."
+      },
       "payoutState": {
         "not_connected": "Not connected",
         "setup_required": "Setup required",

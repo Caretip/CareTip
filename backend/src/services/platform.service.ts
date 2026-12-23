@@ -23,6 +23,7 @@ import {
   invalidateCacheKeyPrefix,
 } from "../utils/shortLivedCache.js";
 import { parseKycDocuments, type KycDocuments } from "./kyc.service.js";
+import { isBusinessConnectReady } from "./notifications/businessStripeConnectReminder.service.js";
 import { toEmployeePayoutConnectionState } from "../lib/employeePayoutConnectState.js";
 import { stripeAccountSuffix } from "./connectAccountOwnership.service.js";
 import { sanitizeLikeContainsSearch } from "../utils/likeSearch.js";
@@ -366,6 +367,16 @@ export async function getBusinessForAdmin(businessId: string) {
     totalTipsEur: Number(tipSum._sum.amount ?? 0),
     successTipCount,
     subscriptionTier: b.subscriptionTier,
+    /** Venue's own Stripe Connect account (guests can tip only once it is ready). */
+    businessStripeConnect: {
+      connectionState: toEmployeePayoutConnectionState(
+        b.stripeConnectStatus,
+        Boolean(b.stripeAccountId?.trim()),
+        b.stripePayoutsEnabled === true,
+      ),
+      ready: isBusinessConnectReady(b),
+      reminderSentAt: b.stripeConnectReminderSentAt?.toISOString() ?? null,
+    },
     employeePayoutAccounts: employeePayoutRows.map((row) => ({
       employeeId: row.id,
       name: row.name,

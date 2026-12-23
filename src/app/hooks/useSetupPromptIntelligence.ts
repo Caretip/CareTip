@@ -87,7 +87,9 @@ export function useSetupPromptIntelligence({
   }, [kind]);
 
   const markActioned = useCallback(() => {
-    setShow(false);
+    // The Stripe button only opens Stripe: coming back unfinished must still show the prompt
+    // (the server does not snooze stripe_connect on action either). Only dismiss hides it.
+    if (kind !== "stripe_connect") setShow(false);
     void actionSetupPrompt(kind, versionRef.current).catch((err) => {
       if (!isApiConnectivityError(err)) {
         logClientError("useSetupPromptIntelligence.action", err);

@@ -171,6 +171,7 @@ router.delete("/businesses/:id/legal-hold", async (req, res) => {
 });
 
 router.patch("/businesses/:id/operational-status", platformController.updateBusinessOperationalStatus);
+router.post("/businesses/:id/stripe-connect-reminder", platformController.postBusinessStripeConnectReminder);
 router.patch("/businesses/:id/verify", platformController.verifyBusinessKyc);
 router.patch("/businesses/:id/verify-kyc", platformController.verifyBusinessKyc);
 router.patch("/businesses/:id/verify-onboarding", platformController.verifyBusinessOnboarding);

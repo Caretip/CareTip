@@ -483,7 +483,20 @@ export function onBusinessVerificationStatusChanged(params: {
 }): void {
   safeTrigger("onBusinessVerificationStatusChanged", async () => {
     if (params.nextStatus === "verified") {
-      await deliverUserNotification({
+      // Guests can only tip once the venue's Stripe account is ready: say so, link to Stripe
+      // setup, and count this notice as the first "connect Stripe" reminder (3-day clock).
+      const reminders = await import("../notifications/businessStripeConnectReminder.service.js");
+      const connect = await prisma.business.findUnique({
+        where: { id: params.businessId },
+        select: {
+          stripeAccountId: true,
+          stripeConnectStatus: true,
+          stripeChargesEnabled: true,
+          stripePayoutsEnabled: true,
+        },
+      });
+      const stripeReady = connect ? reminders.isBusinessConnectReady(connect) : false;
+      const delivered = await deliverUserNotification({
         userId: params.managerUserId,
         payload: {
           type: NotificationType.SYSTEM_ALERT,
@@ -491,9 +504,9 @@ export function onBusinessVerificationStatusChanged(params: {
           body: "",
           localeTemplate: {
             id: "business_verification_approved",
-            params: { businessName: params.businessName },
+            params: { businessName: params.businessName, stripeReady },
           },
-          url: "/dashboard/qr-studio/employees",
+          url: stripeReady ? "/dashboard/qr-studio/employees" : reminders.BUSINESS_STRIPE_CONNECT_HREF,
           timestamp: new Date().toISOString(),
           metadata: {
             entityId: params.businessId,
@@ -503,6 +516,9 @@ export function onBusinessVerificationStatusChanged(params: {
         },
         dedupeKey: `biz_verify:${params.businessId}:approved`,
       });
+      if (!stripeReady && !delivered.skipped) {
+        await reminders.markBusinessStripeReminderSentNow(params.businessId);
+      }
       return;
     }
     if (params.nextStatus === "rejected") {

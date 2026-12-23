@@ -193,8 +193,8 @@ async function main() {
     pass("Orchestrator attaches notificationId to push metadata");
   } else fail("Push metadata missing notificationId");
 
-  if (snoozeMsFor("stripe_connect", "not_ready") === 7 * 86400000) {
-    pass("Stripe snooze is 7 days");
+  if (snoozeMsFor("stripe_connect", "not_ready") === 3 * 86400000) {
+    pass("Stripe snooze is 3 days (same cadence as the inbox reminder)");
   } else fail("Stripe snooze unexpected");
   if (snoozeMsFor("onboarding_verification", "pending") === 86400000) {
     pass("Verification pending snooze is 1 day (stricter)");

@@ -56,7 +56,18 @@ export function snoozeMsFor(kind: SetupPromptKind, conditionVersion: string): nu
     if (conditionVersion === "rejected") return 2 * DAY_MS;
     return 1 * DAY_MS; // pending (and any other verification state)
   }
+  // Same cadence as the inbox/push "connect Stripe" reminder.
+  if (kind === "stripe_connect") return 3 * DAY_MS;
   return 7 * DAY_MS;
+}
+
+/**
+ * Prompts whose button only opens an external flow (Stripe onboarding). Pressing it proves
+ * nothing: a manager who leaves Stripe half-way must still see "Finish your Stripe setup", so
+ * only an explicit dismiss snoozes these. Also releases rows actioned before this rule existed.
+ */
+function actionSnoozes(kind: SetupPromptKind): boolean {
+  return kind !== "stripe_connect";
 }
 
 function normalizeVersion(raw: string): string {
@@ -173,7 +184,7 @@ export async function evaluateSetupPrompts(
     }
 
     if (
-      (existing.status === "dismissed" || existing.status === "actioned") &&
+      (existing.status === "dismissed" || (existing.status === "actioned" && actionSnoozes(item.kind))) &&
       existing.remindAt &&
       existing.remindAt.getTime() > now.getTime()
     ) {
@@ -247,8 +258,9 @@ export async function actionSetupPrompt(
   const version = normalizeVersion(conditionVersion);
   const key = buildKey(kind, { userId, businessId });
   const now = new Date();
-  // Actioning also applies the same snooze so the prompt does not bounce back on remount.
-  const remindAt = new Date(now.getTime() + snoozeMsFor(kind, version));
+  // Actioning also applies the same snooze so the prompt does not bounce back on remount
+  // (except external-flow prompts, see actionSnoozes).
+  const remindAt = actionSnoozes(kind) ? new Date(now.getTime() + snoozeMsFor(kind, version)) : null;
 
   const row = await prisma.setupNotificationState.upsert({
     where: { userId_notificationKey: { userId, notificationKey: key } },
@@ -275,7 +287,7 @@ export async function actionSetupPrompt(
 
   return {
     kind,
-    show: false,
+    show: !actionSnoozes(kind),
     status: row.status,
     remindAt: row.remindAt?.toISOString() ?? null,
   };
