@@ -47,6 +47,8 @@ export type AuthenticatedUserRow = {
   hasCompletedOnboarding: boolean;
   onboardingCompletedAt: Date | null;
   passwordChangeRequired: boolean;
+  /** Loaded with the row so handlers that localise (notifications, settings) need no extra read. */
+  preferredLocale?: string | null;
 };
 
 const AUTH_USER_SELECT = {
@@ -60,6 +62,7 @@ const AUTH_USER_SELECT = {
   hasCompletedOnboarding: true,
   onboardingCompletedAt: true,
   passwordChangeRequired: true,
+  preferredLocale: true,
 } as const;
 
 declare global {
@@ -127,16 +130,53 @@ async function loadAuthenticatedUser(uid: string): Promise<AuthenticatedUserRow 
   });
 }
 
+/**
+ * Loads everything the session check needs in ONE parallel step: the user row, the refresh session
+ * (`sid`) and, in support view, the admin behind it. None depends on another, and the API sits far
+ * from its database (one round trip ≈ 160 ms in production), so loading them one after another made
+ * every authenticated request wait two or three trips before its handler ran. The checks below still
+ * run in the same order with the same outcomes; only the reads moved earlier.
+ */
+export async function validateAccessSession(
+  payload: JwtPayload,
+  userRow?: AuthenticatedUserRow | null,
+): Promise<{ userRow: AuthenticatedUserRow | null; staleCode: string | null }> {
+  if (accessTokenMissingRequiredSessionBind(payload)) {
+    return { userRow: userRow ?? null, staleCode: "SESSION_STALE" };
+  }
+
+  const db = authLookupDb();
+  const sid = payload.sid?.trim();
+  const [row, session, admin] = await Promise.all([
+    userRow ?? loadAuthenticatedUser(payload.sub),
+    sid
+      ? db.refreshToken.findUnique({
+          where: { id: sid },
+          select: { userId: true, revokedAt: true, expiresAt: true },
+        })
+      : Promise.resolve(null),
+    payload.impersonatedBy
+      ? db.user.findUnique({ where: { id: payload.impersonatedBy }, select: AUTH_USER_SELECT })
+      : Promise.resolve(null),
+  ]);
+  return { userRow: row, staleCode: evaluateAccessSession(payload, row, sid ? session : undefined, admin) };
+}
+
 /** Validates JWT session bind against a loaded user row (no extra user query). */
 export async function assertAccessJwtStillValid(
   payload: JwtPayload,
   userRow?: AuthenticatedUserRow | null,
 ): Promise<string | null> {
-  if (accessTokenMissingRequiredSessionBind(payload)) {
-    return "SESSION_STALE";
-  }
+  return (await validateAccessSession(payload, userRow)).staleCode;
+}
 
-  const row = userRow ?? (await loadAuthenticatedUser(payload.sub));
+/** `session` is undefined when the token carries no `sid` (nothing to check). */
+function evaluateAccessSession(
+  payload: JwtPayload,
+  row: AuthenticatedUserRow | null,
+  session: { userId: string; revokedAt: Date | null; expiresAt: Date } | null | undefined,
+  admin: AuthenticatedUserRow | null,
+): string | null {
   if (!row || row.isActive !== true || row.accountStatus !== "active") {
     return "Authentication required";
   }
@@ -145,12 +185,7 @@ export async function assertAccessJwtStillValid(
     return "SESSION_STALE";
   }
 
-  const sid = payload.sid?.trim();
-  if (sid) {
-    const session = await authLookupDb().refreshToken.findUnique({
-      where: { id: sid },
-      select: { userId: true, revokedAt: true, expiresAt: true },
-    });
+  if (session !== undefined) {
     if (
       !session ||
       session.userId !== payload.sub ||
@@ -170,10 +205,6 @@ export async function assertAccessJwtStillValid(
   // against the database on every request, so a deactivation or demotion on any instance ends it at
   // once everywhere. Sockets re-check the same function on connect and in the periodic sweep.
   if (payload.impersonatedBy) {
-    const admin = await authLookupDb().user.findUnique({
-      where: { id: payload.impersonatedBy },
-      select: AUTH_USER_SELECT,
-    });
     if (!impersonatorStillAuthorized(admin, payload.itv)) {
       void revokeImpersonationSession(payload);
       return "SESSION_STALE";
@@ -258,8 +289,7 @@ export function optionalAuthMiddleware(req: Request, res: Response, next: NextFu
       const payload = normalizeJwtPayload(decoded);
       if (!payload) return next();
 
-      const userRow = await loadAuthenticatedUser(payload.sub);
-      const staleCode = await assertAccessJwtStillValid(payload, userRow);
+      const { userRow, staleCode } = await validateAccessSession(payload);
       if (staleCode) return next();
 
       req.authUser = userRow ?? undefined;
@@ -298,8 +328,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
       let userRow: AuthenticatedUserRow | null;
       let staleCode: string | null;
       try {
-        userRow = await loadAuthenticatedUser(payload.sub);
-        staleCode = await assertAccessJwtStillValid(payload, userRow);
+        ({ userRow, staleCode } = await validateAccessSession(payload));
       } catch {
         // Session store unreachable — not evidence the token is invalid.
         return res.status(503).json({ message: "Service temporarily unavailable", code: "AUTH_UNAVAILABLE" });

@@ -16,6 +16,7 @@ import { isPendingMfaLoginJwt } from "../services/mfaLogin.service.js";
 import {
   assertAccessJwtStillValid,
   normalizeJwtPayload,
+  validateAccessSession,
 } from "../middleware/auth.middleware.js";
 import { businessIdFromPublicSocketRoomToken } from "../services/publicSocketToken.service.js";
 import { reportRedisState } from "../lib/redisHealth.js";
@@ -34,20 +35,45 @@ const REDIS_ADAPTER_MODULE: string = "@socket.io/redis-adapter";
 const SOCKET_SESSION_SWEEP_MS = 5 * 60 * 1000;
 let socketSweepTimer: ReturnType<typeof setInterval> | null = null;
 
-/** Sockets outlive their access token, so sessions revoked elsewhere are re-checked here. */
-export async function sweepRevokedSockets(): Promise<number> {
-  if (!io) return 0;
-  let dropped = 0;
-  for (const socket of io.sockets.sockets.values()) {
-    const claims = socket.data.sessionClaims as Parameters<typeof assertAccessJwtStillValid>[0] | undefined;
-    if (!claims) continue;
-    const stale = await assertAccessJwtStillValid(claims).catch(() => null);
-    if (stale) {
-      socket.disconnect(true);
-      dropped += 1;
-    }
+/** Employee id (EMPLOYEE) or business id (MANAGER) whose room the socket joins; null otherwise. */
+async function lookupRoleRoomId(role: Role | undefined, userId: string): Promise<string | null> {
+  if (role === Role.EMPLOYEE) {
+    const emp = await prisma.employee.findUnique({ where: { userId }, select: { id: true } });
+    return emp?.id ?? null;
   }
-  return dropped;
+  if (role === Role.MANAGER) {
+    const biz = await prisma.business.findUnique({ where: { userId }, select: { id: true } });
+    return biz?.id ?? null;
+  }
+  return null;
+}
+
+let sweepInProgress = false;
+
+/**
+ * Sockets outlive their access token, so sessions revoked elsewhere are re-checked here.
+ * One socket at a time on purpose: each check already uses two pooled connections in parallel
+ * (DATABASE_CONNECTION_LIMIT defaults to 5), so checking several at once would hold back requests.
+ * A sweep that outlasts the interval (≈1,500+ sockets at ~0.2 s per check) is never started twice.
+ */
+export async function sweepRevokedSockets(): Promise<number> {
+  if (!io || sweepInProgress) return 0;
+  sweepInProgress = true;
+  try {
+    let dropped = 0;
+    for (const socket of [...io.sockets.sockets.values()]) {
+      const claims = socket.data.sessionClaims as Parameters<typeof assertAccessJwtStillValid>[0] | undefined;
+      if (!claims || socket.disconnected) continue;
+      const stale = await assertAccessJwtStillValid(claims).catch(() => null);
+      if (stale) {
+        socket.disconnect(true);
+        dropped += 1;
+      }
+    }
+    return dropped;
+  } finally {
+    sweepInProgress = false;
+  }
 }
 
 function startSocketSessionSweep(): void {
@@ -319,16 +345,15 @@ export function initSocketServer(httpServer: HttpServer, app?: Express): Server 
       if (!sessionPayload) {
         return next(new Error("Unauthorized"));
       }
-      if (await assertAccessJwtStillValid(sessionPayload)) {
-        return next(new Error("Unauthorized"));
-      }
       const userId = sessionPayload.sub;
-
-      const userRow = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { role: true, isActive: true },
-      });
-      if (!userRow || userRow.isActive !== true) {
+      // The room lookup for the role the token claims starts together with the session check (one
+      // round trip instead of four). It is only a head start: the database role below decides, and
+      // a claim that no longer matches falls back to a fresh lookup for the real role.
+      const [{ userRow, staleCode }, claimedRoomId] = await Promise.all([
+        validateAccessSession(sessionPayload),
+        lookupRoleRoomId(sessionPayload.role, userId),
+      ]);
+      if (staleCode || !userRow || userRow.isActive !== true) {
         return next(new Error("Unauthorized"));
       }
 
@@ -336,36 +361,17 @@ export function initSocketServer(httpServer: HttpServer, app?: Express): Server 
       socket.data.role = userRow.role;
       socket.data.sessionClaims = sessionPayload;
 
-      if (userRow.role === "EMPLOYEE") {
-        const emp = await prisma.employee.findUnique({
-          where: { userId },
-          select: { id: true },
-        });
-        if (!emp) {
+      if (userRow.role === Role.EMPLOYEE || userRow.role === Role.MANAGER) {
+        const roomId =
+          userRow.role === sessionPayload.role ? claimedRoomId : await lookupRoleRoomId(userRow.role, userId);
+        if (!roomId) {
           return next(new Error("Forbidden"));
         }
-        socket.data.employeeId = emp.id;
-      } else if (userRow.role === "MANAGER") {
-        const biz = await prisma.business.findUnique({
-          where: { userId },
-          select: { id: true },
-        });
-        if (!biz) {
-          return next(new Error("Forbidden"));
-        }
-        socket.data.businessId = biz.id;
-      } else if (userRow.role === "SUPER_ADMIN") {
-        const row = await prisma.user.findUnique({
-          where: { id: userId },
-          select: { role: true, isPlatformAdmin: true, isActive: true, passwordChangeRequired: true },
-        });
-        if (
-          !row ||
-          row.role !== Role.SUPER_ADMIN ||
-          !row.isPlatformAdmin ||
-          !row.isActive ||
-          row.passwordChangeRequired
-        ) {
+        if (userRow.role === Role.EMPLOYEE) socket.data.employeeId = roomId;
+        else socket.data.businessId = roomId;
+      } else if (userRow.role === Role.SUPER_ADMIN) {
+        // Same row the session check loaded (role, platform flag, active, password state).
+        if (!userRow.isPlatformAdmin || userRow.passwordChangeRequired) {
           return next(new Error("Forbidden"));
         }
         socket.data.isPlatformAdmin = true;

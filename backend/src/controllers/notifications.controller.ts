@@ -18,11 +18,17 @@ function userIdFromReq(req: Request): string | null {
 
 async function localeForRequest(req: Request, userId: string) {
   const localeParam = typeof req.query.locale === "string" ? req.query.locale.trim() : undefined;
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { preferredLocale: true },
-  });
-  return resolveNotificationLocale(localeParam, user?.preferredLocale);
+  // authMiddleware already loaded this user's row (with the locale) for this request.
+  const preferredLocale =
+    req.authUser?.id === userId && req.authUser.preferredLocale !== undefined
+      ? req.authUser.preferredLocale
+      : (
+          await prisma.user.findUnique({
+            where: { id: userId },
+            select: { preferredLocale: true },
+          })
+        )?.preferredLocale;
+  return resolveNotificationLocale(localeParam, preferredLocale);
 }
 
 export async function listMine(req: Request, res: Response) {
@@ -44,16 +50,18 @@ export async function listMine(req: Request, res: Response) {
 
     const locale = await localeForRequest(req, userId);
 
-    const result = await listUserNotifications(userId, {
-      limit: Number.isFinite(limit) ? limit : 30,
-      cursor,
-      unreadOnly,
-      kind,
-      search,
-      supportStatus,
-      locale,
-    });
-    const unreadCount = await getUnreadNotificationCount(userId);
+    const [result, unreadCount] = await Promise.all([
+      listUserNotifications(userId, {
+        limit: Number.isFinite(limit) ? limit : 30,
+        cursor,
+        unreadOnly,
+        kind,
+        search,
+        supportStatus,
+        locale,
+      }),
+      getUnreadNotificationCount(userId),
+    ]);
     return res.json({ ...result, unreadCount });
   } catch (err) {
     logServerError("notifications.listMine", err);

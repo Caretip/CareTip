@@ -1,0 +1,2 @@
+-- Newest-first tip list per venue without a status filter (performance audit 2026-12-25): the existing (business_id, status, created_at) index cannot return rows in date order, so the default tips page read and sorted every tip of the venue. One statement per file: CONCURRENTLY cannot run in a transaction block.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "tips_business_id_created_at_idx" ON "tips" ("business_id", "created_at" DESC);

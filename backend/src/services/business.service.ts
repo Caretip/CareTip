@@ -1620,13 +1620,16 @@ export async function getPublicBusinessById(id: string): Promise<PublicBusinessP
 export async function getManagerBusinessProfileById(
   id: string,
 ): Promise<ManagerBusinessProfileDto | null> {
-  const business = await prisma.business.findUnique({
-    where: { id },
-    select: BUSINESS_PROFILE_SELECT,
-  });
+  // All three need only the id: one round trip instead of three (the dashboard loads this first).
+  const [business, employeeCount, entitlements] = await Promise.all([
+    prisma.business.findUnique({
+      where: { id },
+      select: BUSINESS_PROFILE_SELECT,
+    }),
+    countActivePublicEmployees(id),
+    resolveSubscriptionEntitlements(id),
+  ]);
   if (!business) return null;
-  const employeeCount = await countActivePublicEmployees(business.id);
-  const entitlements = await resolveSubscriptionEntitlements(business.id);
   return toManagerBusinessProfileDto(
     { ...business, subscriptionTier: entitlements.subscriptionTier },
     employeeCount,

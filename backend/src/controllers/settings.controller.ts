@@ -17,23 +17,25 @@ export async function getMySettings(req: Request, res: Response) {
     const userId = getUserId(req);
     if (!userId) return res.status(401).json({ message: "Authentication required" });
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        preferredLocale: true,
-        settings: {
-          select: {
-            tipReceivedNotifications: true,
-            summaryEmails: true,
-            systemAlerts: true,
-            notifyNewLogin: true,
-          },
-        },
-      },
-    });
+    // One round trip: settings by their unique user_id; the locale comes from the row authMiddleware
+    // loaded for this request (read together with the settings when it is not there).
+    const settingsSelect = {
+      tipReceivedNotifications: true,
+      summaryEmails: true,
+      systemAlerts: true,
+      notifyNewLogin: true,
+    } as const;
+    const authLocale =
+      req.authUser?.id === userId && req.authUser.preferredLocale !== undefined ? req.authUser.preferredLocale : undefined;
+    const [settings, localeRow] = await Promise.all([
+      prisma.userSettings.findUnique({ where: { userId }, select: settingsSelect }),
+      authLocale === undefined
+        ? prisma.user.findUnique({ where: { id: userId }, select: { preferredLocale: true } })
+        : Promise.resolve({ preferredLocale: authLocale }),
+    ]);
     return res.json({
-      ...effectiveUserNotificationSettings(user?.settings),
-      preferredLocale: user?.preferredLocale ?? null,
+      ...effectiveUserNotificationSettings(settings),
+      preferredLocale: localeRow?.preferredLocale ?? null,
     });
   } catch (err) {
     logServerError("settings.getMySettings", err);

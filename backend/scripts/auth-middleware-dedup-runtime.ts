@@ -32,12 +32,18 @@ const authHandler = authMiddleware.slice(
   authMiddleware.indexOf("export function authMiddleware"),
   authMiddleware.indexOf("export function requireRole"),
 );
-assertIncludes(authHandler, "loadAuthenticatedUser(payload.sub)", "single user load in authMiddleware");
 assertIncludes(
   authHandler,
-  "assertAccessJwtStillValid(payload, userRow)",
-  "authMiddleware passes loaded user row into session validation",
+  "validateAccessSession(payload)",
+  "authMiddleware loads the user row once, together with the session check",
 );
+assertNotIncludes(authHandler, "loadAuthenticatedUser(", "authMiddleware must not load the user a second time");
+const validateFn = authMiddleware.slice(
+  authMiddleware.indexOf("export async function validateAccessSession"),
+  authMiddleware.indexOf("export async function assertAccessJwtStillValid"),
+);
+assertIncludes(validateFn, "Promise.all", "user, session and impersonator reads run in parallel (perf audit 2026-12-25)");
+assertIncludes(validateFn, "loadAuthenticatedUser(payload.sub)", "session validation loads the user row");
 
 const requireRoleFn = authMiddleware.slice(
   authMiddleware.indexOf("export function requireRole"),

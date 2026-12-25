@@ -79,9 +79,9 @@ async function expireGrantIfNeeded(grant: {
   return true;
 }
 
-/** Active, non-expired grant for entitlement resolution — never reads businessType. */
-export async function findActiveSponsoredGrantForBusiness(businessId: string) {
-  const grants = await prisma.sponsoredAccessGrant.findMany({
+/** Read-only: the newest grants still marked active (expiry is applied by the picker below). */
+export function loadActiveSponsoredGrantCandidates(businessId: string) {
+  return prisma.sponsoredAccessGrant.findMany({
     where: {
       businessId,
       status: SponsoredAccessStatus.active,
@@ -89,7 +89,17 @@ export async function findActiveSponsoredGrantForBusiness(businessId: string) {
     orderBy: { approvedAt: "desc" },
     take: 5,
   });
+}
 
+/** Active, non-expired grant for entitlement resolution — never reads businessType. */
+export async function findActiveSponsoredGrantForBusiness(businessId: string) {
+  return pickActiveSponsoredGrant(await loadActiveSponsoredGrantCandidates(businessId));
+}
+
+/** First usable grant; marks grants past their end date expired on the way (as before). */
+export async function pickActiveSponsoredGrant(
+  grants: Awaited<ReturnType<typeof loadActiveSponsoredGrantCandidates>>,
+) {
   for (const grant of grants) {
     if (await expireGrantIfNeeded(grant)) continue;
     if (!getSponsoredProgrammeDefinition(grant.programmeKey)) continue;

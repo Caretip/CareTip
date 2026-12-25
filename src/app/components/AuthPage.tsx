@@ -71,6 +71,7 @@ import {
   type ValidatedInviteContext,
 } from '../lib/inviteContextStore';
 import { scheduleIdleWork } from "@/lib/publicRouteDefer";
+import { connectionDiscouragesPrefetch } from "@/lib/connectionHints";
 import { prefetchDashboardRoutes, preparePostAuthDestination } from "../lib/prefetchAuthenticatedRoutes";
 import {
   APP_LOADING_PRIORITY,
@@ -304,6 +305,10 @@ export function AuthPage() {
   }, [location.state, location.pathname, location.search, navigate]);
 
   useEffect(() => {
+    // Both dashboards, before we know which one this visitor needs: skipped on data saver / 2G / 3G,
+    // where it competed with the sign-in request itself. preparePostAuthDestination still warms the
+    // real destination as soon as the role is known.
+    if (connectionDiscouragesPrefetch()) return;
     scheduleIdleWork(() => prefetchDashboardRoutes(), 1500);
   }, []);
 

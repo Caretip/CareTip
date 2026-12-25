@@ -7,6 +7,7 @@ import {
 } from "../app/lib/appLanguageLoading";
 import { registerI18nIntegrityDev } from "./i18nIntegrityDev";
 import { markLandingColdLoad } from "../app/lib/landingColdLoadMarks";
+import { connectionDiscouragesPrefetch } from "../lib/connectionHints";
 import type { LocalePart } from "./localeSplit";
 
 export type AppLanguage = "de" | "en";
@@ -100,13 +101,6 @@ export async function ensureLocaleBundle(lng: AppLanguage): Promise<void> {
   await ensureFullLocale(lng);
 }
 
-/** Data saver or a slow link: the other language is fetched on switch instead of in advance. */
-function connectionDiscouragesPrefetch(): boolean {
-  const connection = (
-    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
-  ).connection;
-  return connection?.saveData === true || /(^|-)(2g|3g)$/.test(connection?.effectiveType ?? "");
-}
 
 /**
  * Idle prefetch of the non-active locale (both parts) so DE↔EN switches

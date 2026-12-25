@@ -19,7 +19,7 @@ import {
   type SubscriptionLifecycleStatus,
 } from "../lib/subscription/subscriptionEntitlementTypes.js";
 import { resolveSponsoredCapabilityProfile } from "../config/sponsoredAccess.config.js";
-import { findActiveSponsoredGrantForBusiness } from "./sponsoredAccess.service.js";
+import { loadActiveSponsoredGrantCandidates, pickActiveSponsoredGrant } from "./sponsoredAccess.service.js";
 import { prisma } from "../prisma.js";
 import type { Prisma } from "@prisma/client";
 import { EntitlementDeniedError } from "../lib/subscription/entitlementHttpError.js";
@@ -100,21 +100,23 @@ function buildSponsoredState(
 export async function resolveSubscriptionEntitlements(
   businessId: string,
 ): Promise<SubscriptionEntitlementState> {
-  const row = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: {
-      subscription: {
-        select: {
-          planKey: true,
-          status: true,
-          cancelAtPeriodEnd: true,
-          cancellationEffective: true,
-          currentPeriodEnd: true,
-          canceledAt: true,
-        },
+  // One round trip: the subscription is read by its unique business_id (reading it through the
+  // business relation cost two), and the sponsored-grant candidates load alongside it. The grants are
+  // only used, and expired ones only marked, when precedence below reaches them, exactly as before.
+  const [sub, grantCandidates] = await Promise.all([
+    prisma.subscription.findUnique({
+      where: { businessId },
+      select: {
+        planKey: true,
+        status: true,
+        cancelAtPeriodEnd: true,
+        cancellationEffective: true,
+        currentPeriodEnd: true,
+        canceledAt: true,
       },
-    },
-  });
+    }),
+    loadActiveSponsoredGrantCandidates(businessId),
+  ]);
 
   // Precedence (audit F1, 2026-12-02):
   //   1. an entitled plan above Basic (paid Stripe Pro, admin-assigned Pro / Enterprise);
@@ -123,13 +125,12 @@ export async function resolveSubscriptionEntitlements(
   //   4. nothing.
   // Every signup gets an internal Basic row; sponsorship used to be checked only when no
   // entitled row existed, so grants never applied to real businesses.
-  const sub = row?.subscription ?? null;
   const entitledRow = sub && isMirrorRowEntitled(sub) ? sub : null;
   if (entitledRow && entitledRow.planKey !== "basic") {
     return buildEntitledState(entitledRow.status, entitledRow.planKey);
   }
 
-  const sponsoredGrant = await findActiveSponsoredGrantForBusiness(businessId);
+  const sponsoredGrant = await pickActiveSponsoredGrant(grantCandidates);
   if (sponsoredGrant) {
     const sponsored = buildSponsoredState(
       sponsoredGrant.programmeKey,

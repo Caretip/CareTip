@@ -280,6 +280,44 @@ function toTipRow(t: {
   };
 }
 
+/** Only the columns toTipRow reads (the full transaction row carries Stripe and payout fields). */
+const TIP_ROW_SELECT = {
+  id: true,
+  amount: true,
+  status: true,
+  createdAt: true,
+  employeeId: true,
+  locationId: true,
+  tableId: true,
+} as const;
+
+/**
+ * Display names for a page of tips in ONE round trip. With `include`, Prisma loads the employee,
+ * location and table relations one after another (three round trips after the page itself).
+ * Same rows: each name is looked up by the tip's own foreign key, as the include did.
+ */
+async function withTipRelationNames<
+  T extends { employeeId: string | null; locationId: string | null; tableId: string | null },
+>(rows: T[]) {
+  const ids = (key: "employeeId" | "locationId" | "tableId") =>
+    [...new Set(rows.map((r) => r[key]).filter((v): v is string => Boolean(v)))];
+  const [employeeIds, locationIds, tableIds] = [ids("employeeId"), ids("locationId"), ids("tableId")];
+  const nameSelect = { id: true, name: true } as const;
+  const [employees, locations, tables] = await Promise.all([
+    employeeIds.length ? prisma.employee.findMany({ where: { id: { in: employeeIds } }, select: nameSelect }) : [],
+    locationIds.length ? prisma.location.findMany({ where: { id: { in: locationIds } }, select: nameSelect }) : [],
+    tableIds.length ? prisma.table.findMany({ where: { id: { in: tableIds } }, select: nameSelect }) : [],
+  ]);
+  const byId = <R extends { id: string }>(list: R[]) => new Map(list.map((r) => [r.id, r]));
+  const [employeeMap, locationMap, tableMap] = [byId(employees), byId(locations), byId(tables)];
+  return rows.map((r) => ({
+    ...r,
+    employee: r.employeeId ? employeeMap.get(r.employeeId) ?? null : null,
+    location: r.locationId ? locationMap.get(r.locationId) ?? null : null,
+    table: r.tableId ? tableMap.get(r.tableId) ?? null : null,
+  }));
+}
+
 // withTipTextSearch: shared with the CSV export (services/businessTipsQuery.service.ts).
 
 export async function getByBusiness(req: Request, res: Response) {
@@ -326,15 +364,11 @@ export async function getByBusiness(req: Request, res: Response) {
         orderBy: { createdAt: "desc" },
         take,
         skip,
-        include: {
-          employee: { select: { id: true, name: true } },
-          location: { select: { id: true, name: true } },
-          table: { select: { id: true, name: true } },
-        },
+        select: TIP_ROW_SELECT,
       }),
     ]);
 
-    return res.json({ timezone: tz, total, items: rows.map(toTipRow) });
+    return res.json({ timezone: tz, total, items: (await withTipRelationNames(rows)).map(toTipRow) });
   } catch (err) {
     logServerError("tips.getByBusiness", err);
     return res.status(500).json({ message: clientSafeMessage(err, CLIENT_FALLBACK.employee) });
@@ -408,15 +442,11 @@ export async function listByEmployee(req: Request, res: Response) {
         orderBy: { createdAt: "desc" },
         take,
         skip,
-        include: {
-          employee: { select: { id: true, name: true } },
-          location: { select: { id: true, name: true } },
-          table: { select: { id: true, name: true } },
-        },
+        select: TIP_ROW_SELECT,
       }),
     ]);
 
-    return res.json({ timezone: tz, total, items: rows.map(toTipRow) });
+    return res.json({ timezone: tz, total, items: (await withTipRelationNames(rows)).map(toTipRow) });
   } catch (err) {
     logServerError("tips.listByEmployee", err);
     return res.status(500).json({ message: clientSafeMessage(err, CLIENT_FALLBACK.employee) });
