@@ -210,6 +210,7 @@
     "test:employee-payout-analytics-split": "tsx scripts/employee-payout-analytics-split-runtime.ts",
     "test:payout-history-mirror": "tsx scripts/payout-history-mirror-runtime.ts",
     "test:payout-r11-e2e": "tsx scripts/payout-r11-e2e-runtime.ts",
+    "test:payout-r11-f8-l2": "tsx scripts/payout-r11-f8-l2-runtime.ts",
     "perf:employee-payout-analytics": "tsx scripts/perf-employee-payout-analytics-runtime.ts",
     "test:google-verifier-client-reuse": "tsx scripts/google-verifier-client-reuse-runtime.ts",
     "test:employee-tip-dispute-lifecycle": "dotenv -e ../.env -e .env -- tsx scripts/employee-tip-dispute-lifecycle-runtime.ts",

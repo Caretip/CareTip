@@ -154,11 +154,23 @@ export function shouldApplyPayoutEvent(args: {
 }
 
 /**
- * Event types CareTip records for live Stripe reads (list sync, create responses). They are not
- * webhook events and carry no Stripe event time.
+ * Live Stripe reads recorded under their own event type (F8): scheduled bank payout create and
+ * reconcile, and platform admin reconcile. Like payout.api_*, they carry the server clock, not a
+ * Stripe event time, and must never be mistaken for webhook events.
+ */
+export const PAYOUT_LIVE_READ_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "payout.scheduled_create",
+  "payout.scheduled_reconcile",
+  "payout.admin_reconcile",
+]);
+
+/**
+ * Event types CareTip records for live Stripe reads (list sync, create and reconcile responses).
+ * They are not webhook events and carry no Stripe event time. Stripe's own payout event types
+ * (payout.created, payout.paid, …) never match.
  */
 export function isPayoutApiObservation(eventType: string): boolean {
-  return eventType.startsWith("payout.api_");
+  return eventType.startsWith("payout.api_") || PAYOUT_LIVE_READ_EVENT_TYPES.has(eventType);
 }
 
 /** Allowance for the server clock running ahead of Stripe's when comparing with a live read. */
@@ -267,6 +279,16 @@ export async function hasRecentPayoutWebhookProblems(now: Date = new Date()): Pr
 /** Time to compare with for bank-return detection: whichever source last confirmed the row. */
 export function payoutReturnReferenceTime(stored: StoredPayoutTimes): number {
   return Math.max(stored.webhookCreated, stored.apiObservedAt);
+}
+
+/**
+ * L2: clock allowance for "stored paid, newer failed" bank-return detection. Applies only when a
+ * webhook is compared with a live-read time (the server clock), never between two Stripe event
+ * times. Safe because Stripe never moves a failed payout to paid: a stored paid that a live read
+ * confirmed plus a payout.failed event can only be a bank return.
+ */
+export function payoutReturnClockAllowanceSec(source: "webhook" | "api", stored: StoredPayoutTimes): number {
+  return source === "webhook" && stored.apiObservedAt > stored.webhookCreated ? PAYOUT_API_READ_CLOCK_SKEW_SEC : 0;
 }
 
 export function mapStripePayoutStatus(raw: string | null | undefined): StripeConnectPayoutStatus {
@@ -583,12 +605,15 @@ export function detectPayoutReturn(args: {
   storedPaidAt: Date | null;
   incomingStatus: StripeConnectPayoutStatus;
   incomingEventCreated: number;
+  /** Seconds a paid → failed event may precede the stored time (live-read reference only, L2). */
+  clockAllowanceSec?: number;
 }): PayoutReturnDetection {
   const { storedStatus, storedEventCreated, storedPaidAt, incomingStatus, incomingEventCreated } = args;
+  const allowance = Math.max(0, args.clockAllowanceSec ?? 0);
   if (
     storedStatus === StripeConnectPayoutStatus.paid &&
     incomingStatus === StripeConnectPayoutStatus.failed &&
-    incomingEventCreated >= storedEventCreated
+    incomingEventCreated + allowance >= storedEventCreated
   ) {
     return { originalPaidAt: storedPaidAt };
   }
@@ -744,6 +769,7 @@ async function persistAttributedConnectPayout(args: {
           storedPaidAt: existing.paidAt,
           incomingStatus: parsed.status,
           incomingEventCreated: eventCreated,
+          clockAllowanceSec: payoutReturnClockAllowanceSec(source, stored),
         });
         let returnRecorded = false;
         if (returned) {
@@ -763,7 +789,7 @@ async function persistAttributedConnectPayout(args: {
             failureMessage: failed?.failureMessage ?? existing.failureMessage,
             failureBalanceTransactionId: failed?.failureBalanceTransactionId ?? null,
             stripeEventId: eventId,
-            detectedVia: eventType === "payout.api_sync" ? "api_sync" : "webhook",
+            detectedVia: source === "api" ? "api_sync" : "webhook",
           });
           returnRecorded = rec.created;
         }

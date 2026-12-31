@@ -11,6 +11,7 @@ import {
   detectPayoutReturn,
   isPayoutApiObservation,
   parsePayoutObject,
+  payoutReturnClockAllowanceSec,
   payoutReturnReferenceTime,
   provenanceOnCreate,
   provenanceOnUpdate,
@@ -79,6 +80,7 @@ export async function persistEmployeeConnectPayout(args: {
           storedPaidAt: existing.paidAt,
           incomingStatus: parsed.status,
           incomingEventCreated: eventCreated,
+          clockAllowanceSec: payoutReturnClockAllowanceSec(source, stored),
         });
         let returnRecorded = false;
         if (returned) {
@@ -98,7 +100,7 @@ export async function persistEmployeeConnectPayout(args: {
             failureMessage: failed?.failureMessage ?? existing.failureMessage,
             failureBalanceTransactionId: failed?.failureBalanceTransactionId ?? null,
             stripeEventId: eventId,
-            detectedVia: eventType === "payout.api_sync" ? "api_sync" : "webhook",
+            detectedVia: source === "api" ? "api_sync" : "webhook",
           });
           returnRecorded = rec.created;
         }
