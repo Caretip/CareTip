@@ -3982,6 +3982,11 @@ export async function listEmployeeStripeBankPayouts(params?: {
   items: EmployeeStripeBankPayoutItem[];
   stripeReadable: boolean;
   bankPayoutSchedule: string | null;
+  /** R11: "mirror" (webhook-synced history) or "stripe" (live fallback). Absent on older APIs. */
+  source?: "mirror" | "stripe";
+  fallbackReason?: string;
+  /** Most recent change to a listed mirror row (ISO). */
+  mirrorUpdatedAt?: string | null;
 }> {
   const q = params?.take != null ? `?take=${encodeURIComponent(String(params.take))}` : "";
   return apiRequest(apiPath(`/api/me/employee-connect/stripe-payouts${q}`), {
