@@ -85,6 +85,7 @@ import { runWhenIdle } from "./lib/runWhenIdle";
 import { LandingHeroPersistenceLayer } from "./components/landing/LandingHeroPersistenceLayer";
 import { isChunkLoadFailure, isRouteModuleTimeout, loadRouteModuleWithRetry } from "./lib/chunkLoadRecovery";
 import { handleChunkLoadFailure } from "./lib/deployUpdate/runtime";
+import { warmGoogleGsi } from "./lib/googleGsiClient";
 
 const AuthPageChunk = lazy(() => authPageLazy().then(({ Component }) => ({ default: Component })));
 const PlatformAdminLoginChunk = lazy(() =>
@@ -104,6 +105,10 @@ function AuthPage() {
   // never switches component type (which would reset the form).
   const [Loaded] = useState(getLoadedAuthPage);
   const { pathname } = useLocation();
+  // Sign-in routes only: fetch Google's button script alongside the sign-in code (R6, measured).
+  useEffect(() => {
+    warmGoogleGsi();
+  }, []);
   if (Loaded) return <Loaded />;
   return (
     <Suspense

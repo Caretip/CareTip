@@ -91,6 +91,25 @@ export function loadGoogleGsi(): Promise<boolean> {
   return loading;
 }
 
+let preconnected = false;
+
+/**
+ * Start Google's connection and script as soon as a sign-in route begins rendering, in parallel with the
+ * sign-in code, instead of after the sign-in form mounts. Sign-in routes only: never call this from the
+ * public landing tree. Idempotent; the button then finds the script loading or loaded.
+ */
+export function warmGoogleGsi(): void {
+  if (typeof document === "undefined") return;
+  if (!preconnected) {
+    preconnected = true;
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = "https://accounts.google.com";
+    document.head.appendChild(link);
+  }
+  void loadGoogleGsi();
+}
+
 /**
  * GIS keeps one global configuration. Re-initializing on every render (what the wrapper did) makes
  * Google warn and redo work; only re-initialize when the configuration actually changes. The
