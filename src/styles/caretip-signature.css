@@ -35,45 +35,31 @@ html body .caretip-dashboard-shell.caretip-dashboard-shell :is(.business-dashboa
   --border: 30 8% 34%;
 }
 
-/* The arc: two hairline rings and a soft glow, behind the content. */
+/* Echo (owner's choice, 2026-12-31): one orange line around the hero picture, like a thin mat.
+   It replaces the two rings and the glow. Drawn as an outline on the picture frame, so it follows
+   the frame's rounded corners at every width. The picture fills a wrapper that clips, so the frame
+   is inset by the line's spacing to give the line room (14px beside the text, 9px when stacked). */
 html body .caretip-dashboard-shell.caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero).premium-page-hero .premium-page-hero__content::before,
 html body .caretip-dashboard-shell.caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero).premium-page-hero .premium-page-hero__content::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  border-radius: 50%;
-  pointer-events: none;
+  content: none;
 }
 
-html body .caretip-dashboard-shell.caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero).premium-page-hero .premium-page-hero__content::before {
-  top: -22rem;
-  right: -20rem;
-  width: 52rem;
-  height: 52rem;
-  border: 1px solid rgb(235 153 44 / 0.34);
-  background: radial-gradient(closest-side, rgb(235 153 44 / 0.1), transparent);
+html body .caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero) {
+  --ct-echo-gap: 14px;
+  --ct-echo-line: 1.25px;
 }
 
-html body .caretip-dashboard-shell.caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero).premium-page-hero .premium-page-hero__content::after {
-  top: -12rem;
-  right: -10rem;
-  width: 32rem;
-  height: 32rem;
-  border: 1px solid rgb(235 153 44 / 0.2);
-}
-
-/* On small screens the text fills the card, so the arc steps back to the corner. */
 @media (max-width: 1023px) {
-  html body .caretip-dashboard-shell.caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero).premium-page-hero .premium-page-hero__content::before {
-    top: -14rem;
-    right: -14rem;
-    width: 24rem;
-    height: 24rem;
+  html body .caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero) {
+    --ct-echo-gap: 9px;
   }
+}
 
-  html body .caretip-dashboard-shell.caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero).premium-page-hero .premium-page-hero__content::after {
-    display: none;
-  }
+html body .caretip-dashboard-shell :is(.business-dashboard-hero, .employee-dashboard-hero) :is(.business-hero-illustration-card, .employee-hero-illustration-card) {
+  width: calc(100% - 2 * (var(--ct-echo-gap) + var(--ct-echo-line))) !important;
+  margin: calc(var(--ct-echo-gap) + var(--ct-echo-line)) auto !important;
+  outline: var(--ct-echo-line) solid rgb(235 153 44 / 0.55);
+  outline-offset: var(--ct-echo-gap);
 }
 
 html body .premium-page-hero :is(.business-hero-title, .employee-hero-title, .business-dashboard-mobile-hero__title) {
@@ -291,23 +277,11 @@ html body .caretip-auth-curved-blob {
   opacity: 1 !important;
 }
 
-/* Thin light rings only: nothing here may darken the brand orange. */
+/* Clean curve (owner's choice, 2026-12-31): the orange circle stands on its own, with no rings
+   or outline. */
 html body .caretip-auth-curved-blob::before,
 html body .caretip-auth-curved-blob::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  border: 1px solid rgb(255 255 255 / 0.3);
-  pointer-events: none;
-}
-
-html body .caretip-auth-curved-blob::before {
-  inset: 7rem;
-}
-
-html body .caretip-auth-curved-blob::after {
-  inset: 14rem;
-  border-color: rgb(255 255 255 / 0.18);
+  content: none;
 }
 
 /* Black on orange, matching the buttons. White on this orange is hard to read. */
