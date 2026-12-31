@@ -93,12 +93,15 @@ type UseNotificationsOptions = {
   loadList?: boolean;
   /** Server-side inbox filters (My Inbox page). */
   listFilters?: NotificationListFilters;
+  /** Items per request / page (default 25; the inbox page shows 12 per page). */
+  pageSize?: number;
 };
 
 export function useNotifications({
   enabled,
   loadList = false,
   listFilters,
+  pageSize = 25,
 }: UseNotificationsOptions) {
   const { t, i18n } = useTranslation();
   const uiLocale: "en" | "de" = i18n.resolvedLanguage?.toLowerCase().startsWith("de") ? "de" : "en";
@@ -107,7 +110,8 @@ export function useNotifications({
   const socketReady = useDeferSocketConnect(active);
   // Interest only — do not subscribe to socket status (avoids Bell re-renders on connect).
   useSocketInstance(socketReady);
-  const filterKey = JSON.stringify(listFilters ?? {});
+  // Page size is part of the cache key: a 12-item inbox page must not reuse the bell's 25-item cache.
+  const filterKey = JSON.stringify({ ...(listFilters ?? {}), ...(pageSize !== 25 ? { pageSize } : {}) });
   const [unreadCount, setUnreadCount] = useState(() => {
     const cached = peekInboxSessionCache(filterKey) ?? readInboxSessionCache(filterKey);
     return cached?.unreadCount ?? 0;
@@ -177,7 +181,7 @@ export function useNotifications({
 
       try {
         const res = await fetchMyNotifications({
-          limit: 25,
+          limit: pageSize,
           cursor: opts?.cursor ?? listFilters?.cursor ?? undefined,
           kind: listFilters?.kind,
           q: listFilters?.q,
@@ -213,7 +217,7 @@ export function useNotifications({
         setLoading(false);
       }
     },
-    [active, filterKey, listFilters?.kind, listFilters?.q, listFilters?.supportStatus, listFilters?.folder, listFilters?.cursor, uiLocale, t, i18n.language],
+    [active, filterKey, listFilters?.kind, listFilters?.q, listFilters?.supportStatus, listFilters?.folder, listFilters?.cursor, pageSize, uiLocale, t, i18n.language],
   );
 
   const loadNotificationsRef = useRef(loadNotifications);

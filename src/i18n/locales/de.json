@@ -2094,7 +2094,9 @@
       "pagination": "Seiten",
       "prevPage": "Vorherige Seite",
       "nextPage": "Nächste Seite",
-      "pageLabel": "Seite {{page}}"
+      "pageLabel": "Seite {{page}}",
+      "via": "Benachrichtigung · {{category}}",
+      "range": "{{from}}–{{to}} angezeigt"
     },
     "categories": {
       "tips": "Trinkgeld",

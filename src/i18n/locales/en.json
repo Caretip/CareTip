@@ -2093,7 +2093,9 @@
       "pagination": "Pages",
       "prevPage": "Previous page",
       "nextPage": "Next page",
-      "pageLabel": "Page {{page}}"
+      "pageLabel": "Page {{page}}",
+      "via": "{{category}} notification",
+      "range": "Showing {{from}}–{{to}}"
     },
     "categories": {
       "tips": "Tips",

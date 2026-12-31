@@ -48,6 +48,8 @@ type NavOpts = { role?: string; isPlatformAdmin?: boolean };
 
 const FOLDERS: readonly NotificationFolder[] = ["inbox", "unread", "starred", "archived"];
 const SEARCH_DEBOUNCE_MS = 350;
+/** Notifications per page (owner: 10–15 per view). */
+const PAGE_SIZE = 12;
 
 function parseFolder(raw: string | null): NotificationFolder {
   return raw === "unread" || raw === "starred" || raw === "archived" ? raw : "inbox";
@@ -75,6 +77,15 @@ function formatListTime(iso: string, lang: string): string {
     }).format(d);
   } catch {
     return iso.slice(0, 10);
+  }
+}
+
+/** Message header date: compact, e.g. "31 Dec 2026, 06:36". The full form is the tooltip. */
+function formatMessageDate(iso: string, lang: string): string {
+  try {
+    return new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  } catch {
+    return iso;
   }
 }
 
@@ -177,7 +188,7 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
   }, [listFilters, appliedSearch, folder, pageCursors, page]);
 
   const { unreadCount, items, loading, listError, nextCursor, loadNotifications, markRead, markAllRead, applyAction } =
-    useNotifications({ enabled, loadList: true, listFilters: mergedFilters });
+    useNotifications({ enabled, loadList: true, listFilters: mergedFilters, pageSize: PAGE_SIZE });
 
   const list = useMemo(() => items ?? [], [items]);
   const messageIndex = messageId ? list.findIndex((n) => n.id === messageId) : -1;
@@ -356,24 +367,32 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
           </div>
         </div>
 
+        {/* One left edge for subject, sender row, body and action; a readable column width
+            keeps the date next to the sender instead of stranded at the far edge. */}
         <article className="ct-mail-message__article" aria-labelledby="mail-message-subject">
           <header className="ct-mail-message__head">
-            <span className={cn("ct-mail-message__icon", style.bgClass)} aria-hidden>
-              <Icon className={cn("h-5 w-5", style.iconClass)} />
-            </span>
-            <div className="min-w-0 flex-1">
+            <div className="ct-mail-message__subject-row">
               <h2 id="mail-message-subject" ref={messageHeadingRef} tabIndex={-1} className="ct-mail-message__subject">
                 {n.title}
               </h2>
+              <span className="ct-mail-message__chip">{inboxNotificationCategoryLabel(category, t)}</span>
+            </div>
+            <div className="ct-mail-message__sender">
+              <span className={cn("ct-mail-message__icon", style.bgClass)} aria-hidden>
+                <Icon className={cn("h-[1.125rem] w-[1.125rem]", style.iconClass)} />
+              </span>
               <p className="ct-mail-message__from">
-                <span>CareTip · {inboxNotificationCategoryLabel(category, t)}</span>
+                <span className="ct-mail-message__name">CareTip</span>
+                <span className="ct-mail-message__via">
+                  {t("notifications.mail.via", { category: inboxNotificationCategoryLabel(category, t) })}
+                </span>
                 {status ? <SupportStatusBadge status={status} /> : null}
               </p>
+              <time className="ct-mail-message__date" dateTime={n.createdAt} title={formatFull(n.createdAt, i18n.language)}>
+                {formatMessageDate(n.createdAt, i18n.language)}
+                <span className="ct-mail-message__ago"> ({formatNotificationRelativeTime(n.createdAt, i18n.language, t)})</span>
+              </time>
             </div>
-            <time className="ct-mail-message__date" dateTime={n.createdAt}>
-              <span>{formatFull(n.createdAt, i18n.language)}</span>
-              <span className="ct-mail-message__ago">{formatNotificationRelativeTime(n.createdAt, i18n.language, t)}</span>
-            </time>
           </header>
 
           <div className="ct-mail-message__body">
@@ -567,7 +586,12 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
         </ul>
       )}
 
-      {showPager && list.length > 0 ? (
+      {list.length > 0 ? (
+        <div className="ct-mail-foot">
+          <p className="ct-mail-foot__range">
+            {t("notifications.mail.range", { from: page * PAGE_SIZE + 1, to: page * PAGE_SIZE + list.length })}
+          </p>
+          {showPager ? (
         <nav className="ct-mail-pager" aria-label={t("notifications.mail.pagination")}>
           <button
             type="button"
@@ -604,6 +628,8 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
             <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
         </nav>
+          ) : null}
+        </div>
       ) : null}
     </>
   );
@@ -613,11 +639,18 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
   return (
     <div className="ct-mail">
       <header className="ct-mail-head">
-        <h1 className="ct-mail-head__title">
-          <Inbox className="h-6 w-6 shrink-0" aria-hidden />
-          {title}
-          {unreadCount > 0 ? <span className="ct-mail-head__count">({unreadCount > 99 ? "99+" : unreadCount})</span> : null}
-        </h1>
+        <div className="ct-mail-head__text">
+          <span className="ct-mail-head__icon" aria-hidden>
+            <Inbox className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="ct-mail-head__title">{title}</h1>
+            <p className="ct-mail-head__summary" aria-live="polite">
+              {unreadCount > 0 ? <span className="ct-mail-head__dot" aria-hidden /> : null}
+              {unreadCount > 0 ? t("notifications.inbox.summaryUnread", { count: unreadCount }) : t("notifications.inbox.allCaughtUp")}
+            </p>
+          </div>
+        </div>
         {unreadCount > 0 ? (
           <Button type="button" variant="outline" className="ct-mail-btn" onClick={() => void markAllRead()}>
             <CheckCheck className="h-4 w-4" aria-hidden />
@@ -636,6 +669,9 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
             onClick={() => setFolder(f)}
           >
             {folderLabel(f)}
+            {(f === "inbox" || f === "unread") && unreadCount > 0 ? (
+              <span className="ct-mail-tab__count">{unreadCount > 99 ? "99+" : unreadCount}</span>
+            ) : null}
           </button>
         ))}
       </nav>
