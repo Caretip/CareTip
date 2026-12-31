@@ -325,11 +325,13 @@ async function main() {
     {
       let liveCalls = 0;
       let liveDelayMs = 0;
+      let liveDone = 0;
       let liveFail = false;
       let livePayouts: Stripe.Payout[] = [];
       __setEmployeeStripePayoutListFnForTests(async (acct) => {
         liveCalls += 1;
         if (liveDelayMs) await sleep(liveDelayMs);
+        liveDone += 1;
         if (liveFail) throw new Error("stripe unavailable (test)");
         if (acct !== f.empAcct && acct !== f.colleagueAcct) throw new Error("unexpected account");
         return { object: "list", data: livePayouts, has_more: false, url: "/v1/payouts" } as unknown as Stripe.ApiList<Stripe.Payout>;
@@ -355,12 +357,13 @@ async function main() {
         },
       });
 
-      liveDelayMs = 400;
+      liveDelayMs = 1500;
+      const doneBefore = liveDone;
       const t0 = Date.now();
       const res = await listEmployeeStripeBankPayoutsForUser(f.employeeUserId, { take: 50 });
       const elapsed = Date.now() - t0;
       const ids = res.items.map((i) => i.stripePayoutId);
-      check("4.1", res.source === "mirror" && res.stripeReadable && elapsed < liveDelayMs, `served from the mirror without waiting for Stripe (${elapsed} ms, live fake ${liveDelayMs} ms)`);
+      check("4.1", res.source === "mirror" && res.stripeReadable && liveDone === doneBefore, `served from the mirror before the live Stripe call finished (${elapsed} ms, live fake ${liveDelayMs} ms)`);
       check("4.2", !ids.includes(`po_r11_col_${S}`) && !ids.includes(`po_r11_biz_${S}`) && !ids.includes(`po_r11_oldacct_${S}`) && !res.items.some((i) => i.amountCents >= 55_555), "no colleague, business or old-account payouts");
       const byId = new Map(res.items.map((i) => [i.stripePayoutId, i]));
       check("4.3", byId.get(`po_r11_fail_${S}`)?.status === "failed" && byId.get(`po_r11_fail_${S}`)?.failureCode === "account_closed", "failed payout shown as failed with its code");
@@ -432,10 +435,12 @@ async function main() {
     {
       let calls = 0;
       let delay = 0;
+      let bizDone = 0;
       let pages: Stripe.Payout[] = [];
       __setListConnectPayoutsFnForTests(async (acct) => {
         calls += 1;
         if (delay) await sleep(delay);
+        bizDone += 1;
         if (acct !== f.bizAcct && acct !== f.otherBizAcct) throw new Error("unexpected account");
         return { data: acct === f.bizAcct ? pages : [], hasMore: false };
       });
@@ -450,11 +455,12 @@ async function main() {
       check("5.2", (await prisma.employeeStripePayout.count({ where: { stripePayoutId: { in: [bpo, `po_r11_biz_${S}`] } } })) === 0, "business payouts never enter the employee mirror");
       check("5.3", (await prisma.stripeConnectPayout.count({ where: { stripePayoutId: { startsWith: `po_r11_paid_${S}` } } })) === 0, "employee payouts never enter the business mirror");
 
-      delay = 400;
+      delay = 1500;
+      const bizDoneBefore = bizDone;
       const t0 = Date.now();
       const list = await listPayoutsForBusiness(f.businessId, {});
       const elapsed = Date.now() - t0;
-      check("5.4", elapsed < delay && list.items.some((i) => i.stripePayoutId === bpo), `business list served from the mirror without waiting for Stripe (${elapsed} ms)`);
+      check("5.4", bizDone === bizDoneBefore && list.items.some((i) => i.stripePayoutId === bpo), `business list served from the mirror before the live Stripe call finished (${elapsed} ms)`);
       await __waitForBusinessPayoutBackgroundSyncsForTests();
       check("5.5", calls === 1, "background live sync ran once after the response");
       const sum = await summarizePayoutsForBusiness(f.businessId);
