@@ -7,10 +7,15 @@ import { prisma } from "../prisma.js";
 import { runSerializedByKey } from "../utils/serializedByKey.js";
 import { isPrismaUniqueViolation } from "../utils/prismaErrors.js";
 import {
+  decidePayoutWrite,
   detectPayoutReturn,
+  isPayoutApiObservation,
   parsePayoutObject,
+  payoutReturnReferenceTime,
+  provenanceOnCreate,
+  provenanceOnUpdate,
   retryPayoutWriteOnConflict,
-  shouldApplyPayoutEvent,
+  storedPayoutTimes,
   type HandleConnectPayoutResult,
 } from "./stripeConnectPayout.service.js";
 import { recordPayoutReturn } from "./payoutReturns.service.js";
@@ -27,8 +32,13 @@ export async function persistEmployeeConnectPayout(args: {
   eventCreated: number;
   eventType: string;
   eventId: string | null;
+  /** Last four of the destination from an expanded live read. A webhook never clears it. */
+  destinationLast4?: string | null;
 }): Promise<HandleConnectPayoutResult> {
   const { employeeId, stripeAccountId: accountId, parsed, eventCreated, eventType, eventId } = args;
+  const source = isPayoutApiObservation(eventType) ? "api" : "webhook";
+  const destinationLast4 =
+    typeof args.destinationLast4 === "string" && /^\d{4}$/.test(args.destinationLast4) ? args.destinationLast4 : null;
 
   const employee = await prisma.employee.findUnique({
     where: { id: employeeId },
@@ -52,9 +62,11 @@ export async function persistEmployeeConnectPayout(args: {
         });
         return { matched: false, reason: "attribution_conflict", payoutRowId: existing.id };
       }
-      const decision = shouldApplyPayoutEvent({
+      const stored = storedPayoutTimes(existing);
+      const decision = decidePayoutWrite({
+        source,
         storedStatus: existing.status,
-        storedEventCreated: existing.lastStripeEventCreated,
+        stored,
         incomingStatus: parsed.status,
         incomingEventCreated: eventCreated,
       });
@@ -63,7 +75,7 @@ export async function persistEmployeeConnectPayout(args: {
         // history and the return is recorded separately.
         const returned = detectPayoutReturn({
           storedStatus: existing.status,
-          storedEventCreated: existing.lastStripeEventCreated,
+          storedEventCreated: payoutReturnReferenceTime(stored),
           storedPaidAt: existing.paidAt,
           incomingStatus: parsed.status,
           incomingEventCreated: eventCreated,
@@ -115,6 +127,7 @@ export async function persistEmployeeConnectPayout(args: {
           id: existing.id,
           status: existing.status,
           lastStripeEventCreated: existing.lastStripeEventCreated,
+          lastApiSyncAt: existing.lastApiSyncAt,
         },
         data: {
           amountCents: parsed.amountCents,
@@ -135,9 +148,8 @@ export async function persistEmployeeConnectPayout(args: {
               ? parsed.failureMessage
               : existing.failureMessage,
           stripeCreatedAt: parsed.stripeCreatedAt,
-          lastStripeEventCreated: eventCreated,
-          lastStripeEventType: eventType.slice(0, 64),
-          lastStripeEventId: eventId ? eventId.slice(0, 128) : existing.lastStripeEventId,
+          ...provenanceOnUpdate({ source, existing, stored, eventCreated, eventType, eventId, now }),
+          ...(destinationLast4 ? { destinationLast4 } : {}),
           paidAt,
           failedAt,
           canceledAt,
@@ -177,9 +189,8 @@ export async function persistEmployeeConnectPayout(args: {
         failureCode: parsed.failureCode,
         failureMessage: parsed.failureMessage,
         stripeCreatedAt: parsed.stripeCreatedAt,
-        lastStripeEventCreated: eventCreated,
-        lastStripeEventType: eventType.slice(0, 64),
-        lastStripeEventId: eventId ? eventId.slice(0, 128) : null,
+        ...provenanceOnCreate({ source, eventCreated, eventType, eventId, now }),
+        destinationLast4,
         paidAt: parsed.status === StripeConnectPayoutStatus.paid ? now : null,
         failedAt: parsed.status === StripeConnectPayoutStatus.failed ? now : null,
         canceledAt: parsed.status === StripeConnectPayoutStatus.canceled ? now : null,
@@ -229,6 +240,7 @@ export async function persistEmployeePayoutFromStripeObject(args: {
   employeeId: string;
   stripeAccountId: string;
   payout: Stripe.Payout;
+  destinationLast4?: string | null;
 }): Promise<HandleConnectPayoutResult> {
   const parsed = parsePayoutObject(args.payout);
   if (!parsed) return { matched: false, reason: "invalid_payout_object" };
@@ -236,8 +248,10 @@ export async function persistEmployeePayoutFromStripeObject(args: {
     employeeId: args.employeeId,
     stripeAccountId: args.stripeAccountId,
     parsed,
+    // Live read: used only for bank-return detection. It is never stored as a webhook event time.
     eventCreated: Math.floor(Date.now() / 1000),
     eventType: "payout.api_sync",
     eventId: null,
+    destinationLast4: args.destinationLast4 ?? null,
   });
 }

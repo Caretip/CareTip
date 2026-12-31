@@ -9,7 +9,12 @@
  * so historical/missed payouts still appear (never platform payouts).
  */
 import type Stripe from "stripe";
-import { Prisma, StripeConnectPayoutReconciliationStatus, StripeConnectPayoutStatus } from "@prisma/client";
+import {
+  Prisma,
+  StripeConnectPayoutReconciliationStatus,
+  StripeConnectPayoutStatus,
+  StripeWebhookEventProcessingResult,
+} from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { logServerError } from "../utils/httpErrors.js";
 import { runSerializedByKey } from "../utils/serializedByKey.js";
@@ -146,6 +151,122 @@ export function shouldApplyPayoutEvent(args: {
   }
 
   return { apply: true, reason: "apply" };
+}
+
+/**
+ * Event types CareTip records for live Stripe reads (list sync, create responses). They are not
+ * webhook events and carry no Stripe event time.
+ */
+export function isPayoutApiObservation(eventType: string): boolean {
+  return eventType.startsWith("payout.api_");
+}
+
+/** Allowance for the server clock running ahead of Stripe's when comparing with a live read. */
+export const PAYOUT_API_READ_CLOCK_SKEW_SEC = 300;
+
+export type StoredPayoutTimes = {
+  /** Stripe event.created of the last genuine webhook applied; 0 when none was. */
+  webhookCreated: number;
+  /** Unix seconds of the last live Stripe read that confirmed the row; 0 when none. */
+  apiObservedAt: number;
+};
+
+/**
+ * Separates genuine webhook time from live-read time (F4). Rows last written by a live read before
+ * R11 hold the server clock in last_stripe_event_created under a `payout.api_*` type; that value is
+ * not a Stripe event time, so it counts as a live-read time and never makes a webhook look stale.
+ */
+export function storedPayoutTimes(row: {
+  lastStripeEventType: string;
+  lastStripeEventCreated: number;
+  lastApiSyncAt: Date | null;
+}): StoredPayoutTimes {
+  const legacyApiRow = isPayoutApiObservation(row.lastStripeEventType);
+  const fromColumn = row.lastApiSyncAt ? Math.floor(row.lastApiSyncAt.getTime() / 1000) : 0;
+  return {
+    webhookCreated: legacyApiRow ? 0 : row.lastStripeEventCreated,
+    apiObservedAt: Math.max(fromColumn, legacyApiRow ? row.lastStripeEventCreated : 0),
+  };
+}
+
+/**
+ * One write rule for webhook events and live reads.
+ * - Webhook: the existing out-of-order rules against the last genuine webhook time only. A live
+ *   read no longer makes an older webhook look stale; the event still may not move the status back
+ *   behind what a newer live read confirmed.
+ * - Live read: no Stripe event time, so it may advance the status or refresh the same status, but
+ *   never move it back, and a terminal status never switches to another terminal status.
+ */
+export function decidePayoutWrite(args: {
+  source: "webhook" | "api";
+  storedStatus: StripeConnectPayoutStatus;
+  stored: StoredPayoutTimes;
+  incomingStatus: StripeConnectPayoutStatus;
+  incomingEventCreated: number;
+}): PayoutApplyDecision {
+  const { source, storedStatus, stored, incomingStatus, incomingEventCreated } = args;
+  if (source === "api") {
+    return shouldApplyPayoutEvent({ storedStatus, storedEventCreated: 0, incomingStatus, incomingEventCreated: 0 });
+  }
+  const base = shouldApplyPayoutEvent({
+    storedStatus,
+    storedEventCreated: stored.webhookCreated,
+    incomingStatus,
+    incomingEventCreated,
+  });
+  if (!base.apply) return base;
+  if (
+    stored.apiObservedAt > 0 &&
+    STATUS_RANK[incomingStatus] < STATUS_RANK[storedStatus] &&
+    incomingEventCreated < stored.apiObservedAt + PAYOUT_API_READ_CLOCK_SKEW_SEC
+  ) {
+    return { apply: false, reason: "older_than_live_read" };
+  }
+  return base;
+}
+
+/**
+ * R11 mirror trust. A pending / in-transit payout this long past its arrival date means a paid,
+ * failed or canceled event may have been missed, so payout history reads Stripe live instead.
+ */
+export const PAYOUT_MIRROR_OVERDUE_GRACE_MS = 36 * 60 * 60_000;
+/** Payout webhooks that failed this recently mean the mirror may be behind. */
+export const PAYOUT_WEBHOOK_HEALTH_WINDOW_MS = 72 * 60 * 60_000;
+
+/** Mirror rows (either table) still in flight well past their arrival date. */
+export function overdueInFlightPayoutWhere(cutoff: Date): {
+  status: { in: StripeConnectPayoutStatus[] };
+  OR: ({ arrivalDate: { lt: Date } } | { arrivalDate: null; stripeCreatedAt: { lt: Date } })[];
+} {
+  return {
+    status: {
+      in: [StripeConnectPayoutStatus.pending, StripeConnectPayoutStatus.in_transit, StripeConnectPayoutStatus.unknown],
+    },
+    OR: [{ arrivalDate: { lt: cutoff } }, { arrivalDate: null, stripeCreatedAt: { lt: cutoff } }],
+  };
+}
+
+/**
+ * True when recent payout.* webhooks failed or are stuck mid-processing. Global: the event store
+ * does not record the connected account. Uses the processed_at and claim-expiry indexes.
+ */
+export async function hasRecentPayoutWebhookProblems(now: Date = new Date()): Promise<boolean> {
+  const since = new Date(now.getTime() - PAYOUT_WEBHOOK_HEALTH_WINDOW_MS);
+  const n = await prisma.stripeWebhookEvent.count({
+    where: {
+      eventType: { startsWith: "payout." },
+      OR: [
+        { processingResult: StripeWebhookEventProcessingResult.failed, processedAt: { gte: since } },
+        { processingResult: StripeWebhookEventProcessingResult.processing, processingClaimExpiresAt: { lt: now } },
+      ],
+    },
+  });
+  return n > 0;
+}
+
+/** Time to compare with for bank-return detection: whichever source last confirmed the row. */
+export function payoutReturnReferenceTime(stored: StoredPayoutTimes): number {
+  return Math.max(stored.webhookCreated, stored.apiObservedAt);
 }
 
 export function mapStripePayoutStatus(raw: string | null | undefined): StripeConnectPayoutStatus {
@@ -496,6 +617,60 @@ export type HandleConnectPayoutResult = {
 type ParsedConnectPayout = NonNullable<ReturnType<typeof parsePayoutObject>>;
 
 /**
+ * Provenance written with an applied update (F4). A webhook records itself as the last genuine
+ * event. A live read leaves the webhook fields alone and stamps last_api_sync_at instead. A row a
+ * live read wrote before R11 keeps that read's time in last_api_sync_at when a webhook replaces it.
+ */
+export function provenanceOnUpdate(args: {
+  source: "webhook" | "api";
+  existing: { lastStripeEventId: string | null; lastApiSyncAt: Date | null };
+  stored: StoredPayoutTimes;
+  eventCreated: number;
+  eventType: string;
+  eventId: string | null;
+  now: Date;
+}): {
+  lastStripeEventCreated?: number;
+  lastStripeEventType?: string;
+  lastStripeEventId?: string | null;
+  lastApiSyncAt: Date | null;
+} {
+  const { source, existing, stored, eventCreated, eventType, eventId, now } = args;
+  if (source === "api") return { lastApiSyncAt: now };
+  return {
+    lastStripeEventCreated: eventCreated,
+    lastStripeEventType: eventType.slice(0, 64),
+    lastStripeEventId: eventId ? eventId.slice(0, 128) : existing.lastStripeEventId,
+    lastApiSyncAt: stored.apiObservedAt > 0 ? new Date(stored.apiObservedAt * 1000) : existing.lastApiSyncAt,
+  };
+}
+
+/** Provenance for a new row. A live read records no webhook time (0), so any genuine event applies. */
+export function provenanceOnCreate(args: {
+  source: "webhook" | "api";
+  eventCreated: number;
+  eventType: string;
+  eventId: string | null;
+  now?: Date;
+}): { lastStripeEventCreated: number; lastStripeEventType: string; lastStripeEventId: string | null; lastApiSyncAt: Date | null } {
+  const { source, eventCreated, eventType, eventId } = args;
+  if (source === "api") {
+    return {
+      lastStripeEventCreated: 0,
+      lastStripeEventType: eventType.slice(0, 64),
+      lastStripeEventId: null,
+      lastApiSyncAt: args.now ?? new Date(),
+    };
+  }
+  return {
+    lastStripeEventCreated: eventCreated,
+    lastStripeEventType: eventType.slice(0, 64),
+    lastStripeEventId: eventId ? eventId.slice(0, 128) : null,
+    lastApiSyncAt: null,
+  };
+}
+
+/**
  * Persist an attributed Connect payout snapshot (webhook or throttled API sync).
  * Caller must already resolve businessId ↔ stripeAccountId server-side.
  */
@@ -517,6 +692,7 @@ async function persistAttributedConnectPayout(args: {
     eventId,
     runReconciliation,
   } = args;
+  const source = isPayoutApiObservation(eventType) ? "api" : "webhook";
 
   const persistOnce = async (): Promise<HandleConnectPayoutResult | null> => {
     const now = new Date();
@@ -539,9 +715,11 @@ async function persistAttributedConnectPayout(args: {
         return { matched: false, reason: "attribution_conflict", payoutRowId: existing.id };
       }
 
-      const decision = shouldApplyPayoutEvent({
+      const stored = storedPayoutTimes(existing);
+      const decision = decidePayoutWrite({
+        source,
         storedStatus: existing.status,
-        storedEventCreated: existing.lastStripeEventCreated,
+        stored,
         incomingStatus: parsed.status,
         incomingEventCreated: eventCreated,
       });
@@ -562,7 +740,7 @@ async function persistAttributedConnectPayout(args: {
         // history and the return is recorded separately.
         const returned = detectPayoutReturn({
           storedStatus: existing.status,
-          storedEventCreated: existing.lastStripeEventCreated,
+          storedEventCreated: payoutReturnReferenceTime(stored),
           storedPaidAt: existing.paidAt,
           incomingStatus: parsed.status,
           incomingEventCreated: eventCreated,
@@ -613,6 +791,7 @@ async function persistAttributedConnectPayout(args: {
           id: existing.id,
           status: existing.status,
           lastStripeEventCreated: existing.lastStripeEventCreated,
+          lastApiSyncAt: existing.lastApiSyncAt,
         },
         data: {
           amountCents: parsed.amountCents,
@@ -633,9 +812,7 @@ async function persistAttributedConnectPayout(args: {
               ? parsed.failureMessage
               : existing.failureMessage,
           stripeCreatedAt: parsed.stripeCreatedAt,
-          lastStripeEventCreated: eventCreated,
-          lastStripeEventType: eventType.slice(0, 64),
-          lastStripeEventId: eventId ? eventId.slice(0, 128) : existing.lastStripeEventId,
+          ...provenanceOnUpdate({ source, existing, stored, eventCreated, eventType, eventId, now }),
           paidAt,
           failedAt,
           canceledAt,
@@ -689,9 +866,7 @@ async function persistAttributedConnectPayout(args: {
         failureCode: parsed.status === StripeConnectPayoutStatus.failed ? parsed.failureCode : null,
         failureMessage: parsed.status === StripeConnectPayoutStatus.failed ? parsed.failureMessage : null,
         stripeCreatedAt: parsed.stripeCreatedAt,
-        lastStripeEventCreated: eventCreated,
-        lastStripeEventType: eventType.slice(0, 64),
-        lastStripeEventId: eventId ? eventId.slice(0, 128) : null,
+        ...provenanceOnCreate({ source, eventCreated, eventType, eventId, now }),
         paidAt: parsed.status === StripeConnectPayoutStatus.paid ? now : null,
         failedAt: parsed.status === StripeConnectPayoutStatus.failed ? now : null,
         canceledAt: parsed.status === StripeConnectPayoutStatus.canceled ? now : null,
@@ -1062,6 +1237,45 @@ function businessPayoutListWhere(
   return { AND: and };
 }
 
+const businessBackgroundSyncs = new Set<Promise<void>>();
+
+/** Tests: wait until background payout syncs started by list/summary reads have finished. */
+export async function __waitForBusinessPayoutBackgroundSyncsForTests(): Promise<void> {
+  while (businessBackgroundSyncs.size > 0) {
+    await Promise.allSettled([...businessBackgroundSyncs]);
+  }
+}
+
+/**
+ * R11: business payout history and summary are read from the webhook mirror. The live Stripe sync
+ * runs before the read only when the mirror cannot be trusted for this business: it is empty, a
+ * payout is still in flight well past its arrival date, or recent payout webhooks failed. Otherwise
+ * the same throttled sync runs in the background as a safety net and never delays the response.
+ */
+export async function syncBusinessPayoutMirrorForRead(
+  businessId: string,
+  now: Date = new Date(),
+): Promise<{ existingCount: number; inline: boolean; sync: SyncConnectPayoutsResult | null }> {
+  const [existingCount, overdue, unhealthy] = await Promise.all([
+    prisma.stripeConnectPayout.count({ where: { businessId } }),
+    prisma.stripeConnectPayout.count({
+      where: { businessId, ...overdueInFlightPayoutWhere(new Date(now.getTime() - PAYOUT_MIRROR_OVERDUE_GRACE_MS)) },
+    }),
+    hasRecentPayoutWebhookProblems(now),
+  ]);
+  if (existingCount === 0 || overdue > 0 || unhealthy) {
+    const sync = await syncConnectPayoutsFromStripeForBusiness(businessId, { force: existingCount === 0 });
+    return { existingCount, inline: true, sync };
+  }
+  const p = syncConnectPayoutsFromStripeForBusiness(businessId).then(
+    () => undefined,
+    (err) => logServerError("stripe.connectPayout.background_sync", err, { businessId }),
+  );
+  businessBackgroundSyncs.add(p);
+  void p.finally(() => businessBackgroundSyncs.delete(p));
+  return { existingCount, inline: false, sync: null };
+}
+
 export type BusinessPayoutSummaryDto = {
   currency: string;
   mixedCurrency: boolean;
@@ -1087,8 +1301,7 @@ export type BusinessPayoutSummaryDto = {
  * Does not convert FX. Does not include CareTip transfers or employee bank payouts.
  */
 export async function summarizePayoutsForBusiness(businessId: string): Promise<BusinessPayoutSummaryDto> {
-  const existingCount = await prisma.stripeConnectPayout.count({ where: { businessId } });
-  await syncConnectPayoutsFromStripeForBusiness(businessId, { force: existingCount === 0 });
+  await syncBusinessPayoutMirrorForRead(businessId);
 
   const groups = await prisma.stripeConnectPayout.groupBy({
     by: ["status", "currency"],
@@ -1164,11 +1377,8 @@ export async function listPayoutsForBusiness(
   const skip = Math.max(opts?.skip ?? 0, 0);
   const where = businessPayoutListWhere(businessId, opts);
 
-  const existingCount = await prisma.stripeConnectPayout.count({ where: { businessId } });
-  const sync = await syncConnectPayoutsFromStripeForBusiness(businessId, {
-    force: existingCount === 0,
-  });
-  if (existingCount === 0 && sync.reason === "stripe_error") {
+  const { existingCount, sync } = await syncBusinessPayoutMirrorForRead(businessId);
+  if (existingCount === 0 && sync?.reason === "stripe_error") {
     throw new Error("Unable to synchronize payouts from Stripe. Please try again.");
   }
 

@@ -892,6 +892,8 @@ model StripeConnectPayout {
   lastStripeEventCreated Int                       @map("last_stripe_event_created")
   lastStripeEventType    String                    @map("last_stripe_event_type") @db.VarChar(64)
   lastStripeEventId      String?                   @map("last_stripe_event_id") @db.VarChar(128)
+  /// Last time a live Stripe read (API sync or create response) confirmed this row. Never a webhook time.
+  lastApiSyncAt          DateTime?                 @map("last_api_sync_at")
   paidAt                 DateTime?                 @map("paid_at")
   failedAt               DateTime?                 @map("failed_at")
   canceledAt             DateTime?                 @map("canceled_at")
@@ -1547,6 +1549,10 @@ model EmployeeStripePayout {
   lastStripeEventCreated Int                       @map("last_stripe_event_created")
   lastStripeEventType    String                    @map("last_stripe_event_type") @db.VarChar(64)
   lastStripeEventId      String?                   @map("last_stripe_event_id") @db.VarChar(128)
+  /// Last time a live Stripe read (API sync or create response) confirmed this row. Never a webhook time.
+  lastApiSyncAt          DateTime?                 @map("last_api_sync_at")
+  /// Last four of the payout destination, from a live read with the destination expanded. Never a full number.
+  destinationLast4       String?                   @map("destination_last4") @db.VarChar(4)
   paidAt                 DateTime?                 @map("paid_at")
   failedAt               DateTime?                 @map("failed_at")
   canceledAt             DateTime?                 @map("canceled_at")
