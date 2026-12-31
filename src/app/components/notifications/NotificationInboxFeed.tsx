@@ -1,31 +1,27 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bell,
-  BellRing,
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
   CheckCheck,
+  ChevronLeft,
   ChevronRight,
-  Loader2,
+  Inbox,
+  Mail,
+  MailOpen,
   Search,
+  Star,
   Trash2,
+  X,
+  type LucideIcon,
 } from "lucide-react";
-import { BusinessModuleWorkspaceHeader } from "@/app/components/business/BusinessModuleWorkspaceHeader";
-import type { TFunction } from "i18next";
+import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
-import {
-  InlineSpinner,
-  NotificationInboxListSkeleton,
-} from "@/app/components/dashboard/DashboardSectionLoading";
-import { DashboardWorkspaceEmptyState } from "@/app/components/dashboard/DashboardWorkspaceEmptyState";
+import { useNavigate, useSearchParams } from "react-router";
+import { InlineSpinner, NotificationInboxListSkeleton } from "@/app/components/dashboard/DashboardSectionLoading";
 import { useNotifications, type NotificationListFilters } from "@/app/hooks/useNotifications";
-import type { InboxNotification } from "@/app/lib/api";
-import {
-  filterInboxNotifications,
-  getNotificationIconStyle,
-  groupNotificationsByDate,
-  INBOX_FILTER_CHIPS,
-  type InboxCategoryFilter,
-} from "@/app/lib/notificationInboxUi";
+import type { InboxNotification, NotificationBulkAction, NotificationFolder, SupportTicketStatus } from "@/app/lib/api";
+import { getNotificationIconStyle } from "@/app/lib/notificationInboxUi";
 import {
   formatNotificationRelativeTime,
   getNotificationCategory,
@@ -34,236 +30,89 @@ import {
   inboxNotificationHasOpenAction,
   resolveInboxNotificationDestination,
 } from "@/app/lib/notificationNavigation";
+import { SupportStatusBadge } from "@/app/components/support/supportTicketUi";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/app/components/ui/sheet";
-import {
-  SupportStatusBadge,
-  isSupportNotificationType,
-} from "@/app/components/support/supportTicketUi";
-import { cn } from "@/lib/utils";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/app/components/ui/alert-dialog";
 import { Button } from "@/app/components/ui/button";
-import { Input } from "@/app/components/ui/input";
-import type { SupportTicketStatus } from "@/app/lib/api";
+import { cn } from "@/lib/utils";
 
 type NavOpts = { role?: string; isPlatformAdmin?: boolean };
 
-function filterChipLabel(filter: InboxCategoryFilter, t: TFunction): string {
-  if (filter === "all") return t("notifications.inbox.filter.all");
-  if (filter === "unread") return t("notifications.inbox.filter.unread");
-  return t(`notifications.categories.${filter}`);
+const FOLDERS: readonly NotificationFolder[] = ["inbox", "unread", "starred", "archived"];
+const SEARCH_DEBOUNCE_MS = 350;
+
+function parseFolder(raw: string | null): NotificationFolder {
+  return raw === "unread" || raw === "starred" || raw === "archived" ? raw : "inbox";
 }
 
-function dateGroupLabel(bucket: string, t: TFunction): string {
-  return t(`notifications.inbox.dateGroup.${bucket}`);
+function ticketStatusOf(n: InboxNotification): SupportTicketStatus | null {
+  const s = n.metadata?.status;
+  return typeof s === "string" && ["OPEN", "PENDING", "RESOLVED", "CLOSED"].includes(s)
+    ? (s as SupportTicketStatus)
+    : null;
 }
 
-function NotificationCard({
-  notification,
-  navOpts,
-  onOpenDetail,
-  onAction,
-  onDelete,
+/** Email-style list time: clock time today, short date before. */
+function formatListTime(iso: string, lang: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  try {
+    if (d.toDateString() === now.toDateString()) {
+      return new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" }).format(d);
+    }
+    return new Intl.DateTimeFormat(lang, {
+      day: "numeric",
+      month: "short",
+      ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+    }).format(d);
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+function formatFull(iso: string, lang: string): string {
+  try {
+    return new Intl.DateTimeFormat(lang, { dateStyle: "full", timeStyle: "short" }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+/** Small square icon button with a tooltip label (bulk bar, message bar). */
+function IconAction({
+  icon: Icon,
+  label,
+  onClick,
+  danger,
+  on,
+  pressed,
 }: {
-  notification: InboxNotification;
-  navOpts: NavOpts;
-  onOpenDetail: () => void;
-  onAction: () => void;
-  onDelete: () => void;
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  on?: boolean;
+  pressed?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
-  const category = getNotificationCategory(notification);
-  const style = getNotificationIconStyle(notification);
-  const Icon = style.icon;
-  const actionLabel = inboxNotificationActionLabel(notification, navOpts, t);
-  const hasAction = inboxNotificationHasOpenAction(notification, navOpts);
-  const metaStatus = notification.metadata?.status;
-  const showTicketBadge = isSupportNotificationType(notification.type);
-
   return (
-    <article
-      className={cn(
-        "group relative flex gap-3 px-3.5 py-3.5 transition-colors sm:gap-4 sm:px-5 sm:py-4",
-        notification.read
-          ? "bg-transparent hover:bg-muted/35"
-          : "bg-primary/[0.035] hover:bg-primary/[0.055]",
-        !notification.read &&
-          "before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary",
-      )}
+    <button
+      type="button"
+      className={cn("ct-mail-iconbtn", danger && "ct-mail-iconbtn--danger", on && "ct-mail-iconbtn--on")}
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
     >
-      <div
-        className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11",
-          style.bgClass,
-        )}
-      >
-        <Icon className={cn("h-5 w-5", style.iconClass)} aria-hidden />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-muted/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {inboxNotificationCategoryLabel(category, t)}
-            </span>
-            {showTicketBadge ? (
-              <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide">
-                Ticket
-              </span>
-            ) : null}
-            {typeof metaStatus === "string" &&
-            ["OPEN", "PENDING", "RESOLVED", "CLOSED"].includes(metaStatus) ? (
-              <SupportStatusBadge status={metaStatus as SupportTicketStatus} />
-            ) : null}
-            {!notification.read ? (
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" role="img" aria-label={t("notifications.inbox.unreadBadge")} />
-            ) : null}
-          </div>
-          <div className="flex shrink-0 items-center gap-0.5">
-            <button
-              type="button"
-              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              aria-label={t("notifications.inbox.deleteAria")}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden />
-            </button>
-            <time
-              className="text-[11px] font-medium tabular-nums text-muted-foreground"
-              dateTime={notification.createdAt}
-            >
-              {formatNotificationRelativeTime(notification.createdAt, i18n.language, t)}
-            </time>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="mt-1.5 w-full text-left"
-          onClick={onOpenDetail}
-        >
-          <h3
-            className={cn(
-              "text-sm font-semibold leading-snug sm:text-[0.9375rem]",
-              notification.read ? "text-foreground/90" : "text-foreground",
-            )}
-          >
-            {notification.title}
-          </h3>
-          {notification.message ? (
-            <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-              {notification.message}
-            </p>
-          ) : null}
-        </button>
-
-        {hasAction && actionLabel ? (
-          <Button
-            type="button"
-            size="sm"
-            variant={notification.read ? "outline" : "default"}
-            className="mt-3 h-8 gap-1 px-3 text-xs font-semibold"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAction();
-            }}
-          >
-            {actionLabel}
-            <ChevronRight className="h-3.5 w-3.5 opacity-80" aria-hidden />
-          </Button>
-        ) : (
-          <button
-            type="button"
-            className="mt-2 inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-            onClick={onOpenDetail}
-          >
-            {t("notifications.actions.viewDetails")}
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-          </button>
-        )}
-      </div>
-    </article>
-  );
-}
-
-function NotificationDetailPanel({
-  notification,
-  navOpts,
-  onAction,
-  onDelete,
-}: {
-  notification: InboxNotification;
-  navOpts: NavOpts;
-  onAction: () => void;
-  onDelete: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const category = getNotificationCategory(notification);
-  const style = getNotificationIconStyle(notification);
-  const Icon = style.icon;
-  const actionLabel = inboxNotificationActionLabel(notification, navOpts, t);
-  const hasAction = inboxNotificationHasOpenAction(notification, navOpts);
-
-  return (
-    <div className="flex flex-col">
-      <div className="flex items-start gap-3 border-b border-border px-5 py-5 sm:px-6">
-        <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", style.bgClass)}>
-          <Icon className={cn("h-6 w-6", style.iconClass)} aria-hidden />
-        </div>
-        <div className="min-w-0 flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {inboxNotificationCategoryLabel(category, t)}
-          </span>
-          <h2 className="mt-1 text-lg font-semibold tracking-tight text-foreground">{notification.title}</h2>
-          <time className="mt-1 block text-xs text-muted-foreground" dateTime={notification.createdAt}>
-            {formatNotificationRelativeTime(notification.createdAt, i18n.language, t)}
-          </time>
-        </div>
-      </div>
-      <div className="max-h-[50dvh] overflow-y-auto px-5 py-5 sm:px-6">
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{notification.message}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-4 sm:px-6">
-        {hasAction && actionLabel ? (
-          <Button type="button" className="flex-1 sm:flex-none" onClick={onAction}>
-            {actionLabel}
-            <ChevronRight className="ml-1 h-4 w-4" aria-hidden />
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          className={cn(
-            "gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive",
-            hasAction && actionLabel ? "sm:ml-auto" : "w-full sm:w-auto",
-          )}
-          onClick={onDelete}
-        >
-          <Trash2 className="h-4 w-4" aria-hidden />
-          {t("notifications.inbox.delete")}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function InboxEmptyState() {
-  const { t } = useTranslation();
-  const hint = t("notifications.inbox.emptyHint").trim();
-  const body = t("notifications.inbox.emptyBodyPremium").trim();
-  const description = [body, hint].filter(Boolean).join(" ");
-  return (
-    <DashboardWorkspaceEmptyState
-      icon={<BellRing className="h-5 w-5" aria-hidden />}
-      title={t("notifications.inbox.emptyTitle")}
-      description={description || undefined}
-    />
+      <Icon className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+    </button>
   );
 }
 
@@ -274,308 +123,564 @@ export type NotificationInboxFeedProps = {
   listFilters?: NotificationListFilters;
   pageTitle: string;
   pageSubtitle: string;
-  /** Employee inbox: no card chrome; list sits on the page background at full width. */
+  /** Kept for API compatibility. */
   flushSurface?: boolean;
 };
 
-export function NotificationInboxFeed({
-  enabled,
-  isPlatformAdmin,
-  navRole,
-  listFilters,
-  pageTitle,
-  pageSubtitle,
-  flushSurface = false,
-}: NotificationInboxFeedProps) {
-  const { t } = useTranslation();
+/**
+ * Inbox — email-style, after the user's template, without a sidebar (2026-12-31).
+ * One full-width card: title + Mark all read, folder tabs, toolbar (select all, bulk symbols,
+ * search), one row per notification (checkbox · star · archive · category · subject · time;
+ * unread in bold), numbered pages with ‹ ›. A message opens full width in place of the list
+ * (?message=<id>) with its actions as symbols in the top bar and ‹ › to the previous / next one.
+ */
+export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listFilters, pageTitle }: NotificationInboxFeedProps) {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navOpts: NavOpts = { role: navRole, isPlatformAdmin };
 
-  const [categoryFilter, setCategoryFilter] = useState<InboxCategoryFilter>("all");
+  const folder = parseFolder(searchParams.get("folder"));
+  const messageId = searchParams.get("message");
+
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
-  const [detailNotification, setDetailNotification] = useState<InboxNotification | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
+  /** Cursor that starts each visited page; index 0 = page 1. */
+  const [pageCursors, setPageCursors] = useState<(string | undefined)[]>([undefined]);
+  const [page, setPage] = useState(0);
+  const openedFromListRef = useRef(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const messageHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (searchInput === appliedSearch) return;
+    const id = window.setTimeout(() => setAppliedSearch(searchInput), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(id);
+  }, [searchInput, appliedSearch]);
+
+  // A new folder or search starts again at page 1 with a clean selection.
+  useEffect(() => {
+    setPage(0);
+    setPageCursors([undefined]);
+    setSelected(new Set());
+  }, [folder, appliedSearch]);
 
   const mergedFilters = useMemo((): NotificationListFilters | undefined => {
-    const base = { ...listFilters };
+    const base: NotificationListFilters = { ...listFilters };
     if (appliedSearch.trim()) base.q = appliedSearch.trim();
+    if (folder !== "inbox") base.folder = folder;
+    const cursor = pageCursors[page];
+    if (cursor) base.cursor = cursor;
     return Object.keys(base).length ? base : undefined;
-  }, [listFilters, appliedSearch]);
+  }, [listFilters, appliedSearch, folder, pageCursors, page]);
 
-  const {
-    unreadCount,
-    items,
-    loading,
-    listError,
-    nextCursor,
-    loadNotifications,
-    markRead,
-    markAllRead,
-    deleteNotification,
-  } = useNotifications({
-    enabled,
-    loadList: true,
-    listFilters: mergedFilters,
-  });
+  const { unreadCount, items, loading, listError, nextCursor, loadNotifications, markRead, markAllRead, applyAction } =
+    useNotifications({ enabled, loadList: true, listFilters: mergedFilters });
 
-  const rawList = items ?? [];
-  const filteredList = useMemo(
-    () => filterInboxNotifications(rawList, categoryFilter),
-    [rawList, categoryFilter],
-  );
-  const grouped = useMemo(() => groupNotificationsByDate(filteredList), [filteredList]);
+  const list = useMemo(() => items ?? [], [items]);
+  const messageIndex = messageId ? list.findIndex((n) => n.id === messageId) : -1;
+  const message = messageIndex >= 0 ? list[messageIndex] : null;
 
-  const isInitialLoad = loading && rawList.length === 0 && !listError;
-  const isRefreshing = loading && rawList.length > 0;
-  const shownCount = rawList.length;
-  const hasMore = Boolean(nextCursor);
-  const showLoadError = Boolean(listError) && rawList.length === 0 && !loading;
-  const showInconsistentUnreadEmpty =
-    !loading && !listError && rawList.length === 0 && unreadCount > 0;
+  // Drop selected ids that left the list (archived elsewhere, deleted, other page).
+  useEffect(() => {
+    setSelected((prev) => {
+      if (prev.size === 0) return prev;
+      const present = new Set(list.map((n) => n.id));
+      const next = new Set([...prev].filter((id) => present.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [list]);
 
-  const openAction = (n: InboxNotification) => {
-    void markRead(n.id);
+  // Opening a message marks it read and puts focus on its subject.
+  useEffect(() => {
+    if (!message) return;
+    if (!message.read) void markRead(message.id);
+    window.scrollTo({ top: 0 });
+    messageHeadingRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened message
+  }, [message?.id]);
+
+  const setFolder = (next: NotificationFolder) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "inbox") params.delete("folder");
+    else params.set("folder", next);
+    params.delete("message");
+    setSearchParams(params, { replace: true });
+  };
+
+  const openMessage = (id: string, viaList = true) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("message", id);
+    if (viaList) {
+      openedFromListRef.current = true;
+      setSearchParams(params);
+    } else {
+      // ‹ › between messages: replace, so Back still returns to the list in one step.
+      setSearchParams(params, { replace: true });
+    }
+  };
+
+  const closeMessage = () => {
+    if (openedFromListRef.current) {
+      openedFromListRef.current = false;
+      navigate(-1);
+      return;
+    }
+    const params = new URLSearchParams(searchParams);
+    params.delete("message");
+    setSearchParams(params, { replace: true });
+  };
+
+  const goToPage = (index: number) => {
+    if (index < 0 || index >= pageCursors.length) return;
+    setSelected(new Set());
+    setPage(index);
+    window.scrollTo({ top: 0 });
+  };
+
+  const goNextPage = () => {
+    if (!nextCursor) return;
+    setPageCursors((prev) => {
+      const next = prev.slice(0, page + 1);
+      next.push(nextCursor);
+      return next;
+    });
+    setSelected(new Set());
+    setPage((p) => p + 1);
+    window.scrollTo({ top: 0 });
+  };
+
+  const run = async (ids: string[], action: NotificationBulkAction) => {
+    if (ids.length === 0) return;
+    const ok = await applyAction(ids, action);
+    if (!ok) {
+      toast.error(t("notifications.mail.actionFailed"));
+      return;
+    }
+    if (action === "archive") {
+      toast.success(t("notifications.mail.toastArchived", { count: ids.length }), {
+        action: { label: t("notifications.mail.undo"), onClick: () => void applyAction(ids, "unarchive") },
+      });
+    } else if (action === "unarchive") {
+      toast.success(t("notifications.mail.toastUnarchived", { count: ids.length }));
+    } else if (action === "delete") {
+      toast.success(t("notifications.mail.toastDeleted", { count: ids.length }));
+    }
+  };
+
+  const runOnMessage = async (n: InboxNotification, action: NotificationBulkAction) => {
+    // Return to the list first when the action takes the message out of view (or out of this folder).
+    const leaves =
+      action === "archive" ||
+      action === "unarchive" ||
+      action === "delete" ||
+      action === "unread" ||
+      (action === "unstar" && folder === "starred");
+    if (leaves) closeMessage();
+    await run([n.id], action);
+  };
+
+  const selectedIds = [...selected];
+  const allSelected = list.length > 0 && selected.size === list.length;
+  const someSelected = selected.size > 0 && !allSelected;
+  const selectedItems = list.filter((n) => selected.has(n.id));
+  const anyUnreadSelected = selectedItems.some((n) => !n.read);
+  const anyStarredSelected = selectedItems.some((n) => n.starred);
+
+  const isInitialLoad = loading && list.length === 0 && !listError;
+  const isRefreshing = loading && list.length > 0;
+  const searching = appliedSearch.trim().length > 0;
+  const folderLabel = (f: NotificationFolder) => t(`notifications.mail.folders.${f}`);
+  const title = isPlatformAdmin ? pageTitle : t("notifications.inbox.badge");
+  const pageCount = pageCursors.length + (nextCursor && page === pageCursors.length - 1 ? 1 : 0);
+  const showPager = page > 0 || Boolean(nextCursor);
+
+  /* —— Opened message: full width, actions as symbols in the top bar —— */
+  const renderMessage = (n: InboxNotification) => {
+    const category = getNotificationCategory(n);
+    const style = getNotificationIconStyle(n);
+    const Icon = style.icon;
+    const actionLabel = inboxNotificationActionLabel(n, navOpts, t);
+    const hasAction = inboxNotificationHasOpenAction(n, navOpts) && Boolean(actionLabel);
+    const status = ticketStatusOf(n);
     const dest = resolveInboxNotificationDestination(n, navOpts);
-    if (dest) navigate(dest);
-  };
+    const prev = messageIndex > 0 ? list[messageIndex - 1] : null;
+    const next = messageIndex < list.length - 1 ? list[messageIndex + 1] : null;
 
-  const openDetail = (n: InboxNotification) => {
-    if (!n.read) void markRead(n.id);
-    setDetailNotification(n);
-  };
-
-  const handleDelete = (n: InboxNotification) => {
-    void deleteNotification(n.id);
-    if (detailNotification?.id === n.id) setDetailNotification(null);
-  };
-
-  return (
-    <div
-      className={cn(
-        "mx-auto w-full min-w-0 space-y-4 pb-8 sm:space-y-5 caretip-mobile-notifications-inbox",
-        flushSurface ? "max-w-none" : "max-w-3xl",
-      )}
-    >
-      {/* Header */}
-      <BusinessModuleWorkspaceHeader
-        personality="notifications"
-        badge={t("notifications.inbox.badge")}
-        icon={Bell}
-        title={pageTitle}
-        subtitle={pageSubtitle}
-        actions={
-          unreadCount > 0 ? (
-            <Button
+    return (
+      <div className="ct-mail-message">
+        <div className="ct-mail-message__bar">
+          <IconAction icon={ArrowLeft} label={t("notifications.mail.back")} onClick={closeMessage} />
+          <div className="ct-mail-message__tools" role="toolbar" aria-label={t("notifications.mail.actionsLabel")}>
+            {n.archived ? (
+              <IconAction icon={ArchiveRestore} label={t("notifications.mail.unarchive")} onClick={() => void runOnMessage(n, "unarchive")} />
+            ) : (
+              <IconAction icon={Archive} label={t("notifications.mail.archive")} onClick={() => void runOnMessage(n, "archive")} />
+            )}
+            <IconAction icon={Mail} label={t("notifications.mail.markUnread")} onClick={() => void runOnMessage(n, "unread")} />
+            <IconAction
+              icon={Star}
+              label={n.starred ? t("notifications.mail.unstar") : t("notifications.mail.star")}
+              onClick={() => void runOnMessage(n, n.starred ? "unstar" : "star")}
+              on={Boolean(n.starred)}
+              pressed={Boolean(n.starred)}
+            />
+            <IconAction icon={Trash2} label={t("notifications.inbox.delete")} onClick={() => setConfirmDelete([n.id])} danger />
+          </div>
+          <div className="ct-mail-message__nav">
+            <span className="ct-mail-message__position">
+              {t("notifications.mail.position", { index: messageIndex + 1, total: list.length })}
+            </span>
+            <button
               type="button"
-              variant="outline"
-              size="sm"
-              className={cn(
-                "w-full shrink-0 gap-1.5 sm:w-auto",
-                !flushSurface &&
-                  "border-white/25 bg-white/10 text-white hover:bg-white/15 hover:text-white",
-              )}
-              onClick={() => void markAllRead()}
+              className="ct-mail-iconbtn"
+              disabled={!prev}
+              onClick={() => prev && openMessage(prev.id, false)}
+              aria-label={t("notifications.mail.prevMessage")}
+              title={t("notifications.mail.prevMessage")}
             >
-              <CheckCheck className="h-4 w-4" aria-hidden />
-              {t("notifications.inbox.markAllRead")}
-            </Button>
-          ) : undefined
-        }
-      />
-      <p className="text-sm font-medium text-muted-foreground">
-        {t("notifications.inbox.statsLine", {
-          unread: unreadCount,
-          shown: shownCount,
-          more: hasMore ? "+" : "",
-        })}
-      </p>
-
-      <div
-        className={cn(
-          "inbox-feed-panel",
-          flushSurface
-            ? "w-full overflow-visible rounded-none border-0 bg-transparent shadow-none"
-            : "overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm",
-        )}
-      >
-        <div className="border-b border-border/70 px-3.5 py-3.5 sm:px-5 sm:py-4">
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setAppliedSearch(searchInput);
-            }}
-          >
-            <div className="relative min-w-0 flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                className="h-10 border-border/70 bg-background/70 pl-9"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder={t("notifications.inbox.searchPlaceholder")}
-                aria-label={t("notifications.inbox.searchAria")}
-              />
-            </div>
-            <Button type="submit" variant="secondary" size="sm" className="h-10 shrink-0 px-4">
-              {t("notifications.inbox.search")}
-            </Button>
-          </form>
-
-          <div className="mt-3 flex gap-2 overflow-x-auto snap-x snap-mandatory scroll-px-1 pb-0.5 [-webkit-overflow-scrolling:touch] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {INBOX_FILTER_CHIPS.map((chip) => {
-              const active = categoryFilter === chip;
-              const chipUnread = chip === "unread" ? unreadCount : 0;
-              return (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => setCategoryFilter(chip)}
-                  className={cn(
-                    "inline-flex min-h-[40px] shrink-0 snap-start touch-manipulation items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-                    active
-                      ? "border-primary/40 bg-primary text-primary-foreground shadow-sm"
-                      : "border-border/70 bg-background/50 text-muted-foreground hover:border-border hover:text-foreground",
-                  )}
-                >
-                  {filterChipLabel(chip, t)}
-                  {chip === "unread" && chipUnread > 0 ? (
-                    <span
-                      className={cn(
-                        "rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
-                        active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-primary/15 text-primary",
-                      )}
-                    >
-                      {chipUnread > 99 ? "99+" : chipUnread}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
+              <ChevronLeft className="h-5 w-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="ct-mail-iconbtn"
+              disabled={!next}
+              onClick={() => next && openMessage(next.id, false)}
+              aria-label={t("notifications.mail.nextMessage")}
+              title={t("notifications.mail.nextMessage")}
+            >
+              <ChevronRight className="h-5 w-5" aria-hidden />
+            </button>
           </div>
         </div>
 
-        {isRefreshing ? (
-          <div
-            className="flex items-center justify-center gap-2 border-b border-border/60 bg-muted/25 px-3 py-2 text-xs font-medium text-muted-foreground"
-            role="status"
-            aria-live="polite"
-          >
-            <InlineSpinner />
-            {t("dashboard.refresh.updating")}
+        <article className="ct-mail-message__article" aria-labelledby="mail-message-subject">
+          <header className="ct-mail-message__head">
+            <span className={cn("ct-mail-message__icon", style.bgClass)} aria-hidden>
+              <Icon className={cn("h-5 w-5", style.iconClass)} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 id="mail-message-subject" ref={messageHeadingRef} tabIndex={-1} className="ct-mail-message__subject">
+                {n.title}
+              </h2>
+              <p className="ct-mail-message__from">
+                <span>CareTip · {inboxNotificationCategoryLabel(category, t)}</span>
+                {status ? <SupportStatusBadge status={status} /> : null}
+              </p>
+            </div>
+            <time className="ct-mail-message__date" dateTime={n.createdAt}>
+              <span>{formatFull(n.createdAt, i18n.language)}</span>
+              <span className="ct-mail-message__ago">{formatNotificationRelativeTime(n.createdAt, i18n.language, t)}</span>
+            </time>
+          </header>
+
+          <div className="ct-mail-message__body">
+            {n.message ? (
+              <p className="ct-mail-message__text">{n.message}</p>
+            ) : (
+              <p className="ct-mail-message__text ct-mail-message__text--empty">{t("notifications.inbox.noMessage")}</p>
+            )}
+            {hasAction ? (
+              <Button type="button" className="ct-mail-btn ct-mail-message__cta" onClick={() => dest && navigate(dest)}>
+                {actionLabel}
+                <ChevronRight className="h-4 w-4" aria-hidden />
+              </Button>
+            ) : null}
+          </div>
+        </article>
+      </div>
+    );
+  };
+
+  /* —— List —— */
+  const emptyCopy =
+    folder === "starred"
+      ? { title: t("notifications.mail.emptyStarredTitle"), body: t("notifications.mail.emptyStarredBody"), icon: Star }
+      : folder === "archived"
+        ? { title: t("notifications.mail.emptyArchivedTitle"), body: t("notifications.mail.emptyArchivedBody"), icon: Archive }
+        : folder === "unread"
+          ? { title: t("notifications.inbox.allCaughtUp"), body: t("notifications.mail.emptyUnreadBody"), icon: MailOpen }
+          : { title: t("notifications.inbox.emptyTitle"), body: t("notifications.inbox.emptyBody"), icon: Inbox };
+
+  const listView = (
+    <>
+      <div className="ct-mail-toolbar">
+        <label className="ct-mail-check">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            ref={(el) => {
+              if (el) el.indeterminate = someSelected;
+            }}
+            onChange={() => setSelected(allSelected ? new Set() : new Set(list.map((n) => n.id)))}
+            aria-label={t("notifications.mail.selectAll")}
+            disabled={list.length === 0}
+          />
+        </label>
+        {selected.size > 0 ? (
+          <div className="ct-mail-bulk" role="toolbar" aria-label={t("notifications.mail.bulkLabel")}>
+            {folder === "archived" ? (
+              <IconAction icon={ArchiveRestore} label={t("notifications.mail.unarchive")} onClick={() => void run(selectedIds, "unarchive")} />
+            ) : (
+              <IconAction icon={Archive} label={t("notifications.mail.archive")} onClick={() => void run(selectedIds, "archive")} />
+            )}
+            {anyUnreadSelected ? (
+              <IconAction icon={MailOpen} label={t("notifications.mail.markRead")} onClick={() => void run(selectedIds, "read")} />
+            ) : (
+              <IconAction icon={Mail} label={t("notifications.mail.markUnread")} onClick={() => void run(selectedIds, "unread")} />
+            )}
+            <IconAction
+              icon={Star}
+              label={anyStarredSelected ? t("notifications.mail.unstar") : t("notifications.mail.star")}
+              onClick={() => void run(selectedIds, anyStarredSelected ? "unstar" : "star")}
+            />
+            <IconAction icon={Trash2} label={t("notifications.inbox.delete")} onClick={() => setConfirmDelete(selectedIds)} danger />
+            <span className="ct-mail-bulk__count">{t("notifications.mail.selectedCount", { count: selected.size })}</span>
           </div>
         ) : null}
-
-        {isInitialLoad ? (
-          <NotificationInboxListSkeleton rows={5} className="rounded-none border-0 shadow-none" />
-        ) : showLoadError || showInconsistentUnreadEmpty ? (
-          <div className="px-6 py-12 text-center">
-            <Bell className="mx-auto mb-2 h-7 w-7 text-muted-foreground/60" aria-hidden />
-            <p className="text-sm font-medium text-foreground">
-              {t("notifications.inbox.loadErrorTitle")}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {listError?.trim() || t("notifications.inbox.loadError")}
-              {showInconsistentUnreadEmpty
-                ? ` ${t("notifications.inbox.loadErrorUnreadHint", { count: unreadCount })}`
-                : ""}
-            </p>
-            <Button
+        <form
+          className="ct-mail-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setAppliedSearch(searchInput);
+          }}
+        >
+          <Search className="ct-mail-search__icon h-4 w-4" aria-hidden />
+          <input
+            ref={searchRef}
+            type="search"
+            className="ct-mail-search__input"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t("notifications.inbox.searchPlaceholder")}
+            aria-label={t("notifications.inbox.searchAria")}
+            enterKeyHint="search"
+          />
+          {searchInput ? (
+            <button
               type="button"
-              variant="outline"
-              size="sm"
-              className="mt-4"
-              onClick={() => void loadNotifications({ reset: true })}
+              className="ct-mail-search__clear"
+              onClick={() => {
+                setSearchInput("");
+                setAppliedSearch("");
+                searchRef.current?.focus();
+              }}
+              aria-label={t("notifications.inbox.clearSearch")}
             >
-              {t("notifications.inbox.retry")}
-            </Button>
-          </div>
-        ) : filteredList.length === 0 ? (
-          rawList.length === 0 ? (
-            <div className="px-6 py-12">
-              <InboxEmptyState />
-            </div>
-          ) : (
-            <div className="px-6 py-12 text-center">
-              <Bell className="mx-auto mb-2 h-7 w-7 text-muted-foreground/60" aria-hidden />
-              <p className="text-sm font-medium text-foreground">{t("notifications.inbox.filterEmptyTitle")}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t("notifications.inbox.filterEmptyBody")}</p>
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="mt-2"
-                onClick={() => setCategoryFilter("all")}
-              >
-                {t("notifications.inbox.clearFilters")}
-              </Button>
-            </div>
-          )
-        ) : (
-          <div>
-            {grouped.map(({ bucket, items: bucketItems }, groupIndex) => (
-              <section
-                key={bucket}
-                aria-label={dateGroupLabel(bucket, t)}
-                className={cn(groupIndex > 0 && "border-t border-border/60")}
-              >
-                <h2 className="bg-muted/20 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:px-5">
-                  {dateGroupLabel(bucket, t)}
-                </h2>
-                <ul className="divide-y divide-border/60">
-                  {bucketItems.map((n) => (
-                    <li key={n.id}>
-                      <NotificationCard
-                        notification={n}
-                        navOpts={navOpts}
-                        onOpenDetail={() => openDetail(n)}
-                        onAction={() => openAction(n)}
-                        onDelete={() => handleDelete(n)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
+        </form>
       </div>
 
-      {nextCursor ? (
-        <div className="flex justify-center pt-1">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={loading}
-            className="min-w-[10rem]"
-            onClick={() => void loadNotifications({ append: true, cursor: nextCursor })}
-          >
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}
-            {t("notifications.inbox.loadMore")}
-          </Button>
+      {isRefreshing ? (
+        <div className="ct-mail-refresh" role="status" aria-live="polite">
+          <InlineSpinner />
+          {t("dashboard.refresh.updating")}
         </div>
       ) : null}
 
-      <Sheet open={Boolean(detailNotification)} onOpenChange={(open) => !open && setDetailNotification(null)}>
-        <SheetContent side="bottom" className="max-h-[88dvh] rounded-t-2xl px-0 pb-8">
-          <SheetHeader className="sr-only">
-            <SheetTitle>{t("notifications.inbox.detailTitle")}</SheetTitle>
-          </SheetHeader>
-          {detailNotification ? (
-            <NotificationDetailPanel
-              notification={detailNotification}
-              navOpts={navOpts}
-              onAction={() => {
-                setDetailNotification(null);
-                openAction(detailNotification);
+      {isInitialLoad ? (
+        <NotificationInboxListSkeleton rows={8} className="rounded-none border-0 shadow-none" />
+      ) : listError && list.length === 0 ? (
+        <div className="ct-mail-empty">
+          <span className="ct-mail-empty__icon" aria-hidden>
+            <Inbox className="h-5 w-5" />
+          </span>
+          <p className="ct-mail-empty__title">{t("notifications.inbox.loadErrorTitle")}</p>
+          <p className="ct-mail-empty__body">{listError}</p>
+          <Button type="button" variant="outline" className="ct-mail-btn" onClick={() => void loadNotifications({ reset: true })}>
+            {t("notifications.inbox.retry")}
+          </Button>
+        </div>
+      ) : list.length === 0 ? (
+        <div className="ct-mail-empty">
+          <span className="ct-mail-empty__icon" aria-hidden>
+            {searching ? <Search className="h-5 w-5" /> : <emptyCopy.icon className="h-5 w-5" />}
+          </span>
+          <p className="ct-mail-empty__title">
+            {searching ? t("notifications.inbox.searchEmptyTitle", { query: appliedSearch.trim() }) : emptyCopy.title}
+          </p>
+          <p className="ct-mail-empty__body">{searching ? t("notifications.inbox.searchEmptyBody") : emptyCopy.body}</p>
+        </div>
+      ) : (
+        <ul className="ct-mail-rows" aria-label={folderLabel(folder)}>
+          {list.map((n) => {
+            const unread = !n.read;
+            const isSelected = selected.has(n.id);
+            return (
+              <li key={n.id} className={cn("ct-mail-row", unread && "ct-mail-row--unread", isSelected && "ct-mail-row--selected")}>
+                <label className="ct-mail-check">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() =>
+                      setSelected((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(n.id)) next.delete(n.id);
+                        else next.add(n.id);
+                        return next;
+                      })
+                    }
+                    aria-label={`${t("notifications.mail.select")}: ${n.title}`}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={cn("ct-mail-symbol", n.starred && "ct-mail-symbol--on")}
+                  onClick={() => void run([n.id], n.starred ? "unstar" : "star")}
+                  aria-pressed={Boolean(n.starred)}
+                  aria-label={`${n.starred ? t("notifications.mail.unstar") : t("notifications.mail.star")}: ${n.title}`}
+                  title={n.starred ? t("notifications.mail.unstar") : t("notifications.mail.star")}
+                >
+                  <Star className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className="ct-mail-symbol ct-mail-symbol--archive"
+                  onClick={() => void run([n.id], n.archived ? "unarchive" : "archive")}
+                  aria-label={`${n.archived ? t("notifications.mail.unarchive") : t("notifications.mail.archive")}: ${n.title}`}
+                  title={n.archived ? t("notifications.mail.unarchive") : t("notifications.mail.archive")}
+                >
+                  {n.archived ? (
+                    <ArchiveRestore className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                  ) : (
+                    <Archive className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                  )}
+                </button>
+                <button type="button" className="ct-mail-row__open" onClick={() => openMessage(n.id)}>
+                  <span className="ct-mail-row__category">{inboxNotificationCategoryLabel(getNotificationCategory(n), t)}</span>
+                  <span className="ct-mail-row__subject">
+                    {unread ? <span className="sr-only">{t("notifications.inbox.unreadBadge")}: </span> : null}
+                    {n.title}
+                  </span>
+                  <time className="ct-mail-row__time" dateTime={n.createdAt}>
+                    {formatListTime(n.createdAt, i18n.language)}
+                  </time>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {showPager && list.length > 0 ? (
+        <nav className="ct-mail-pager" aria-label={t("notifications.mail.pagination")}>
+          <button
+            type="button"
+            className="ct-mail-page ct-mail-page--arrow"
+            disabled={page === 0 || loading}
+            onClick={() => goToPage(page - 1)}
+            aria-label={t("notifications.mail.prevPage")}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+          </button>
+          {Array.from({ length: pageCount }, (_, i) => {
+            const isNext = i === pageCursors.length; // the page reachable via nextCursor
+            return (
+              <button
+                key={i}
+                type="button"
+                className={cn("ct-mail-page", i === page && "ct-mail-page--current")}
+                aria-current={i === page ? "page" : undefined}
+                aria-label={t("notifications.mail.pageLabel", { page: i + 1 })}
+                disabled={loading}
+                onClick={() => (isNext ? goNextPage() : goToPage(i))}
+              >
+                {i + 1}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className="ct-mail-page ct-mail-page--arrow"
+            disabled={!nextCursor || loading}
+            onClick={goNextPage}
+            aria-label={t("notifications.mail.nextPage")}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
+        </nav>
+      ) : null}
+    </>
+  );
+
+  const messageMissing = Boolean(messageId) && !message && !isInitialLoad;
+
+  return (
+    <div className="ct-mail">
+      <header className="ct-mail-head">
+        <h1 className="ct-mail-head__title">
+          <Inbox className="h-6 w-6 shrink-0" aria-hidden />
+          {title}
+          {unreadCount > 0 ? <span className="ct-mail-head__count">({unreadCount > 99 ? "99+" : unreadCount})</span> : null}
+        </h1>
+        {unreadCount > 0 ? (
+          <Button type="button" variant="outline" className="ct-mail-btn" onClick={() => void markAllRead()}>
+            <CheckCheck className="h-4 w-4" aria-hidden />
+            {t("notifications.inbox.markAllRead")}
+          </Button>
+        ) : null}
+      </header>
+
+      <nav className="ct-mail-tabs" aria-label={t("notifications.mail.foldersLabel")}>
+        {FOLDERS.map((f) => (
+          <button
+            key={f}
+            type="button"
+            className={cn("ct-mail-tab", folder === f && "ct-mail-tab--active")}
+            aria-current={folder === f ? "page" : undefined}
+            onClick={() => setFolder(f)}
+          >
+            {folderLabel(f)}
+          </button>
+        ))}
+      </nav>
+
+      <section className="ct-mail-main" aria-label={folderLabel(folder)}>
+        {message ? (
+          renderMessage(message)
+        ) : messageMissing ? (
+          <div className="ct-mail-empty">
+            <span className="ct-mail-empty__icon" aria-hidden>
+              <Inbox className="h-5 w-5" />
+            </span>
+            <p className="ct-mail-empty__title">{t("notifications.mail.messageMissing")}</p>
+            <Button type="button" variant="outline" className="ct-mail-btn" onClick={closeMessage}>
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+              {t("notifications.mail.back")}
+            </Button>
+          </div>
+        ) : (
+          listView
+        )}
+      </section>
+
+      <AlertDialog open={confirmDelete !== null} onOpenChange={(open) => !open && setConfirmDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("notifications.mail.deleteTitle", { count: confirmDelete?.length ?? 1 })}</AlertDialogTitle>
+            <AlertDialogDescription>{t("notifications.mail.deleteBody")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("notifications.mail.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                const ids = confirmDelete ?? [];
+                setConfirmDelete(null);
+                if (message && ids.includes(message.id)) closeMessage();
+                void run(ids, "delete");
               }}
-              onDelete={() => handleDelete(detailNotification)}
-            />
-          ) : null}
-        </SheetContent>
-      </Sheet>
+            >
+              {t("notifications.inbox.delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

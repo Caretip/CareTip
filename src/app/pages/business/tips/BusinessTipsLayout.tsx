@@ -1,4 +1,5 @@
 import { Outlet, useLocation } from "react-router";
+import { BusinessModuleSectionTabs } from "@/app/components/business/BusinessModuleSectionTabs";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Coins, HandCoins } from "lucide-react";
@@ -59,6 +60,7 @@ export function BusinessTipsLayout() {
   return (
     <div className={businessUi.modulePageShell}>
       <div className={businessUi.modulePageContained}>
+        <BusinessModuleSectionTabs groupId="tips" />
         {isAnalytics ? (
           <PremiumModuleFeatureGate featureKey="advancedAnalytics">{moduleContent}</PremiumModuleFeatureGate>
         ) : (

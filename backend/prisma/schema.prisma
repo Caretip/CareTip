@@ -550,6 +550,10 @@ model Notification {
    */
   channels  String[]             @default(["in_app"])
   readAt    DateTime?            @map("read_at")
+  /** Moved out of the inbox by the user (Archive folder). Archiving also marks the item read. */
+  archivedAt DateTime?           @map("archived_at")
+  /** Starred by the user (Starred folder). */
+  starredAt DateTime?            @map("starred_at")
   /**
    * Optional dedupe key per user (e.g. tip:id:employee:userId).
    */

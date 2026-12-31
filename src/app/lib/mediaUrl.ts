@@ -12,20 +12,28 @@ import { normalizeSupabasePublicStorageUrl } from "./normalizeSupabaseStorageUrl
 export function resolveMediaUrl(url: string | null | undefined): string | undefined {
   if (url == null || String(url).trim() === "") return undefined;
   const s = String(url).trim();
+  const isDev = typeof import.meta.env !== "undefined" && Boolean(import.meta.env.DEV);
+
+  // Local dev without Supabase keys stores uploads on the API disk (backend upload.service fallback).
+  // Serve those through the Vite /uploads proxy instead of hiding them, or a fresh upload "succeeds"
+  // and still shows initials. Production keeps hiding disk URLs (stale Render paths that 404).
+  if (isDev) {
+    if (s.startsWith("/uploads/")) return s;
+    if (/^https?:\/\//i.test(s)) {
+      try {
+        const parsed = new URL(s);
+        if (parsed.pathname.startsWith("/uploads/")) return `${parsed.pathname}${parsed.search}`;
+      } catch {
+        /* fall through */
+      }
+    }
+  }
 
   if (isBrokenLegacyApiDiskMediaUrl(s)) {
     return undefined;
   }
 
   if (/^https?:\/\//i.test(s)) {
-    try {
-      const parsed = new URL(s);
-      if (parsed.pathname.startsWith("/uploads/") && typeof import.meta.env !== "undefined" && import.meta.env.DEV) {
-        return `${parsed.pathname}${parsed.search}`;
-      }
-    } catch {
-      return normalizeSupabasePublicStorageUrl(s);
-    }
     return normalizeSupabasePublicStorageUrl(s);
   }
 

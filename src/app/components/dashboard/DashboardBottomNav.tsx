@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 
 export type DashboardBottomNavItem = {
   id: string;
+  /** The sidebar entry this tab stands for; that entry is left out of the More sheet. */
+  navEntryId: string;
   labelKey: string;
   href: string;
   icon: CareIconName;
@@ -18,14 +20,15 @@ export type DashboardBottomNavItem = {
 
 type DashboardBottomNavProps = {
   items: readonly DashboardBottomNavItem[];
-  /** Opens the full navigation drawer (all sections, quick start, sign out). */
+  /** Opens the More sheet (secondary destinations, quick start, sign out). */
   onMoreClick: () => void;
   moreOpen: boolean;
 };
 
 /**
  * Mobile / tablet primary navigation (below lg). Four primary destinations + "More",
- * which opens the existing drawer so every sidebar entry stays reachable.
+ * which opens a bottom sheet with the remaining (secondary) destinations.
+ * "More" reads as active while the sheet is open or the current page is one of them.
  */
 export function DashboardBottomNav({ items, onMoreClick, moreOpen }: DashboardBottomNavProps) {
   const { t } = useTranslation();

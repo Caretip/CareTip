@@ -30,16 +30,22 @@ export function EmployeeSidebarNav({
   entitlementsReady,
   tier,
   onNavigate,
+  entries = employeeDashboardNavEntries,
+  replaceNavigation = false,
 }: {
   entitlementsReady: boolean;
   tier: BusinessSubscriptionTier | undefined | null;
   onNavigate?: () => void;
+  /** Defaults to the full sidebar list; the mobile More sheet passes only secondary entries. */
+  entries?: readonly EmployeeDashboardNavEntry[];
+  /** Replace the current history entry (the More sheet adds one so Android back can close it). */
+  replaceNavigation?: boolean;
 }) {
   const { pathname, pending: navPending } = useSidebarNavigationPath();
 
   return (
     <ul className="space-y-0.5">
-      {employeeDashboardNavEntries.map((entry) => {
+      {entries.map((entry) => {
         if (entry.type === "action" && entry.action === "productFeedback") {
           return (
             <ProductFeedbackSidebarNavItem
@@ -61,6 +67,7 @@ export function EmployeeSidebarNav({
               entitlementsReady={entitlementsReady}
               tier={tier}
               onNavigate={onNavigate}
+              replaceNavigation={replaceNavigation}
             />
           );
         }
@@ -72,6 +79,7 @@ export function EmployeeSidebarNav({
             pathname={pathname}
             navPending={navPending}
             onNavigate={onNavigate}
+            replaceNavigation={replaceNavigation}
           />
         );
       })}
@@ -86,6 +94,7 @@ function EmployeeSidebarLink({
   entitlementsReady,
   tier,
   onNavigate,
+  replaceNavigation,
 }: {
   entry: Extract<EmployeeDashboardNavEntry, { type: "link" }>;
   pathname: string;
@@ -93,6 +102,7 @@ function EmployeeSidebarLink({
   entitlementsReady: boolean;
   tier: BusinessSubscriptionTier | undefined | null;
   onNavigate?: () => void;
+  replaceNavigation?: boolean;
 }) {
   const { t } = useTranslation();
   const isActive = isEmployeeDashboardNavActive(entry.href, pathname);
@@ -102,6 +112,7 @@ function EmployeeSidebarLink({
     <li>
       <PrefetchLink
         to={entry.href}
+        replace={replaceNavigation}
         onPointerDown={() => warmSidebarDestination(entry.href)}
         onClick={onNavigate}
         className={cn(
@@ -137,11 +148,13 @@ function EmployeeSidebarGroup({
   pathname,
   navPending,
   onNavigate,
+  replaceNavigation,
 }: {
   entry: Extract<EmployeeDashboardNavEntry, { type: "group" }>;
   pathname: string;
   navPending: boolean;
   onNavigate?: () => void;
+  replaceNavigation?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -182,7 +195,7 @@ function EmployeeSidebarGroup({
           setExpanded(true);
           if (!groupActive) {
             warmSidebarDestination(entry.defaultHref);
-            navigate(entry.defaultHref);
+            navigate(entry.defaultHref, { replace: replaceNavigation });
           }
         }}
       >
@@ -205,6 +218,7 @@ function EmployeeSidebarGroup({
               <li key={child.href}>
                 <PrefetchLink
                   to={child.href}
+                  replace={replaceNavigation}
                   onPointerDown={() => warmSidebarDestination(child.href)}
                   onClick={onNavigate}
                   className={cn(

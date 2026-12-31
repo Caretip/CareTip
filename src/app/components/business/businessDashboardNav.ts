@@ -5,7 +5,6 @@ import {
   type BusinessSubscriptionTier,
   type FeatureKey,
 } from "@/app/lib/subscriptionCapabilities";
-import { BUSINESS_SETTINGS_SECTIONS } from "./settings/businessSettingsSections";
 
 export const BUSINESS_DASHBOARD_HOME_HREF = "/dashboard" as const;
 
@@ -155,11 +154,8 @@ export const stripeSubNavItems = [
   { labelKey: "business.stripe.nav.disputes", href: `${STRIPE_BASE}/disputes` },
 ] as const;
 
-const settingsSidebarChildren: readonly BusinessSidebarChildNavItem[] =
-  BUSINESS_SETTINGS_SECTIONS.map((section) => ({
-    labelKey: section.labelKey,
-    href: `/dashboard/settings?section=${section.id}`,
-  }));
+/** Settings is one destination: its sections are switched by the selector on the page itself. */
+export const BUSINESS_SETTINGS_HREF = "/dashboard/settings" as const;
 
 /** Collapsible sidebar navigation tree (single source of truth for business dashboard IA). */
 export const businessSidebarNavEntries: readonly BusinessSidebarNavEntry[] = [
@@ -227,12 +223,11 @@ export const businessSidebarNavEntries: readonly BusinessSidebarNavEntry[] = [
     children: billingSubNavItems,
   },
   {
-    type: "group",
+    type: "link",
     id: "settings",
     labelKey: "dashboardNav.business.settings",
+    href: BUSINESS_SETTINGS_HREF,
     icon: "settings",
-    defaultHref: "/dashboard/settings?section=general",
-    children: settingsSidebarChildren,
   },
   {
     type: "action",

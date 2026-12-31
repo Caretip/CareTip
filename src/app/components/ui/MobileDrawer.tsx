@@ -18,7 +18,23 @@ type MobileDrawerProps = {
   /** Defaults to left slide-in panel. */
   side?: "left" | "top" | "bottom";
   ariaLabel?: string;
+  /**
+   * Close on the browser / Android back button. Opening adds one history entry (same URL);
+   * closing any other way removes it again. Links inside should navigate with `replace`
+   * so that entry is swapped for the destination instead of staying behind as a duplicate.
+   */
+  dismissOnBack?: boolean;
 };
+
+const SHEET_HISTORY_MARKER = "caretipSheet";
+
+function historyStateMarker(): unknown {
+  try {
+    return (window.history.state as Record<string, unknown> | null)?.[SHEET_HISTORY_MARKER] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Lightweight mobile drawer — instant open, short close, no backdrop-blur (mobile GPU friendly).
@@ -30,6 +46,7 @@ export function MobileDrawer({
   className,
   side = "left",
   ariaLabel,
+  dismissOnBack = false,
 }: MobileDrawerProps) {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
@@ -65,6 +82,45 @@ export function MobileDrawer({
       delete html.dataset.caretipMobileDrawerOpen;
     };
   }, [isOpen]);
+
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  /** A link inside was tapped: its (replace) navigation will swap our history entry. */
+  const linkNavigationRef = useRef(false);
+
+  useEffect(() => {
+    if (!isOpen || !dismissOnBack) return;
+    const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let pushed = false;
+    let popped = false;
+    linkNavigationRef.current = false;
+    const onPopState = () => {
+      if (historyStateMarker() === marker) return;
+      popped = true;
+      onCloseRef.current();
+    };
+    // Deferred so a StrictMode mount/unmount/mount does not leave a stray entry behind.
+    const id = window.setTimeout(() => {
+      try {
+        const prev = (window.history.state as Record<string, unknown> | null) ?? {};
+        window.history.pushState({ ...prev, [SHEET_HISTORY_MARKER]: marker }, "");
+        pushed = true;
+        window.addEventListener("popstate", onPopState);
+      } catch {
+        /* History unavailable: the close button, backdrop and Escape still work. */
+      }
+    }, 0);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener("popstate", onPopState);
+      // Closed by button / backdrop / Escape: drop our entry. Not after a link tap: the router
+      // navigates asynchronously (lazy page code first), and going back now would cancel it;
+      // its `replace` swaps our entry for the destination instead.
+      if (pushed && !popped && !linkNavigationRef.current && historyStateMarker() === marker) {
+        window.history.back();
+      }
+    };
+  }, [isOpen, dismissOnBack]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -124,6 +180,16 @@ export function MobileDrawer({
           className,
         )}
         onPointerDown={(e) => e.stopPropagation()}
+        onClickCapture={
+          dismissOnBack
+            ? (e) => {
+                const link = (e.target as Element | null)?.closest?.("a[href]");
+                if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                if (link.getAttribute("target") && link.getAttribute("target") !== "_self") return;
+                linkNavigationRef.current = true;
+              }
+            : undefined
+        }
       >
         {children}
       </aside>

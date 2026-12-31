@@ -4,7 +4,6 @@ import { BusinessSettingsPanelShell } from "./BusinessSettingsPanelShell";
 import { ThemeAppearanceControl } from "@/app/components/theme/ThemeAppearanceControl";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select";
-import { dashboardWorkspaceUi } from "@/app/components/dashboard/dashboardWorkspaceUi";
 
 /** Preferences — theme + language in one Settings destination. */
 export function BusinessSettingsAppearancePanel() {
@@ -13,24 +12,26 @@ export function BusinessSettingsAppearancePanel() {
 
   return (
     <BusinessSettingsPanelShell embedded>
-      <div className="space-y-8">
-        <div className="space-y-5">
-          <p className="text-sm text-muted-foreground">{t("theme.appearance.panelHint")}</p>
-          <ThemeAppearanceControl />
+      <div className="ct-bs-stack">
+        <div className="ct-es-theme">
+          <ThemeAppearanceControl variant="inline" />
         </div>
 
-        <div className="space-y-3 border-t border-border/70 pt-6">
-          <h3 className={dashboardWorkspaceUi.sectionTitle}>{t("business.settings.panels.languageTitle")}</h3>
-          <p className={dashboardWorkspaceUi.helperText}>{t("business.settings.panels.languageDesc")}</p>
-          <div className="max-w-sm space-y-2">
-            <Label htmlFor="settings-language">{t("business.settings.language.label")}</Label>
+        <div className="ct-es-rows">
+          <div className="ct-es-row">
+            <div className="ct-es-row__text">
+              <Label htmlFor="settings-language" className="ct-es-row__title">
+                {t("business.settings.panels.languageTitle")}
+              </Label>
+              <p className="ct-es-row__desc">{t("business.settings.panels.languageDesc")}</p>
+            </div>
             <Select
               value={current}
               onValueChange={(lng) => {
                 void changeAppLanguage(lng as AppLanguage);
               }}
             >
-              <SelectTrigger id="settings-language">
+              <SelectTrigger id="settings-language" className="ct-es-select">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

@@ -56,34 +56,37 @@ export function BusinessSettingsPrivacyLegalPanel() {
   return (
     // Match General / Preferences / Notifications: page header owns title; avoid duplicate H2.
     <BusinessSettingsPanelShell embedded>
-      <ul className="divide-y divide-border/60">
+      <ul className="ct-es-rows">
         {docs.map((doc) => (
-          <li key={doc.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
-              <FileText className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-              <div className="min-w-0">
-                <p className="font-medium text-foreground">{t(doc.titleKey)}</p>
-                <p className="mt-0.5 text-sm text-muted-foreground">{t(doc.descKey)}</p>
+          <li key={doc.id} className="ct-es-row ct-bs-doc">
+            <div className="ct-bs-doc__main">
+              <span className="ct-bs-doc__icon" aria-hidden>
+                <FileText className="h-4 w-4" />
+              </span>
+              <div className="ct-es-row__text">
+                <p className="ct-es-row__title">{t(doc.titleKey)}</p>
+                <p className="ct-es-row__desc">{t(doc.descKey)}</p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2 sm:shrink-0">
+            <div className="ct-bs-doc__actions">
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                className="ct-es-btn"
                 onClick={() => openUrlInNewTab(doc.viewHref)}
               >
-                <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                <ExternalLink className="h-4 w-4" aria-hidden />
                 {t("business.settings.privacyLegal.view")}
               </Button>
               {doc.downloadHref ? (
                 <Button
                   type="button"
-                  variant="default"
-                  size="sm"
+                  variant="outline"
+                  className="ct-es-btn"
                   onClick={() => openUrlInNewTab(doc.downloadHref!)}
+                  aria-label={`${t("business.settings.privacyLegal.download")}: ${t(doc.titleKey)}`}
                 >
-                  <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                  <Download className="h-4 w-4" aria-hidden />
                   {t("business.settings.privacyLegal.download")}
                 </Button>
               ) : null}

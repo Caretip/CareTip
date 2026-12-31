@@ -69,6 +69,7 @@ export function DashboardHeaderMobileProfile({
         isOpen={open}
         onClose={() => setOpen(false)}
         side="bottom"
+        dismissOnBack
         ariaLabel={t("shell.header.profileMenuAria")}
       >
         <div className="caretip-profile-sheet">
@@ -92,6 +93,7 @@ export function DashboardHeaderMobileProfile({
           <div className="caretip-profile-sheet__actions">
             <Link
               to={settingsHref}
+              replace
               onClick={() => setOpen(false)}
               className="caretip-profile-sheet__action touch-manipulation"
             >

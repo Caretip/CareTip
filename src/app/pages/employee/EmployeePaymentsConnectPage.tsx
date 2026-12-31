@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { EmployeePaymentsSectionTabs } from "@/app/components/employee/EmployeePaymentsSectionTabs";
 import { useTranslation } from "react-i18next";
 import { Landmark } from "lucide-react";
 import { EmployeePageHeader } from "../../components/employee/EmployeePageHeader";
@@ -116,6 +117,7 @@ export function EmployeePaymentsConnectPage() {
   return (
     <div className={cn(employeeUi.page, "employee-payments-connect-page")}>
       <div className={cn(employeeUi.pageInner, payoutWorkspaceRoot, "mx-auto max-w-6xl space-y-5 sm:space-y-6")}>
+        <EmployeePaymentsSectionTabs />
         <EmployeePageHeader
           kicker={t("dashboardNav.employee.payments")}
           title={t("employee.payouts.title")}

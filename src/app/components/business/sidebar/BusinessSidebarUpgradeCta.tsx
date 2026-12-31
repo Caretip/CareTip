@@ -12,9 +12,11 @@ import {
 
 type BusinessSidebarUpgradeCtaProps = {
   className?: string;
+  /** Replace the current history entry (inside the mobile More sheet). */
+  replaceNavigation?: boolean;
 };
 
-export function BusinessSidebarUpgradeCta({ className }: BusinessSidebarUpgradeCtaProps) {
+export function BusinessSidebarUpgradeCta({ className, replaceNavigation = false }: BusinessSidebarUpgradeCtaProps) {
   const { t } = useTranslation();
   const entitlements = useBusinessSidebarEntitlements();
   const { data: billing } = useBillingStatus();
@@ -32,6 +34,7 @@ export function BusinessSidebarUpgradeCta({ className }: BusinessSidebarUpgradeC
   return (
     <Link
       to={BUSINESS_SIDEBAR_BILLING_HREF}
+      replace={replaceNavigation}
       className={cn("business-sidebar-upgrade-link", dashboardSidebarUpgradeLink, className)}
     >
       <span className="business-dash-nav-icon shrink-0" aria-hidden>

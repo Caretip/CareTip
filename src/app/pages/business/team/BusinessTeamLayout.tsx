@@ -1,4 +1,5 @@
 import { Outlet, useLocation } from "react-router";
+import { BusinessModuleSectionTabs } from "@/app/components/business/BusinessModuleSectionTabs";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Users } from "lucide-react";
@@ -66,6 +67,7 @@ export function BusinessTeamLayout() {
   return (
     <div className={businessUi.modulePageShell}>
       <div className={businessUi.modulePageContained}>
+        <BusinessModuleSectionTabs groupId="team" />
         {isPremiumAnalyticsRoute ? (
           <PremiumModuleFeatureGate featureKey="advancedAnalytics">{moduleContent}</PremiumModuleFeatureGate>
         ) : (

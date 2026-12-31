@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EmployeePaymentsSectionTabs } from "@/app/components/employee/EmployeePaymentsSectionTabs";
 import { useTranslation } from "react-i18next";
 import { EmployeePageHeader } from "../../components/employee/EmployeePageHeader";
 import { EmployeePayoutActivityList } from "../../components/employee/EmployeePayoutActivityList";
@@ -21,6 +22,7 @@ export function EmployeePayoutHistoryPage() {
   return (
     <div className={cn(employeeUi.page, "employee-payout-history-page")}>
       <div className={cn(employeeUi.pageInner, payoutWorkspaceRoot, "mx-auto max-w-6xl space-y-5 sm:space-y-6")}>
+        <EmployeePaymentsSectionTabs />
         <EmployeePageHeader
           kicker={t("dashboardNav.employee.payments")}
           title={t("employee.payouts.history.title")}

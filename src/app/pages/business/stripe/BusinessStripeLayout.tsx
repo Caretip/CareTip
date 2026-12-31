@@ -1,4 +1,5 @@
 import { Outlet, useLocation } from "react-router";
+import { BusinessModuleSectionTabs } from "@/app/components/business/BusinessModuleSectionTabs";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Landmark } from "lucide-react";
@@ -41,6 +42,7 @@ export function BusinessStripeLayout() {
   return (
     <div className={businessUi.modulePageShell}>
       <div className={businessUi.modulePageContained}>
+        <BusinessModuleSectionTabs groupId="stripe" />
         <BusinessStripeHeaderActionsProvider setActions={setActions}>
           <BusinessModuleWorkspaceHeader
             personality="tips"

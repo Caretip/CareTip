@@ -16,6 +16,13 @@ export type NotificationInboxPatch =
   | { type: "read"; id: string; unreadCount: number; readAt: string }
   | { type: "read_all"; unreadCount: number; readAt: string }
   | { type: "deleted"; id: string; unreadCount: number }
+  /** Email-style inbox flags changed (read / archived / starred). Lists drop items that left their folder. */
+  | {
+      type: "updated";
+      ids: string[];
+      changes: { read?: boolean; archived?: boolean; starred?: boolean };
+      unreadCount: number;
+    }
   /** Roll back a failed optimistic mark-read / delete. */
   | {
       type: "restore";

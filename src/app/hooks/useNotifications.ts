@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  bulkNotificationsApi,
   fetchMyNotifications,
   fetchMyUnreadNotificationCount,
   deleteNotificationApi,
   markAllNotificationsReadApi,
   markNotificationReadApi,
   type InboxNotification,
+  type NotificationBulkAction,
+  type NotificationFolder,
 } from "../lib/api";
 import {
   localizeInboxNotification,
@@ -40,7 +43,48 @@ export type NotificationListFilters = {
   kind?: "support" | "other";
   q?: string;
   supportStatus?: string;
+  /** Email-style folder; omit for the inbox (shares the bell's list + cache). */
+  folder?: Exclude<NotificationFolder, "inbox">;
+  /**
+   * Numbered pages: the cursor that starts the current page (omit for page 1). Part of the
+   * filters so background refreshes reload this page instead of jumping back to page 1.
+   */
+  cursor?: string;
 };
+
+type NotificationFlags = { read?: boolean; archived?: boolean; starred?: boolean };
+
+/** Does this notification belong in the given folder (undefined = inbox)? Mirrors the server's folderWhere. */
+export function notificationInFolder(n: InboxNotification, folder: NotificationListFilters["folder"]): boolean {
+  const archived = Boolean(n.archived);
+  if (folder === "unread") return !n.read && !archived;
+  if (folder === "starred") return Boolean(n.starred);
+  if (folder === "archived") return archived;
+  return !archived;
+}
+
+const ACTION_CHANGES: Record<Exclude<NotificationBulkAction, "delete">, NotificationFlags> = {
+  read: { read: true },
+  unread: { read: false },
+  archive: { archived: true, read: true },
+  unarchive: { archived: false },
+  star: { starred: true },
+  unstar: { starred: false },
+};
+
+function applyFlags(n: InboxNotification, changes: NotificationFlags, now: string): InboxNotification {
+  const next = { ...n };
+  if (changes.read !== undefined) {
+    next.read = changes.read;
+    next.readAt = changes.read ? (n.readAt ?? now) : null;
+  }
+  if (changes.archived !== undefined) next.archived = changes.archived;
+  if (changes.starred !== undefined) next.starred = changes.starred;
+  return next;
+}
+
+/** Counts toward the bell: unread and in the inbox. */
+const countsAsUnread = (n: InboxNotification) => !n.read && !n.archived;
 
 type UseNotificationsOptions = {
   /** Caller intends notifications when the user is signed in (role checks, etc.). */
@@ -134,11 +178,12 @@ export function useNotifications({
       try {
         const res = await fetchMyNotifications({
           limit: 25,
-          cursor: opts?.cursor ?? undefined,
+          cursor: opts?.cursor ?? listFilters?.cursor ?? undefined,
           kind: listFilters?.kind,
           q: listFilters?.q,
           supportStatus: listFilters?.supportStatus,
           locale: uiLocale,
+          folder: listFilters?.folder,
         });
         setUnreadIfChanged(setUnreadCount, res.unreadCount);
         setNextCursor(res.nextCursor);
@@ -147,7 +192,7 @@ export function useNotifications({
           opts?.append && !opts?.reset ? [...prev, ...nextItems] : nextItems,
         );
         setListError(null);
-        if (!opts?.append && !opts?.cursor) {
+        if (!opts?.append && !opts?.cursor && !listFilters?.cursor) {
           writeInboxSessionCache(filterKey, {
             items: res.items,
             unreadCount: res.unreadCount,
@@ -168,11 +213,15 @@ export function useNotifications({
         setLoading(false);
       }
     },
-    [active, filterKey, listFilters?.kind, listFilters?.q, listFilters?.supportStatus, uiLocale, t, i18n.language],
+    [active, filterKey, listFilters?.kind, listFilters?.q, listFilters?.supportStatus, listFilters?.folder, listFilters?.cursor, uiLocale, t, i18n.language],
   );
 
   const loadNotificationsRef = useRef(loadNotifications);
   loadNotificationsRef.current = loadNotifications;
+  const folderRef = useRef(listFilters?.folder);
+  folderRef.current = listFilters?.folder;
+  const pageCursorRef = useRef(listFilters?.cursor);
+  pageCursorRef.current = listFilters?.cursor;
 
   const markRead = useCallback(
     async (id: string) => {
@@ -300,6 +349,59 @@ export function useNotifications({
     }
   }, []);
 
+  /**
+   * Email-style actions (read, unread, archive, unarchive, star, unstar, delete) on one or many
+   * notifications. Optimistic across every open list (bell + inbox folders); the server's unread
+   * count wins when it answers; on failure the items are restored and lists resync.
+   */
+  const applyAction = useCallback(async (ids: string[], action: NotificationBulkAction) => {
+    if (ids.length === 0) return true;
+    const idSet = new Set(ids);
+    const snapshotUnread = unreadCountRef.current;
+    const targets = itemsRef.current.filter((n) => idSet.has(n.id));
+    const now = new Date().toISOString();
+
+    let nextUnread = snapshotUnread;
+    if (action === "delete") {
+      nextUnread -= targets.filter(countsAsUnread).length;
+      for (const id of ids) publishNotificationInboxPatch({ type: "deleted", id, unreadCount: Math.max(0, nextUnread) });
+      patchDefaultInboxSessionCache((cache) => ({
+        ...cache,
+        unreadCount: Math.max(0, nextUnread),
+        items: cache.items.filter((n) => !idSet.has(n.id)),
+      }));
+    } else {
+      const changes = ACTION_CHANGES[action];
+      for (const n of targets) {
+        nextUnread += (countsAsUnread(applyFlags(n, changes, now)) ? 1 : 0) - (countsAsUnread(n) ? 1 : 0);
+      }
+      nextUnread = Math.max(0, nextUnread);
+      publishNotificationInboxPatch({ type: "updated", ids, changes, unreadCount: nextUnread });
+      patchDefaultInboxSessionCache((cache) => ({
+        ...cache,
+        unreadCount: nextUnread,
+        items: cache.items
+          .map((n) => (idSet.has(n.id) ? applyFlags(n, changes, now) : n))
+          .filter((n) => notificationInFolder(n, undefined)),
+      }));
+    }
+
+    try {
+      const res = await bulkNotificationsApi(ids, action);
+      setUnreadIfChanged(setUnreadCount, res.unreadCount);
+      publishNotificationInboxPatch({ type: "unread_count", unreadCount: res.unreadCount });
+      return true;
+    } catch (err) {
+      logClientError("useNotifications.applyAction", err);
+      for (const n of targets) {
+        publishNotificationInboxPatch({ type: "restore", notification: n, unreadCount: snapshotUnread });
+      }
+      publishNotificationInboxPatch({ type: "unread_count", unreadCount: snapshotUnread });
+      publishNotificationInboxPatch({ type: "sync_request" });
+      return false;
+    }
+  }, []);
+
   useEffect(() => {
     if (!active) {
       setUnreadCount(0);
@@ -371,6 +473,28 @@ export function useNotifications({
         setItems((prev) => prev.filter((n) => n.id !== patch.id));
         return;
       }
+      if (patch.type === "updated") {
+        setUnreadIfChanged(setUnreadCount, patch.unreadCount);
+        if (!loadList) return;
+        const folder = folderRef.current;
+        const ids = new Set(patch.ids);
+        const now = new Date().toISOString();
+        // Read presence from the ref: state updaters run lazily, so a flag set inside one is not ready here.
+        const present = new Set(itemsRef.current.map((n) => n.id));
+        const missing = patch.ids.some((id) => !present.has(id));
+        setItems((prev) =>
+          prev
+            .map((n) => (ids.has(n.id) ? applyFlags(n, patch.changes, now) : n))
+            .filter((n) => !ids.has(n.id) || notificationInFolder(n, folder)),
+        );
+        // An item may have just joined this folder (e.g. unarchived while the inbox is open).
+        const mayJoin =
+          patch.changes.archived === false || patch.changes.read === false || patch.changes.starred === true;
+        if (mayJoin && missing && loadedRef.current) {
+          void loadNotificationsRef.current({ reset: true, quiet: true });
+        }
+        return;
+      }
       if (patch.type === "restore") {
         setUnreadIfChanged(setUnreadCount, patch.unreadCount);
         if (!loadList) return;
@@ -395,6 +519,8 @@ export function useNotifications({
           setUnreadIfChanged(setUnreadCount, patch.unreadCount);
         }
         if (!loadList) return;
+        // New items belong at the top of page 1 of the folders they match (never Starred / Archived).
+        if (pageCursorRef.current || !notificationInFolder(patch.notification, folderRef.current)) return;
         const localized = localizeInboxNotification(patch.notification, t, i18n.language);
         setItems((prev) => {
           if (prev.some((n) => n.id === localized.id)) return prev;
@@ -435,5 +561,6 @@ export function useNotifications({
     markRead,
     markAllRead,
     deleteNotification,
+    applyAction,
   };
 }

@@ -9,52 +9,71 @@ export type BusinessSettingsSectionId =
   | "integrations"
   | "privacy-legal";
 
+export type BusinessSettingsGroupId = "account" | "business" | "workspace" | "legal";
+
+/** Selector groups, in display order. */
+export const BUSINESS_SETTINGS_GROUPS: readonly { id: BusinessSettingsGroupId; labelKey: string }[] = [
+  { id: "account", labelKey: "business.settings.groups.account" },
+  { id: "business", labelKey: "business.settings.groups.business" },
+  { id: "workspace", labelKey: "business.settings.groups.workspace" },
+  { id: "legal", labelKey: "business.settings.groups.legal" },
+];
+
 export type BusinessSettingsSection = {
   id: BusinessSettingsSectionId;
+  group: BusinessSettingsGroupId;
   labelKey: string;
   descriptionKey: string;
   icon: CareIconName;
 };
 
+/** Order = selector order (grouped). The URL keeps `?section=<id>` so existing deep links work. */
 export const BUSINESS_SETTINGS_SECTIONS: readonly BusinessSettingsSection[] = [
   {
     id: "general",
+    group: "account",
     labelKey: "business.settings.sections.general",
     descriptionKey: "business.settings.sections.generalDesc",
     icon: "general",
   },
   {
-    id: "appearance",
-    labelKey: "business.settings.sections.preferences",
-    descriptionKey: "business.settings.sections.preferencesDesc",
-    icon: "settings",
-  },
-  {
-    id: "business",
-    labelKey: "business.settings.sections.business",
-    descriptionKey: "business.settings.sections.businessDesc",
-    icon: "hospitalityVenue",
-  },
-  {
     id: "notifications",
+    group: "account",
     labelKey: "business.settings.sections.notifications",
     descriptionKey: "business.settings.sections.notificationsDesc",
     icon: "notifications",
   },
   {
     id: "security",
+    group: "account",
     labelKey: "business.settings.sections.security",
     descriptionKey: "business.settings.sections.securityDesc",
     icon: "security",
   },
   {
+    id: "business",
+    group: "business",
+    labelKey: "business.settings.sections.business",
+    descriptionKey: "business.settings.sections.businessDesc",
+    icon: "hospitalityVenue",
+  },
+  {
+    id: "appearance",
+    group: "workspace",
+    labelKey: "business.settings.sections.preferences",
+    descriptionKey: "business.settings.sections.preferencesDesc",
+    icon: "settings",
+  },
+  {
     id: "integrations",
+    group: "workspace",
     labelKey: "business.settings.sections.integrations",
     descriptionKey: "business.settings.sections.integrationsDesc",
     icon: "support",
   },
   {
     id: "privacy-legal",
+    group: "legal",
     labelKey: "business.settings.sections.privacyLegal",
     descriptionKey: "business.settings.sections.privacyLegalDesc",
     icon: "security",

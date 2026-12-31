@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { BusinessModuleSectionTabs } from "@/app/components/business/BusinessModuleSectionTabs";
 import { Outlet, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -42,6 +43,7 @@ export function BusinessBillingLayout() {
   return (
     <div className={businessUi.modulePageShell}>
       <div className={businessUi.modulePageContained}>
+        <BusinessModuleSectionTabs groupId="billing" />
         <BusinessModuleWorkspaceHeader
           personality="billing"
           badge={t("business.billing.moduleTitle")}

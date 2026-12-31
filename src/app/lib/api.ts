@@ -4838,9 +4838,18 @@ export type InboxNotification = {
   channels: string[];
   read: boolean;
   readAt: string | null;
+  /** Archive folder. Optional: older cached payloads and socket events may omit it. */
+  archived?: boolean;
+  /** Starred folder. Optional for the same reason. */
+  starred?: boolean;
   createdAt: string;
   url: string | null;
 };
+
+/** Email-style inbox folders (server default: inbox = not archived). */
+export type NotificationFolder = "inbox" | "unread" | "starred" | "archived";
+
+export type NotificationBulkAction = "read" | "unread" | "archive" | "unarchive" | "star" | "unstar" | "delete";
 
 export type NotificationsListResponse = {
   items: InboxNotification[];
@@ -4859,6 +4868,8 @@ export async function fetchMyNotifications(params?: {
   supportStatus?: string;
   /** UI locale for server-side template rendering (`en` | `de`). */
   locale?: "en" | "de";
+  /** Omit for the inbox (shares the bell's cache); set for Unread / Starred / Archived. */
+  folder?: Exclude<NotificationFolder, "inbox">;
 }): Promise<NotificationsListResponse> {
   const q = new URLSearchParams();
   if (params?.limit) q.set("limit", String(params.limit));
@@ -4868,6 +4879,7 @@ export async function fetchMyNotifications(params?: {
   if (params?.q?.trim()) q.set("q", params.q.trim());
   if (params?.supportStatus?.trim()) q.set("supportStatus", params.supportStatus.trim());
   if (params?.locale) q.set("locale", params.locale);
+  if (params?.folder) q.set("folder", params.folder);
   const suffix = q.toString() ? `?${q.toString()}` : "";
   const cacheKey = suffix || "default";
 
@@ -5041,6 +5053,21 @@ export async function deleteNotificationApi(id: string): Promise<{ success: bool
       credentials: "include",
     },
   );
+  invalidateUnreadNotificationCountCache();
+  return res;
+}
+
+/** Email-style inbox actions on up to 100 of the user's notifications. */
+export async function bulkNotificationsApi(
+  ids: string[],
+  action: NotificationBulkAction,
+): Promise<{ updated: number; unreadCount: number }> {
+  const res = await apiRequest<{ updated: number; unreadCount: number }>(apiPath("/api/me/notifications/bulk"), {
+    method: "POST",
+    headers: getHeaders(),
+    credentials: "include",
+    body: JSON.stringify({ ids, action }),
+  });
   invalidateUnreadNotificationCountCache();
   return res;
 }

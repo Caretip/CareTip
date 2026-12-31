@@ -35,6 +35,15 @@ import { ProductFeedbackSidebarNavItem } from "@/app/components/product-feedback
 type BusinessSidebarNavShellProps = {
   onNavigate?: () => void;
   showSubscriptionStatus?: boolean;
+  /** Defaults to the full sidebar tree; the mobile More sheet passes only secondary entries. */
+  entries?: readonly BusinessSidebarNavEntry[];
+  /**
+   * Render each group as one link to its first page (More sheet). The pages of that module
+   * carry their own section tabs below lg, so the sheet stays one level deep.
+   */
+  flattenGroups?: boolean;
+  /** Replace the current history entry (the More sheet adds one so Android back can close it). */
+  replaceNavigation?: boolean;
 };
 
 type LockedDialogState = {
@@ -57,6 +66,9 @@ function SidebarLink({
   entitlements,
   onNavigate,
   onLockedClick,
+  replaceNavigation,
+  group,
+  search = "",
 }: {
   entry: Extract<BusinessSidebarNavEntry, { type: "link" }>;
   pathname: string;
@@ -64,17 +76,23 @@ function SidebarLink({
   entitlements: ReturnType<typeof useSidebarEntitlements>;
   onNavigate?: () => void;
   onLockedClick: (state: LockedDialogState) => void;
+  replaceNavigation?: boolean;
+  /** Set when a whole group is shown as this one link (More sheet). */
+  group?: Extract<BusinessSidebarNavEntry, { type: "group" }>;
+  search?: string;
 }) {
   const { t } = useTranslation();
-  const isActive =
-    entry.href === "/dashboard"
+  const isActive = group
+    ? isBusinessSidebarGroupActive(group, pathname, search)
+    : entry.href === "/dashboard"
       ? pathname === "/dashboard"
       : pathname === entry.href || pathname.startsWith(`${entry.href}/`);
 
-  // Only plan-gated links (featureKey) can lock; plain links keep their previous behaviour.
-  const lock = entry.featureKey
-    ? resolveSidebarNavLock(entry.href, entry.featureKey, undefined, entitlements)
-    : null;
+  // Only plan-gated links (featureKey) and module groups can lock; plain links never do.
+  const lock =
+    entry.featureKey || group
+      ? resolveSidebarNavLock(entry.href, entry.featureKey, group?.id, entitlements)
+      : null;
 
   if (lock?.locked) {
     const catalog = getFeatureCatalog(lock.dialogFeatureKey);
@@ -122,6 +140,7 @@ function SidebarLink({
     <li>
       <PrefetchLink
         to={entry.href}
+        replace={replaceNavigation}
         onPointerDown={() => warmSidebarDestination(entry.href)}
         onClick={onNavigate}
         className={cn(
@@ -333,6 +352,9 @@ function SidebarGroup({
 export function BusinessSidebarNavShell({
   onNavigate,
   showSubscriptionStatus = true,
+  entries = businessSidebarNavEntries,
+  flattenGroups = false,
+  replaceNavigation = false,
 }: BusinessSidebarNavShellProps) {
   const { pathname, search, pending: navPending } = useBusinessSidebarNavigationPath();
   const { isExpanded, toggleGroup } = useBusinessSidebarNavState();
@@ -355,7 +377,7 @@ export function BusinessSidebarNavShell({
       {showSubscriptionStatus ? <BusinessSidebarSubscriptionStatus /> : null}
       <TooltipProvider delayDuration={350}>
         <ul className="space-y-0.5">
-          {businessSidebarNavEntries.map((entry) => {
+          {entries.map((entry) => {
             if (entry.type === "action" && entry.action === "productFeedback") {
               return (
                 <ProductFeedbackSidebarNavItem
@@ -377,10 +399,33 @@ export function BusinessSidebarNavShell({
                   entitlements={entitlements}
                   onNavigate={onNavigate}
                   onLockedClick={openLockedDialog}
+                  replaceNavigation={replaceNavigation}
                 />
               );
             }
             if (entry.type !== "group") return null;
+            if (flattenGroups) {
+              return (
+                <SidebarLink
+                  key={entry.id}
+                  entry={{
+                    type: "link",
+                    id: entry.id,
+                    labelKey: entry.labelKey,
+                    href: entry.defaultHref,
+                    icon: entry.icon,
+                  }}
+                  group={entry}
+                  pathname={pathname}
+                  search={search}
+                  navPending={navPending}
+                  entitlements={entitlements}
+                  onNavigate={onNavigate}
+                  onLockedClick={openLockedDialog}
+                  replaceNavigation={replaceNavigation}
+                />
+              );
+            }
             return (
               <SidebarGroup
                 key={entry.id}

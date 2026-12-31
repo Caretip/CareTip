@@ -139,7 +139,11 @@ export async function uploadEmployeeAvatarImage(buffer: Buffer, mimetype: string
   }
 
   const base = resolvePublicApiBaseUrl();
-  if (process.env.NODE_ENV === "production" && isLocalhostBase(base)) {
+  // Production never serves avatars from the API disk: the frontend hides `/uploads/` URLs
+  // (mediaPathKind.isBrokenLegacyApiDiskMediaUrl) because Render's disk is wiped on deploy.
+  // Writing one here would answer "Photo updated" while the photo never shows — fail clearly instead.
+  if (process.env.NODE_ENV === "production") {
+    console.error("[upload] Employee avatar refused: Supabase Storage is not configured (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY).");
     throw new Error(UPLOAD_CONFIG_ERROR);
   }
   const filename = `${randomUUID()}${ext}`;

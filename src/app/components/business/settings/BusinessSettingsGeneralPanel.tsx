@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Mail, Phone, Save, User, X } from "lucide-react";
 import { toast } from "sonner";
 import { patchBusinessProfile } from "../../../lib/api";
 import { logClientError } from "../../../lib/clientLog";
 import { toUserFriendlyMessage } from "../../../lib/errorMessages";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/app/components/ui/input";
 import { BusinessSettingsPanelShell } from "./BusinessSettingsPanelShell";
 import type { useBusinessSettingsData } from "./useBusinessSettingsData";
 
@@ -13,6 +15,7 @@ type Props = Pick<
   "user" | "loading" | "contactPhone" | "setContactPhone" | "initialPhone" | "setInitialPhone"
 >;
 
+/** General — the manager's own account: name and sign-in email (read-only), contact phone (editable). */
 export function BusinessSettingsGeneralPanel({
   user,
   loading,
@@ -25,18 +28,23 @@ export function BusinessSettingsGeneralPanel({
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const managerName = user?.name?.trim() || "";
-  const email = user?.email?.trim() || "";
+  const managerName = user?.name?.trim() || "—";
+  const email = user?.email?.trim() || "—";
+  const phoneDirty = contactPhone.trim() !== initialPhone.trim();
 
   const handleSave = async () => {
     if (!user || user.role !== "business") return;
     setSaving(true);
     try {
-      await patchBusinessProfile({
+      const updated = await patchBusinessProfile({
         contactPhone: contactPhone.trim() || null,
       });
-      setInitialPhone(contactPhone);
+      // Show what the server stored (it normalises, e.g. strips spaces), not what was typed.
+      const stored = updated?.contactPhone ?? (contactPhone.trim() || "");
+      setContactPhone(stored);
+      setInitialPhone(stored);
       setEditing(false);
+      toast.success(t("business.accountSettings.toastProfileSaved"));
     } catch (e) {
       logClientError("BusinessSettingsGeneralPanel.save", e);
       toast.error(toUserFriendlyMessage(e));
@@ -55,96 +63,74 @@ export function BusinessSettingsGeneralPanel({
       {loading ? (
         <p className="text-sm text-muted-foreground">{t("business.settings.loading")}</p>
       ) : (
-        <div className="space-y-5">
-          <div className="rounded-lg border border-border/80 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-            {t("business.settings.panels.generalHint")}
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">
-              {t("business.settings.panels.managerName")}
-            </label>
-            <div className="relative">
-              <User className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                aria-label={t("business.settings.panels.managerName")}
-                value={managerName}
-                disabled
-                className="w-full cursor-not-allowed rounded-lg border border-border bg-input-background py-3 pl-11 pr-4 text-sm opacity-70"
-              />
+        <div className="ct-bs-stack">
+          <div className="ct-es-rows">
+            <div className="ct-es-row">
+              <div className="ct-es-row__text">
+                <p className="ct-es-row__desc">{t("business.settings.panels.managerName")}</p>
+                <p className="ct-bs-value">{managerName}</p>
+              </div>
             </div>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">
-              {t("business.accountSettings.labelEmailReadonly")}
-            </label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="email"
-                aria-label={t("business.accountSettings.labelEmailReadonly")}
-                value={email}
-                disabled
-                className="w-full cursor-not-allowed rounded-lg border border-border bg-input-background py-3 pl-11 pr-4 text-sm opacity-70"
-              />
+            <div className="ct-es-row">
+              <div className="ct-es-row__text">
+                <p className="ct-es-row__desc">{t("business.accountSettings.labelEmail")}</p>
+                <p className="ct-bs-value">{email}</p>
+              </div>
+              <span className="ct-bs-pill">{t("business.settings.readOnly")}</span>
             </div>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">
-              {t("business.accountSettings.labelContactPhone")}
-            </label>
-            <div className="relative">
-              <Phone className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="tel"
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                disabled={!editing}
-                placeholder={t("business.accountSettings.phPhone")}
-                className={`w-full rounded-lg border border-border bg-input-background py-3 pl-11 pr-4 text-sm transition-all ${
-                  editing
-                    ? "text-foreground focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent"
-                    : "cursor-not-allowed opacity-70"
-                }`}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-border pt-5 sm:flex-row">
-            {!editing ? (
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="inline-flex min-h-[44px] touch-manipulation items-center justify-center rounded-lg border border-border px-4 py-2.5 text-sm font-medium transition-colors hover:bg-muted"
-              >
-                {t("business.accountSettings.editShort")}
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSave()}
-                  className="inline-flex min-h-[44px] touch-manipulation items-center justify-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+            <div className={editing ? "ct-es-row ct-es-row--stack" : "ct-es-row"}>
+              {editing ? (
+                <form
+                  className="ct-bs-inline-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleSave();
+                  }}
                 >
-                  <Save className="h-4 w-4" />
-                  {saving ? t("common.savingChanges") : t("business.accountSettings.saveProfile")}
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleCancel}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-border px-5 py-2.5 text-sm font-medium hover:bg-muted"
-                >
-                  <X className="h-4 w-4" />
-                  {t("business.accountSettings.cancel")}
-                </button>
-              </>
-            )}
+                  <label htmlFor="business-contact-phone" className="ct-es-row__desc">
+                    {t("business.accountSettings.labelContactPhone")}
+                  </label>
+                  <Input
+                    id="business-contact-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={contactPhone}
+                    autoFocus
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder={t("business.accountSettings.phPhone")}
+                  />
+                  <div className="ct-es-footer__actions">
+                    <Button type="button" variant="ghost" className="ct-es-btn" onClick={handleCancel} disabled={saving}>
+                      {t("business.accountSettings.cancel")}
+                    </Button>
+                    <Button type="submit" className="ct-es-btn" disabled={saving || !phoneDirty}>
+                      {saving ? t("common.savingChanges") : t("business.accountSettings.saveProfile")}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="ct-es-row__text">
+                    <p className="ct-es-row__desc">{t("business.accountSettings.labelContactPhone")}</p>
+                    <p className={initialPhone.trim() ? "ct-bs-value" : "ct-bs-value ct-bs-value--empty"}>
+                      {initialPhone.trim() || t("business.settings.notSet")}
+                    </p>
+                  </div>
+                  <Button type="button" variant="outline" className="ct-es-btn" onClick={() => setEditing(true)}>
+                    {t("business.accountSettings.editShort")}
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
+
+          <p className="ct-bs-note">
+            {t("business.settings.generalHintLead")}{" "}
+            <Link to="/dashboard/settings?section=business" replace className="ct-es-link">
+              {t("business.settings.sections.business")}
+            </Link>
+          </p>
         </div>
       )}
     </BusinessSettingsPanelShell>

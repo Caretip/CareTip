@@ -22,7 +22,7 @@ export type EmployeeDashboardNavChild = {
 };
 
 export type EmployeeDashboardNavEntry =
-  | ({ type: "link" } & EmployeeDashboardNavItem)
+  | ({ type: "link"; id: string } & EmployeeDashboardNavItem)
   | {
       type: "action";
       id: string;
@@ -40,12 +40,13 @@ export type EmployeeDashboardNavEntry =
     };
 
 export const employeeDashboardNavEntries: readonly EmployeeDashboardNavEntry[] = [
-  { type: "link", labelKey: "dashboardNav.employee.overview", href: EMPLOYEE_DASHBOARD_HOME, icon: "overview" },
-  { type: "link", labelKey: "dashboardNav.employee.inbox", href: "/employee/inbox", icon: "inbox" },
-  { type: "link", labelKey: "dashboardNav.employee.tipActivity", href: "/employee/tip-history", icon: "transactions" },
-  { type: "link", labelKey: "dashboardNav.employee.analytics", href: "/employee/analytics", icon: "analytics" },
+  { type: "link", id: "overview", labelKey: "dashboardNav.employee.overview", href: EMPLOYEE_DASHBOARD_HOME, icon: "overview" },
+  { type: "link", id: "inbox", labelKey: "dashboardNav.employee.inbox", href: "/employee/inbox", icon: "inbox" },
+  { type: "link", id: "tip-activity", labelKey: "dashboardNav.employee.tipActivity", href: "/employee/tip-history", icon: "transactions" },
+  { type: "link", id: "analytics", labelKey: "dashboardNav.employee.analytics", href: "/employee/analytics", icon: "analytics" },
   {
     type: "link",
+    id: "tip-goals",
     labelKey: "dashboardNav.employee.tipGoals",
     href: "/employee/tip-goals",
     icon: "tipGoals",
@@ -53,6 +54,7 @@ export const employeeDashboardNavEntries: readonly EmployeeDashboardNavEntry[] =
   },
   {
     type: "link",
+    id: "assignment",
     labelKey: "dashboardNav.employee.assignment",
     href: "/employee/assignment",
     icon: "locations",
@@ -69,7 +71,7 @@ export const employeeDashboardNavEntries: readonly EmployeeDashboardNavEntry[] =
       { labelKey: "dashboardNav.employee.paymentsDisputes", href: "/employee/payments/disputes" },
     ],
   },
-  { type: "link", labelKey: "dashboardNav.employee.settings", href: "/employee/settings", icon: "settings" },
+  { type: "link", id: "settings", labelKey: "dashboardNav.employee.settings", href: "/employee/settings", icon: "settings" },
   {
     type: "action",
     id: "caretip-product-feedback",
