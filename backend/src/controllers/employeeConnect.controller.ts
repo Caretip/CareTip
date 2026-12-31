@@ -13,13 +13,18 @@ import { listEmployeePayableActivityForEmployee } from "../services/employeeTipP
 import {
   createEmployeeInstantPayoutForUser,
   getEmployeeInstantPayoutEligibilityForUser,
+  getEmployeePendingReleasesForUser,
 } from "../services/employeeInstantPayout.service.js";
 import { listEmployeeStripeBankPayoutsForUser } from "../services/employeeStripeBankPayouts.service.js";
 import {
+  loadEmployeeAnalyticsCoreForUser,
   loadEmployeeAnalyticsForUser,
+  loadEmployeeAnalyticsStripeForUser,
+  loadEmployeeTransferStatusForUser,
   type EmployeeAnalyticsPeriod,
 } from "../services/employeeAnalytics.service.js";
 import { clientSafeMessage, CLIENT_FALLBACK, logServerError } from "../utils/httpErrors.js";
+import { timeStage } from "../lib/requestTiming.js";
 import {
   INSTANT_PAYOUT_TERMS_CONTEXT_EMPLOYEE,
   languageFromRequest,
@@ -89,7 +94,7 @@ export async function getMyEmployeeConnectStatus(req: Request, res: Response) {
     if (rejectClientEmployeeConnectSteering(req, res)) return;
 
     try {
-      await refreshEmployeeConnectStatusFromStripe(userId);
+      await timeStage("status_stripe_refresh", () => refreshEmployeeConnectStatusFromStripe(userId));
     } catch (err) {
       logServerError("employeeConnect.refresh", err, { userId });
     }
@@ -189,7 +194,10 @@ export async function getMyEmployeeInstantPayout(req: Request, res: Response) {
     const userId = getUserId(req);
     if (!userId) return res.status(401).json({ message: "Authentication required" });
     if (rejectClientEmployeeConnectSteering(req, res)) return;
-    const eligibility = await getEmployeeInstantPayoutEligibilityForUser(userId);
+    // ?releases=defer: balances without waiting for release dates (read via /pending-releases).
+    // Default (mobile app, older web) is unchanged.
+    const deferPendingReleases = req.query.releases === "defer";
+    const eligibility = await getEmployeeInstantPayoutEligibilityForUser(userId, { deferPendingReleases });
     return res.json(
       await withInstantPayoutTerms(
         eligibility,
@@ -199,6 +207,22 @@ export async function getMyEmployeeInstantPayout(req: Request, res: Response) {
     );
   } catch (err) {
     logServerError("employeeConnect.getMyEmployeeInstantPayout", err);
+    if (err instanceof StripeConnectError) {
+      return res.status(err.httpStatus).json({ message: err.message, code: err.code });
+    }
+    return res.status(400).json({ message: connectClientMessage(err) });
+  }
+}
+
+/** Release dates for the pending balance (display only), loaded separately from the balances. */
+export async function getMyEmployeePendingReleases(req: Request, res: Response) {
+  try {
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ message: "Authentication required" });
+    if (rejectClientEmployeeConnectSteering(req, res)) return;
+    return res.json(await getEmployeePendingReleasesForUser(userId));
+  } catch (err) {
+    logServerError("employeeConnect.getMyEmployeePendingReleases", err);
     if (err instanceof StripeConnectError) {
       return res.status(err.httpStatus).json({ message: err.message, code: err.code });
     }
@@ -241,10 +265,48 @@ export async function getMyEmployeeAnalytics(req: Request, res: Response) {
     if (rejectClientEmployeeConnectSteering(req, res)) return;
 
     const period = parseEmployeeAnalyticsPeriod(req.query.period);
+    // ?sections=db: database figures only (KPIs, chart, tip records); Stripe parts via /analytics/stripe.
+    // Default is the unchanged full bundle.
+    if (req.query.sections === "db") {
+      return res.json(await loadEmployeeAnalyticsCoreForUser(userId, { period }));
+    }
     const bundle = await loadEmployeeAnalyticsForUser(userId, { period });
     return res.json(bundle);
   } catch (err) {
     logServerError("employeeConnect.getMyEmployeeAnalytics", err);
+    if (err instanceof StripeConnectError) {
+      return res.status(err.httpStatus).json({ message: err.message, code: err.code });
+    }
+    return res.status(400).json({ message: connectClientMessage(err) });
+  }
+}
+
+/** Stripe-backed analytics sections (reconciliation, balances, transfers, bank payouts). Period-independent. */
+export async function getMyEmployeeAnalyticsStripe(req: Request, res: Response) {
+  try {
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ message: "Authentication required" });
+    if (rejectClientEmployeeConnectSteering(req, res)) return;
+    const deferPendingReleases = req.query.releases === "defer";
+    return res.json(await loadEmployeeAnalyticsStripeForUser(userId, { deferPendingReleases }));
+  } catch (err) {
+    logServerError("employeeConnect.getMyEmployeeAnalyticsStripe", err);
+    if (err instanceof StripeConnectError) {
+      return res.status(err.httpStatus).json({ message: err.message, code: err.code });
+    }
+    return res.status(400).json({ message: connectClientMessage(err) });
+  }
+}
+
+/** Transfer reconciliation only: what the pending-transfer poll needs. */
+export async function getMyEmployeeTransferStatus(req: Request, res: Response) {
+  try {
+    const userId = getUserId(req);
+    if (!userId) return res.status(401).json({ message: "Authentication required" });
+    if (rejectClientEmployeeConnectSteering(req, res)) return;
+    return res.json(await loadEmployeeTransferStatusForUser(userId));
+  } catch (err) {
+    logServerError("employeeConnect.getMyEmployeeTransferStatus", err);
     if (err instanceof StripeConnectError) {
       return res.status(err.httpStatus).json({ message: err.message, code: err.code });
     }

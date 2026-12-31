@@ -3907,10 +3907,36 @@ export type EmployeeInstantPayoutEligibility = InstantPayoutEligibility & {
   feeSource: "stripe_platform_pricing" | "unknown";
 };
 
-export async function getEmployeeInstantPayoutEligibility(): Promise<EmployeeInstantPayoutEligibility> {
-  return apiRequest(apiPath("/api/me/employee-connect/instant-payout"), {
+/**
+ * Live balances and Instant eligibility from Stripe. `deferReleases`: return as soon as the balances are
+ * read; release dates then come from getEmployeePendingReleases (they never delay the balances).
+ */
+export async function getEmployeeInstantPayoutEligibility(opts?: {
+  deferReleases?: boolean;
+  signal?: AbortSignal;
+}): Promise<EmployeeInstantPayoutEligibility> {
+  const q = opts?.deferReleases ? "?releases=defer" : "";
+  return apiRequest(apiPath(`/api/me/employee-connect/instant-payout${q}`), {
     headers: getHeaders(),
     credentials: "include",
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  });
+}
+
+/** Release dates for the employee's pending balance (display only), read separately from the balances. */
+export type EmployeePendingReleases = {
+  balancesRetrieved: boolean;
+  currency: string;
+  pendingCents: number;
+  pendingReleases: PendingRelease[] | null;
+  pendingReleasesComplete: boolean;
+};
+
+export async function getEmployeePendingReleases(opts?: { signal?: AbortSignal }): Promise<EmployeePendingReleases> {
+  return apiRequest(apiPath("/api/me/employee-connect/pending-releases"), {
+    headers: getHeaders(),
+    credentials: "include",
+    ...(opts?.signal ? { signal: opts.signal } : {}),
   });
 }
 
@@ -4045,6 +4071,8 @@ export type EmployeeAnalyticsBundle = {
     /** Stripe available_on per day for pendingCents; null when Stripe could not be read. */
     pendingReleases?: PendingRelease[] | null;
     pendingReleasesComplete?: boolean;
+    /** True when release dates were deferred to getEmployeePendingReleases (funds are pending). */
+    pendingReleasesDeferred?: boolean;
     instantAvailableCents: number | null;
     currency: string | null;
     transfers: Array<{
@@ -4060,14 +4088,64 @@ export type EmployeeAnalyticsBundle = {
   };
 };
 
+/** Database-only analytics (KPIs, chart, tip records); Stripe parts come from getEmployeeAnalyticsStripe. */
+export type EmployeeAnalyticsCoreBundle = Omit<EmployeeAnalyticsBundle, "reconciliation" | "stripe"> & {
+  reconciliation: null;
+  stripe: null;
+  stripeSections: "separate";
+};
+
+export type EmployeeAnalyticsStripeSections = Pick<EmployeeAnalyticsBundle, "reconciliation" | "stripe">;
+
+export async function getEmployeeAnalyticsCore(
+  period: EmployeeAnalyticsPeriod = "month",
+  opts?: { signal?: AbortSignal },
+): Promise<EmployeeAnalyticsCoreBundle> {
+  const q = new URLSearchParams({ period, sections: "db" });
+  return apiRequest(apiPath(`/api/me/employee-connect/analytics?${q.toString()}`), {
+    method: "GET",
+    headers: getHeaders(),
+    credentials: "include",
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  });
+}
+
+/** Reconciliation + Stripe balances, transfers and bank payouts. Independent of the analytics period. */
+export async function getEmployeeAnalyticsStripe(opts?: {
+  deferReleases?: boolean;
+  signal?: AbortSignal;
+}): Promise<EmployeeAnalyticsStripeSections> {
+  const q = opts?.deferReleases ? "?releases=defer" : "";
+  return apiRequest(apiPath(`/api/me/employee-connect/analytics/stripe${q}`), {
+    method: "GET",
+    headers: getHeaders(),
+    credentials: "include",
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  });
+}
+
+/** Transfer reconciliation only (what the pending-transfer poll needs). */
+export async function getEmployeeTransferStatus(opts?: {
+  signal?: AbortSignal;
+}): Promise<Pick<EmployeeAnalyticsBundle, "reconciliation">> {
+  return apiRequest(apiPath("/api/me/employee-connect/analytics/transfer-status"), {
+    method: "GET",
+    headers: getHeaders(),
+    credentials: "include",
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+  });
+}
+
 export async function getEmployeeAnalytics(
   period: EmployeeAnalyticsPeriod = "month",
+  opts?: { signal?: AbortSignal },
 ): Promise<EmployeeAnalyticsBundle> {
   const q = new URLSearchParams({ period });
   return apiRequest(apiPath(`/api/me/employee-connect/analytics?${q.toString()}`), {
     method: "GET",
     headers: getHeaders(),
     credentials: "include",
+    ...(opts?.signal ? { signal: opts.signal } : {}),
   });
 }
 
@@ -4112,6 +4190,8 @@ export type InstantPayoutEligibility = {
   pendingReleases?: PendingRelease[] | null;
   /** True when pendingReleases add up to pendingCents. */
   pendingReleasesComplete?: boolean;
+  /** True when the request deferred release dates (read them with getEmployeePendingReleases). */
+  pendingReleasesDeferred?: boolean;
   platformFeeCents: number;
   feeConfigured: boolean;
   targetTotalFeeBps: number;

@@ -37,7 +37,8 @@ assert.match(
   instantSvc,
   /export async function getEmployeeInstantPayoutEligibilityForStripeAccount/,
 );
-assert.match(instantSvc, /getEmployeeInstantPayoutEligibilityForStripeAccount\(actor\.employeeId, account\)/);
+// The user-level read delegates to the single per-account path (optionally passing read options, e.g. deferred release dates).
+assert.match(instantSvc, /getEmployeeInstantPayoutEligibilityForStripeAccount\(actor\.employeeId, account(, opts)?\)/);
 pass("stripe-account-helper", "shared Stripe-account eligibility helper exported");
 
 console.log("\nEmployee analytics Stripe dedupe checks passed.");

@@ -25,6 +25,7 @@ import * as authController from "../controllers/auth.controller.js";
 import * as mobileWebHandoffController from "../controllers/mobileWebHandoff.controller.js";
 import * as facebookOAuthRedirectController from "../controllers/facebookOAuthRedirect.controller.js";
 import * as platformAdminsController from "../controllers/platformAdmins.controller.js";
+import { requestTiming } from "../lib/requestTiming.js";
 
 const router = Router();
 
@@ -52,11 +53,12 @@ router.post(
   resendVerificationSessionRateLimit,
   authController.resendVerificationEmailForSession
 );
-router.post("/oauth", oauthRateLimit, authController.oauth);
+router.post("/oauth", requestTiming(), oauthRateLimit, authController.oauth);
 // Google Identity Services redirect mode (mobile web). Cross-site form POST from accounts.google.com:
 // CSRF is Google's g_csrf_token double-submit cookie, so there is no trusted-origin gate here.
 router.post(
   "/google/redirect",
+  requestTiming(),
   googleRedirectRateLimit((res) => {
     res.setHeader("Cache-Control", "no-store");
     res.redirect(303, buildGoogleRedirectCompleteUrl({ error: "rate_limited" }));

@@ -98,6 +98,7 @@ import {
 import { OAuthTokenVerificationError, verifyGoogleIdentity } from "../services/oauth/googleVerifier.js";
 import { safeSecretEqual } from "../lib/safeCompare.js";
 import { InviteTeamUnavailableError } from "../services/employeeInvite.service.js";
+import { timeStage } from "../lib/requestTiming.js";
 import {
   assertMfaVerifyAllowed,
   clearMfaVerifyFailures,
@@ -1324,7 +1325,7 @@ export async function oauth(req: Request, res: Response) {
 
     const locale =
       typeof body.locale === "string" && body.locale.trim() ? body.locale.trim() : undefined;
-    const result = await oauthAuthService.authenticateWithOAuth(
+    const result = await timeStage("oauth_resolve", () => oauthAuthService.authenticateWithOAuth(
       provider,
       {
         idToken,
@@ -1344,7 +1345,7 @@ export async function oauth(req: Request, res: Response) {
         acceptLanguage: req.get("accept-language") ?? undefined,
         facebookDiagnosticId,
       },
-    );
+    ));
     if (oauthAuthService.isOAuthMfaPending(result)) {
       const oauthMfaUser = await prisma.user.findUnique({
         where: { id: result.userId },
@@ -1384,9 +1385,12 @@ export async function oauth(req: Request, res: Response) {
       return res.status(503).json({ message: CLIENT_FALLBACK.loginUnexpected });
     }
     try {
-      const rt = await issueRefreshToken(result.user.id);
-      const session = await authService.authResultForUserId(result.user.id, {
-        refreshSessionId: rt.id,
+      const { rt, session } = await timeStage("session_issue", async () => {
+        const rt = await issueRefreshToken(result.user.id);
+        const session = await authService.authResultForUserId(result.user.id, {
+          refreshSessionId: rt.id,
+        });
+        return { rt, session };
       });
       setRefreshCookie(res, rt.token, { maxAgeMs: refreshCookieMaxAgeMs(rt.expiresAt) });
       if (isLogin) {

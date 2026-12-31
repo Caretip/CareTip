@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EmployeePaymentsSectionTabs } from "@/app/components/employee/EmployeePaymentsSectionTabs";
 import { useTranslation } from "react-i18next";
 import { Landmark } from "lucide-react";
@@ -23,9 +23,13 @@ import { formatEur } from "../../lib/formatEur";
 import {
   getEmployeeConnectStatus,
   getEmployeeInstantPayoutEligibility,
+  getEmployeePendingReleases,
   getEmployeeProfile,
   type EmployeeInstantPayoutEligibility,
+  type EmployeePendingReleases,
 } from "../../lib/api";
+import { createLatestRequestTracker, isAbortError } from "../../lib/latestRequest";
+import { releasesForDisplay } from "../../lib/pendingReleasesView";
 
 /**
  * Payments → Connect. Reading order:
@@ -43,20 +47,57 @@ export function EmployeePaymentsConnectPage() {
   const [eligibility, setEligibility] = useState<EmployeeInstantPayoutEligibility | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [eligibilityError, setEligibilityError] = useState<string | null>(null);
+  /** Release dates load on their own, after the balances, and only when funds are pending. */
+  const [releases, setReleases] = useState<EmployeePendingReleases | null>(null);
+  const [releasesLoading, setReleasesLoading] = useState(false);
+  const eligibilityTracker = useRef(createLatestRequestTracker()).current;
+  const releasesTracker = useRef(createLatestRequestTracker()).current;
+
+  const loadReleases = useCallback(async () => {
+    const request = releasesTracker.begin();
+    setReleasesLoading(true);
+    try {
+      const next = await getEmployeePendingReleases({ signal: request.signal });
+      if (request.isCurrent()) setReleases(next);
+    } catch (err) {
+      if (request.isCurrent() && !isAbortError(err)) setReleases(null);
+    } finally {
+      if (request.isCurrent()) setReleasesLoading(false);
+    }
+  }, [releasesTracker]);
 
   const reloadEligibility = useCallback(async () => {
+    const request = eligibilityTracker.begin();
     setMetricsLoading(true);
     setEligibilityError(null);
     try {
-      const next = await getEmployeeInstantPayoutEligibility();
+      // Live balances; release dates are not waited for (deferred to loadReleases).
+      const next = await getEmployeeInstantPayoutEligibility({ deferReleases: true, signal: request.signal });
+      if (!request.isCurrent()) return;
       setEligibility(next);
-    } catch {
+      if (next.pendingReleasesDeferred) {
+        void loadReleases();
+      } else {
+        releasesTracker.cancel();
+        setReleases(null);
+        setReleasesLoading(false);
+      }
+    } catch (err) {
+      if (!request.isCurrent() || isAbortError(err)) return;
       setEligibility(null);
       setEligibilityError(t("employee.payouts.instant.loadError"));
     } finally {
-      setMetricsLoading(false);
+      if (request.isCurrent()) setMetricsLoading(false);
     }
-  }, [t]);
+  }, [t, eligibilityTracker, loadReleases, releasesTracker]);
+
+  useEffect(
+    () => () => {
+      eligibilityTracker.cancel();
+      releasesTracker.cancel();
+    },
+    [eligibilityTracker, releasesTracker],
+  );
 
   const load = useCallback(() => {
     void getEmployeeProfile({ silent: true })
@@ -113,6 +154,7 @@ export function EmployeePaymentsConnectPage() {
     eligibility.balancesRetrieved === true &&
     pendingCents > 0;
   const last4 = eligibility?.destinationLast4 ?? null;
+  const releaseView = eligibility ? releasesForDisplay(eligibility, releases) : { releases: null, complete: false };
 
   return (
     <div className={cn(employeeUi.page, "employee-payments-connect-page")}>
@@ -174,8 +216,9 @@ export function EmployeePaymentsConnectPage() {
                     <span className="caretip-payout-rail-card__figure">{formatEur(pendingCents / 100)}</span>
                   </div>
                   <PendingReleaseList
-                    releases={eligibility.pendingReleases}
-                    complete={eligibility.pendingReleasesComplete}
+                    releases={releaseView.releases}
+                    complete={releaseView.complete}
+                    loading={releasesLoading}
                     pendingCents={pendingCents}
                     currency={eligibility.currency || "eur"}
                     showTitle={false}

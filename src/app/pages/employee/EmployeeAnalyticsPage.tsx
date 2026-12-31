@@ -89,7 +89,7 @@ export function EmployeeAnalyticsPage() {
   const [period, setPeriod] = useState<EmployeeAnalyticsPeriod>("month");
   const [recordsPage, setRecordsPage] = useState(0);
   const enabled = authReady && user?.role === "employee";
-  const { data, loading, refreshing, error, reload, lastFetchedAt } = useEmployeeAnalytics(
+  const { data, loading, stripeLoading, releasesLoading, refreshing, error, reload, lastFetchedAt } = useEmployeeAnalytics(
     enabled,
     period,
   );
@@ -428,11 +428,13 @@ export function EmployeeAnalyticsPage() {
                 {t("employee.analytics.stripeBalance")}
               </p>
               <p className="mt-2 text-lg font-semibold tabular-nums">
-                {data?.stripe.readable
+                {data?.stripe?.readable
                   ? formatStripeCents(data.stripe.availableCents, data.stripe.currency)
-                  : t("employee.analytics.stripeUnavailable")}
+                  : stripeLoading
+                    ? "—"
+                    : t("employee.analytics.stripeUnavailable")}
               </p>
-              {data?.stripe.readable ? (
+              {data?.stripe?.readable ? (
                 <>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {t("employee.analytics.stripePending")}:{" "}
@@ -443,6 +445,7 @@ export function EmployeeAnalyticsPage() {
                     complete={data.stripe.pendingReleasesComplete}
                     pendingCents={data.stripe.pendingCents ?? 0}
                     currency={data.stripe.currency || "eur"}
+                    loading={releasesLoading}
                   />
                 </>
               ) : null}
@@ -458,7 +461,7 @@ export function EmployeeAnalyticsPage() {
 
           <h3 className="mt-6 text-sm font-semibold">{t("employee.analytics.bankPayouts")}</h3>
           <ul className="employee-analytics-mobile-list mt-2 lg:hidden" aria-label={t("employee.analytics.bankPayouts")}>
-            {(data?.stripe.bankPayouts.items ?? []).map((po, idx) => (
+            {(data?.stripe?.bankPayouts.items ?? []).map((po, idx) => (
               <li key={po.stripePayoutId ?? `po-${idx}`} className="employee-analytics-mobile-card">
                 <div className="employee-analytics-mobile-card__head">
                   <span className="employee-analytics-mobile-card__date">
@@ -492,7 +495,7 @@ export function EmployeeAnalyticsPage() {
                 </tr>
               </thead>
               <tbody>
-                {(data?.stripe.bankPayouts.items ?? []).map((po, idx) => (
+                {(data?.stripe?.bankPayouts.items ?? []).map((po, idx) => (
                   <tr key={po.stripePayoutId ?? `po-${idx}`}>
                     <td>{new Date(po.createdAt).toLocaleDateString()}</td>
                     <td className="tabular-nums">

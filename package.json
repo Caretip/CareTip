@@ -81,6 +81,8 @@
     "test:request-coalescing-cache-lock": "node ./backend/node_modules/tsx/dist/cli.mjs ./scripts/request-coalescing-cache-lock-runtime.ts",
     "test:employee-connect-status-cache": "node ./backend/node_modules/tsx/dist/cli.mjs ./scripts/employee-connect-status-cache-runtime.ts",
     "test:employee-analytics-tip-record-presentation": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/lib/employeeAnalyticsTipRecordPresentation.runtime.ts",
+    "test:latest-request": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/lib/latestRequest.runtime.ts",
+    "test:pending-releases-view": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/lib/pendingReleasesView.runtime.ts",
     "test:employee-pending-balance-terminology": "node ./backend/node_modules/tsx/dist/cli.mjs ./src/app/components/employee/employeePendingBalanceTerminology.runtime.ts",
     "test:authed-file-url": "node ./backend/node_modules/tsx/dist/cli.mjs ./scripts/authed-file-url-runtime.ts",
     "test:mutation-ui-sync": "node ./backend/node_modules/tsx/dist/cli.mjs ./scripts/mutation-ui-sync-runtime.ts",

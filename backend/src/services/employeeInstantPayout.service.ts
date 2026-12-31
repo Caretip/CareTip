@@ -17,6 +17,7 @@ import {
   CARETIP_INSTANT_PAYOUT_TARGET_TOTAL_FEE_BPS,
   createInstantPayoutOnConnectedAccount,
   evaluateInstantPayoutForStripeAccount,
+  evaluatePendingReleasesForStripeAccount,
   instantPayoutInFlightError,
   instantPayoutMaxCents,
   isStripeIdempotencyKeyInUse,
@@ -26,6 +27,7 @@ import {
   toPublicInstantEligibility,
   type InstantPayoutEligibilityDto,
   type InstantPayoutReason,
+  type PendingReleasesReadDto,
 } from "./stripeConnectInstantPayout.service.js";
 import { resolveActiveEmployeeForConnect } from "./employeeStripeConnect.service.js";
 import {
@@ -98,9 +100,13 @@ async function loadEmployeeStripeAccount(employeeId: string) {
   });
 }
 
+/** Balances and Instant eligibility. `deferPendingReleases`: release dates are read separately (display only). */
+export type EmployeeEligibilityReadOptions = { deferPendingReleases?: boolean };
+
 export async function getEmployeeInstantPayoutEligibilityForStripeAccount(
   employeeId: string,
   account: { stripeAccountId: string; stripePayoutsEnabled: boolean },
+  opts?: EmployeeEligibilityReadOptions,
 ): Promise<EmployeeInstantPayoutEligibilityDto> {
   if (!account.stripeAccountId.startsWith("acct_")) {
     return emptyEmployeeEligibility("not_connected");
@@ -111,12 +117,14 @@ export async function getEmployeeInstantPayoutEligibilityForStripeAccount(
     payoutsEnabledFallback: account.stripePayoutsEnabled,
     minNetCents: EMPLOYEE_INSTANT_PAYOUT_MIN_CENTS,
     logContext: { employeeId },
+    includePendingReleases: opts?.deferPendingReleases !== true,
   });
   return withEmployeeMin(toPublicInstantEligibility(snap), snap.currency);
 }
 
 export async function getEmployeeInstantPayoutEligibilityForUser(
   userId: string,
+  opts?: EmployeeEligibilityReadOptions,
 ): Promise<EmployeeInstantPayoutEligibilityDto> {
   const actor = await resolveActiveEmployeeForConnect(userId);
   const account = await loadEmployeeStripeAccount(actor.employeeId);
@@ -124,7 +132,20 @@ export async function getEmployeeInstantPayoutEligibilityForUser(
     return emptyEmployeeEligibility("not_connected");
   }
 
-  return getEmployeeInstantPayoutEligibilityForStripeAccount(actor.employeeId, account);
+  return getEmployeeInstantPayoutEligibilityForStripeAccount(actor.employeeId, account, opts);
+}
+
+/**
+ * Release dates for the signed-in employee's own pending balance (display only). Resolved from the
+ * session user exactly like the eligibility read, so it can never return another employee's account.
+ */
+export async function getEmployeePendingReleasesForUser(userId: string): Promise<PendingReleasesReadDto> {
+  const actor = await resolveActiveEmployeeForConnect(userId);
+  const account = await loadEmployeeStripeAccount(actor.employeeId);
+  if (!account?.stripeAccountId?.startsWith("acct_")) {
+    return { balancesRetrieved: false, currency: "eur", pendingCents: 0, pendingReleases: null, pendingReleasesComplete: false };
+  }
+  return evaluatePendingReleasesForStripeAccount(account.stripeAccountId);
 }
 
 function toDto(row: {

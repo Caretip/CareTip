@@ -3,13 +3,17 @@ import { Role } from "@prisma/client";
 import { authMiddleware, requireRole, requireVerifiedEmail } from "../middleware/auth.middleware.js";
 import * as employeeConnectController from "../controllers/employeeConnect.controller.js";
 import * as participantDisputesController from "../controllers/participantDisputes.controller.js";
+import { requestTiming, timingMark } from "../lib/requestTiming.js";
 
 const router = Router();
 
+/** Timed (Server-Timing + [perf] log): "auth" = auth middleware chain; Stripe calls recorded automatically. */
 const employeeConnect = [
+  requestTiming(),
   authMiddleware,
   requireVerifiedEmail,
   requireRole(Role.EMPLOYEE),
+  timingMark("auth"),
 ] as const;
 
 router.get("/employee-connect/status", ...employeeConnect, employeeConnectController.getMyEmployeeConnectStatus);
@@ -33,6 +37,11 @@ router.get(
   "/employee-connect/instant-payout",
   ...employeeConnect,
   employeeConnectController.getMyEmployeeInstantPayout,
+);
+router.get(
+  "/employee-connect/pending-releases",
+  ...employeeConnect,
+  employeeConnectController.getMyEmployeePendingReleases,
 );
 router.post(
   "/employee-connect/instant-payout",
@@ -58,6 +67,16 @@ router.get(
   "/employee-connect/analytics",
   ...employeeConnect,
   employeeConnectController.getMyEmployeeAnalytics,
+);
+router.get(
+  "/employee-connect/analytics/stripe",
+  ...employeeConnect,
+  employeeConnectController.getMyEmployeeAnalyticsStripe,
+);
+router.get(
+  "/employee-connect/analytics/transfer-status",
+  ...employeeConnect,
+  employeeConnectController.getMyEmployeeTransferStatus,
 );
 
 export default router;

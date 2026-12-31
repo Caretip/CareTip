@@ -113,6 +113,7 @@
       "more_other": "+{{count}} later dates",
       "partial": "These dates cover part of the pending balance.",
       "unavailable": "Release dates could not be loaded from Stripe right now.",
+      "loading": "Loading release dates…",
       "note": "Stripe sets these dates. Your payout schedule decides when available funds go to your bank."
     }
   },

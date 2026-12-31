@@ -25,6 +25,7 @@ import {
   invalidateConnectPayoutListSyncThrottle,
   type ConnectPayoutDto,
 } from "./stripeConnectPayout.service.js";
+import { timeStage } from "../lib/requestTiming.js";
 import {
   NO_PENDING_RELEASES,
   pendingReleasesFromScan,
@@ -84,6 +85,11 @@ export type InstantPayoutEligibilityDto = {
    */
   pendingReleases: PendingReleaseDto[] | null;
   pendingReleasesComplete: boolean;
+  /**
+   * True when the caller asked for balances without release dates (they are read separately) and
+   * there are pending funds. Release dates never affect the balances above.
+   */
+  pendingReleasesDeferred?: boolean;
   platformFeeCents: number;
   feeConfigured: boolean;
   targetTotalFeeBps: number;
@@ -222,11 +228,28 @@ function currencyFromBalance(balance: Stripe.Balance): string {
   return String((eur ?? rows[0])?.currency ?? "eur").toLowerCase().slice(0, 8);
 }
 
+/**
+ * Release dates for an eligibility response. Deferred (the caller reads them separately) only when there
+ * are pending funds; with nothing pending the answer is complete and empty either way.
+ */
+function releasesFor(
+  scan: PendingTxnScan | null,
+  currency: string,
+  pendingCents: number,
+  deferred: boolean,
+): Pick<InstantPayoutEligibilityDto, "pendingReleases" | "pendingReleasesComplete" | "pendingReleasesDeferred"> {
+  if (deferred && pendingCents > 0) {
+    return { pendingReleases: null, pendingReleasesComplete: false, pendingReleasesDeferred: true };
+  }
+  return pendingReleasesFromScan(scan, currency, pendingCents);
+}
+
 function withStandardStripeBalances(
   partial: Partial<InstantPayoutEligibilityDto> & { reason: InstantPayoutReason },
   balance: Stripe.Balance,
   currency: string,
   scan: PendingTxnScan | null,
+  deferReleases = false,
 ): InstantPayoutEligibilityDto {
   const pendingCents = balanceAmount(balance.pending, currency);
   return {
@@ -236,7 +259,7 @@ function withStandardStripeBalances(
       balancesRetrieved: true,
       availableCents: balanceAmount(balance.available, currency),
       pendingCents,
-      ...pendingReleasesFromScan(scan, currency, pendingCents),
+      ...releasesFor(scan, currency, pendingCents, deferReleases),
     }),
   };
 }
@@ -291,7 +314,14 @@ export async function evaluateInstantPayoutForStripeAccount(args: {
   payoutsEnabledFallback: boolean;
   minNetCents?: number;
   logContext?: Record<string, unknown>;
+  /**
+   * false: skip the balance-transaction scan (release dates) so balances return as soon as Stripe answers
+   * the balance read; the caller loads release dates with evaluatePendingReleasesForStripeAccount.
+   * Default true (unchanged behaviour). Never affects balances or eligibility.
+   */
+  includePendingReleases?: boolean;
 }): Promise<InstantSnapshot> {
+  const deferReleases = args.includePendingReleases === false;
   if (!isStripeConfigured() && !retrieveBalanceFn) {
     return {
       ...emptyEligibility({ reason: "stripe_not_configured" }),
@@ -316,12 +346,12 @@ export async function evaluateInstantPayoutForStripeAccount(args: {
   let externals: Stripe.ApiList<Stripe.BankAccount | Stripe.Card>;
   let scan: PendingTxnScan | null;
   try {
-    [account, balance, externals, scan] = await Promise.all([
+    [account, balance, externals, scan] = await timeStage("eligibility_stripe", () => Promise.all([
       retrieveAccount(stripeAccountId),
       retrieveBalance(stripeAccountId),
       listExternalAccounts(stripeAccountId),
-      scanBalanceTransactions(stripeAccountId),
-    ]);
+      deferReleases ? Promise.resolve(null) : timeStage("release_scan", () => scanBalanceTransactions(stripeAccountId)),
+    ]));
   } catch (err) {
     logServerError("stripeConnectInstantPayout.eligibility_stripe", err, args.logContext ?? {});
     throw new StripeConnectError(SAFE_CREATE_MSG, "INSTANT_PAYOUT_STRIPE_ERROR", 502);
@@ -344,6 +374,7 @@ export async function evaluateInstantPayoutForStripeAccount(args: {
         balance,
         standardCurrency,
         scan,
+        deferReleases,
       ),
       stripeAccountId,
       destinationId: null,
@@ -394,7 +425,7 @@ export async function evaluateInstantPayoutForStripeAccount(args: {
         availableCents: balanceAmount(balance.available, currency),
         pendingCents: balanceAmount(balance.pending, currency),
         balancesRetrieved: true,
-        ...pendingReleasesFromScan(scan, currency, balanceAmount(balance.pending, currency)),
+        ...releasesFor(scan, currency, balanceAmount(balance.pending, currency), deferReleases),
         canOpenExpressDashboard: true,
       }),
       stripeAccountId,
@@ -428,7 +459,7 @@ export async function evaluateInstantPayoutForStripeAccount(args: {
     availableCents: balanceAmount(balance.available, currency),
     pendingCents: balanceAmount(balance.pending, currency),
     balancesRetrieved: true,
-    ...pendingReleasesFromScan(scan, currency, balanceAmount(balance.pending, currency)),
+    ...releasesFor(scan, currency, balanceAmount(balance.pending, currency), deferReleases),
     platformFeeCents,
     feeConfigured,
     targetTotalFeeBps: CARETIP_INSTANT_PAYOUT_TARGET_TOTAL_FEE_BPS,
@@ -710,3 +741,39 @@ export async function createInstantPayoutForBusiness(args: {
 
 export const INSTANT_PAYOUT_MARKUP_BPS = CARETIP_INSTANT_PAYOUT_PLATFORM_MARKUP_BPS;
 export const STRIPE_INSTANT_CONNECT_FEE_BPS = STRIPE_INSTANT_PAYOUT_CONNECT_FEE_BPS;
+
+export type PendingReleasesReadDto = {
+  /** True after Stripe Balance was read; otherwise nothing below is Stripe-authoritative. */
+  balancesRetrieved: boolean;
+  currency: string;
+  /** Live pending balance the release dates add up to (same value as the eligibility response). */
+  pendingCents: number;
+  pendingReleases: PendingReleaseDto[] | null;
+  pendingReleasesComplete: boolean;
+};
+
+/**
+ * Release dates for the pending balance, read on their own so they never delay the balances.
+ * Reads the live balance (for the pending total) and scans recent balance transactions in parallel.
+ * Display only: never used for moving money.
+ */
+export async function evaluatePendingReleasesForStripeAccount(stripeAccountId: string): Promise<PendingReleasesReadDto> {
+  const id = stripeAccountId.trim();
+  if ((!isStripeConfigured() && !retrieveBalanceFn) || !id.startsWith("acct_")) {
+    return { balancesRetrieved: false, currency: "eur", pendingCents: 0, pendingReleases: null, pendingReleasesComplete: false };
+  }
+  let balance: Stripe.Balance;
+  let scan: PendingTxnScan | null;
+  try {
+    [balance, scan] = await Promise.all([
+      retrieveBalance(id),
+      timeStage("release_scan", () => scanBalanceTransactions(id)),
+    ]);
+  } catch (err) {
+    logServerError("stripeConnectInstantPayout.pending_releases_stripe", err, { accountSuffix: id.slice(-8) });
+    throw new StripeConnectError(SAFE_CREATE_MSG, "INSTANT_PAYOUT_STRIPE_ERROR", 502);
+  }
+  const currency = currencyFromBalance(balance);
+  const pendingCents = balanceAmount(balance.pending, currency);
+  return { balancesRetrieved: true, currency, pendingCents, ...pendingReleasesFromScan(scan, currency, pendingCents) };
+}

@@ -113,6 +113,7 @@
       "more_other": "+{{count}} spätere Termine",
       "partial": "Diese Termine decken nur einen Teil des ausstehenden Guthabens ab.",
       "unavailable": "Die Verfügbarkeitstermine konnten gerade nicht von Stripe geladen werden.",
+      "loading": "Freigabetermine werden geladen …",
       "note": "Diese Termine legt Stripe fest. Der Auszahlungsplan bestimmt, wann verfügbares Guthaben auf das Bankkonto überwiesen wird."
     }
   },

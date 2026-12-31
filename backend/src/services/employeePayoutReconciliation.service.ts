@@ -7,6 +7,7 @@ import type Stripe from "stripe";
 import { prisma } from "../prisma.js";
 import { isStripeConfigured, getStripeClient } from "./stripe.service.js";
 import { remainingPayableCents } from "./employeeTipPayable.service.js";
+import { timeStage } from "../lib/requestTiming.js";
 
 export type PayableReconciliationStatus =
   | "MATCHED"
@@ -264,11 +265,13 @@ export async function reconcileEmployeeDirectPayables(
     const list: ListTransfersFn =
       listTransfersFnForTests ?? ((params) => getStripeClient().transfers.list(params));
     try {
-      const page = await indexTransfersForDestination(
-        index,
-        list,
-        employeeStripeAccountId,
-        transferListCreatedGte(payables[payables.length - 1]?.createdAt),
+      const page = await timeStage("reconcile_stripe", () =>
+        indexTransfersForDestination(
+          index,
+          list,
+          employeeStripeAccountId,
+          transferListCreatedGte(payables[payables.length - 1]?.createdAt),
+        ),
       );
       stripeReadable = true;
       transfersHasMore = page.hasMore;

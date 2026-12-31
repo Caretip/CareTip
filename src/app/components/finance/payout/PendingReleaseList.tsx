@@ -22,6 +22,7 @@ export function PendingReleaseList({
   pendingCents,
   currency,
   showTitle = true,
+  loading = false,
 }: {
   releases: PendingRelease[] | null | undefined;
   complete: boolean | undefined;
@@ -29,9 +30,19 @@ export function PendingReleaseList({
   currency: string;
   /** False when the surrounding panel already names the list. */
   showTitle?: boolean;
+  /** Release dates are still being read (they load separately from the balances). */
+  loading?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   if (pendingCents <= 0) return null;
+
+  if (loading && (!releases || releases.length === 0)) {
+    return (
+      <p className="caretip-payout-fineprint" role="status" aria-live="polite">
+        {t("payouts.pendingReleases.loading")}
+      </p>
+    );
+  }
 
   if (!releases || releases.length === 0) {
     return <p className="caretip-payout-fineprint">{t("payouts.pendingReleases.unavailable")}</p>;

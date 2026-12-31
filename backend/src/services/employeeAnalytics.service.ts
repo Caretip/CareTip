@@ -14,6 +14,7 @@ import { getEmployeeInstantPayoutEligibilityForStripeAccount } from "./employeeI
 import { getStripeClient, isStripeConfigured } from "./stripe.service.js";
 import type { PendingReleaseDto } from "./stripePendingReleases.service.js";
 import { resolveActiveEmployeeForConnect } from "./employeeStripeConnect.service.js";
+import { timeStage } from "../lib/requestTiming.js";
 
 export type EmployeeAnalyticsPeriod = "today" | "week" | "month" | "year" | "all";
 
@@ -71,12 +72,35 @@ export type EmployeeAnalyticsBundle = {
     /** Stripe available_on per day for pendingCents; null when Stripe could not be read. */
     pendingReleases: PendingReleaseDto[] | null;
     pendingReleasesComplete: boolean;
+    /** Present (true) only when release dates were deferred to /pending-releases and funds are pending. */
+    pendingReleasesDeferred?: boolean;
     instantAvailableCents: number | null;
     currency: string | null;
     transfers: EmployeeAnalyticsStripeTransfer[];
     bankPayouts: Awaited<ReturnType<typeof listEmployeeStripeBankPayoutsForUser>>;
   };
 };
+
+/** Stripe-backed parts of the analytics bundle (reconciliation + balances/transfers/bank payouts). */
+export type EmployeeAnalyticsStripeSections = Pick<EmployeeAnalyticsBundle, "reconciliation" | "stripe">;
+
+/** Database-only analytics: KPIs, chart, tip records, lifetime metrics. Stripe parts load separately. */
+export type EmployeeAnalyticsCoreBundle = Omit<EmployeeAnalyticsBundle, "reconciliation" | "stripe"> & {
+  reconciliation: null;
+  stripe: null;
+  /** Tells the client to read /analytics/stripe for reconciliation and Stripe figures. */
+  stripeSections: "separate";
+};
+
+type AnalyticsActor = Awaited<ReturnType<typeof resolveActiveEmployeeForConnect>>;
+
+type ListAnalyticsTransfersFn = (params: { destination: string; limit: number }) => Promise<{ data: Stripe.Transfer[] }>;
+let listAnalyticsTransfersFnForTests: ListAnalyticsTransfersFn | null = null;
+
+/** Tests only: replace the Stripe transfers read used by the analytics Stripe section. */
+export function __setEmployeeAnalyticsTransferListFnForTests(fn: ListAnalyticsTransfersFn | null): void {
+  listAnalyticsTransfersFnForTests = fn;
+}
 
 export function payoutStatusLabel(
   routingMode: string | null,
@@ -198,22 +222,30 @@ function mapTipToAnalyticsRecord(tip: {
   };
 }
 
-export async function loadEmployeeAnalyticsForUser(
-  userId: string,
-  opts: { period?: EmployeeAnalyticsPeriod; businessTimezone?: string },
-): Promise<EmployeeAnalyticsBundle> {
-  const actor = await resolveActiveEmployeeForConnect(userId);
-  const period = opts.period ?? "month";
-  const businessRow = await prisma.business.findUnique({
-    where: { id: actor.businessId },
-    select: { timezone: true },
+async function resolveAnalyticsActor(userId: string) {
+  return timeStage("db_employee", async () => {
+    const actor = await resolveActiveEmployeeForConnect(userId);
+    const businessRow = await prisma.business.findUnique({
+      where: { id: actor.businessId },
+      select: { timezone: true },
+    });
+    return { actor, businessRow };
   });
+}
+
+/** Database-only figures for one period. Never calls Stripe. */
+async function buildAnalyticsCore(
+  actor: AnalyticsActor,
+  businessRow: { timezone: string | null } | null,
+  opts: { period?: EmployeeAnalyticsPeriod; businessTimezone?: string },
+): Promise<Omit<EmployeeAnalyticsBundle, "reconciliation" | "stripe">> {
+  const period = opts.period ?? "month";
   const tz = sanitizeIanaTimezone(opts.businessTimezone ?? businessRow?.timezone);
   const range = businessUtcRangeForTimeframe(periodToTimeframe(period), tz);
   const periodStart = range?.startUtc ?? new Date(0);
   const periodEnd = range?.endUtc ?? new Date();
 
-  const [lifetimeMetrics, periodKpis, recentTips, reconciliation] = await Promise.all([
+  const [lifetimeMetrics, periodKpis, recentTips] = await timeStage("db_metrics", () => Promise.all([
     loadEmployeeFinancialMetrics(actor.employeeId),
     period === "all"
       ? Promise.resolve(null)
@@ -249,8 +281,7 @@ export async function loadEmployeeAnalyticsForUser(
         },
       },
     }),
-    reconcileEmployeeDirectPayables(actor.employeeId),
-  ]);
+  ]));
 
   const tipRecords: EmployeeAnalyticsTipRecord[] = recentTips.map(mapTipToAnalyticsRecord);
 
@@ -261,7 +292,7 @@ export async function loadEmployeeAnalyticsForUser(
   const feePeriodCents = periodKpis?.fee_cents ?? 0;
   const largestTipEur = periodKpis?.largest_eur ?? 0;
 
-  const chartRows = await prisma.$queryRaw<
+  const chartRows = await timeStage("db_chart", () => prisma.$queryRaw<
     Array<{ day: string; gross: number; earnings: number }>
   >(Prisma.sql`
     SELECT
@@ -282,7 +313,7 @@ export async function loadEmployeeAnalyticsForUser(
       AND t.created_at <= ${sqlUtcTimestamp(periodEnd)}
     GROUP BY 1
     ORDER BY 1 ASC
-  `);
+  `));
 
   const chartSeries = chartRows.map((r) => ({
     label: r.day,
@@ -290,61 +321,6 @@ export async function loadEmployeeAnalyticsForUser(
     earningsEur: Number(r.earnings ?? 0),
   }));
 
-  const account = await prisma.employeeStripeAccount.findUnique({
-    where: { employeeId: actor.employeeId },
-    select: { stripeAccountId: true, stripePayoutsEnabled: true },
-  });
-  const stripeAccountId = account?.stripeAccountId?.trim() ?? "";
-  let stripeReadable = false;
-  let availableCents: number | null = null;
-  let pendingCents: number | null = null;
-  let pendingReleases: PendingReleaseDto[] | null = null;
-  let pendingReleasesComplete = false;
-  let instantAvailableCents: number | null = null;
-  let currency: string | null = null;
-  const transfers: EmployeeAnalyticsStripeTransfer[] = [];
-
-  const stripeWork =
-    stripeAccountId.startsWith("acct_") && isStripeConfigured() && account
-      ? (async () => {
-          try {
-            const stripe = getStripeClient();
-            const [trList, instant] = await Promise.all([
-              stripe.transfers.list({ destination: stripeAccountId, limit: 25 }),
-              getEmployeeInstantPayoutEligibilityForStripeAccount(actor.employeeId, account).catch(
-                () => null,
-              ),
-            ]);
-            for (const tr of trList.data) {
-              transfers.push({
-                id: tr.id,
-                createdAt: new Date(tr.created * 1000).toISOString(),
-                amountCents: tr.amount,
-                currency: tr.currency,
-                destination: typeof tr.destination === "string" ? tr.destination : null,
-                caretipPayableId: tr.metadata?.caretip_payable_id ?? null,
-                reversed: tr.reversed,
-              });
-            }
-            if (instant?.balancesRetrieved) {
-              stripeReadable = true;
-              availableCents = instant.availableCents;
-              pendingCents = instant.pendingCents;
-              pendingReleases = instant.pendingReleases;
-              pendingReleasesComplete = instant.pendingReleasesComplete;
-              currency = instant.currency;
-              instantAvailableCents = instant.instantAvailableGrossCents;
-            }
-          } catch {
-            stripeReadable = false;
-          }
-        })()
-      : Promise.resolve();
-
-  const [bankPayouts] = await Promise.all([
-    listEmployeeStripeBankPayoutsForUser(userId, { take: 25 }),
-    stripeWork,
-  ]);
 
   return {
     period,
@@ -366,17 +342,136 @@ export async function loadEmployeeAnalyticsForUser(
     lifetimeMetrics,
     tipRecords,
     chartSeries,
-    reconciliation,
-    stripe: {
-      readable: stripeReadable,
-      availableCents,
-      pendingCents,
-      pendingReleases,
-      pendingReleasesComplete,
-      instantAvailableCents,
-      currency,
-      transfers,
-      bankPayouts,
-    },
   };
+}
+
+/**
+ * Stripe-backed sections. They do not depend on the analytics period, so a period switch never needs them.
+ * `deferPendingReleases`: balances without the release-date scan (the client reads /pending-releases).
+ */
+async function buildAnalyticsStripeSections(
+  actor: AnalyticsActor,
+  userId: string,
+  opts: { deferPendingReleases?: boolean },
+): Promise<EmployeeAnalyticsStripeSections> {
+  const [reconciliation, stripe] = await Promise.all([
+    timeStage("reconciliation", () => reconcileEmployeeDirectPayables(actor.employeeId)),
+    (async (): Promise<EmployeeAnalyticsBundle["stripe"]> => {
+      const account = await prisma.employeeStripeAccount.findUnique({
+        where: { employeeId: actor.employeeId },
+        select: { stripeAccountId: true, stripePayoutsEnabled: true },
+      });
+      const stripeAccountId = account?.stripeAccountId?.trim() ?? "";
+      let stripeReadable = false;
+      let availableCents: number | null = null;
+      let pendingCents: number | null = null;
+      let pendingReleases: PendingReleaseDto[] | null = null;
+      let pendingReleasesComplete = false;
+      let pendingReleasesDeferred = false;
+      let instantAvailableCents: number | null = null;
+      let currency: string | null = null;
+      const transfers: EmployeeAnalyticsStripeTransfer[] = [];
+
+      const stripeWork =
+        stripeAccountId.startsWith("acct_") && (isStripeConfigured() || listAnalyticsTransfersFnForTests) && account
+          ? (async () => {
+              try {
+                const listTransfers: ListAnalyticsTransfersFn =
+                  listAnalyticsTransfersFnForTests ?? ((params) => getStripeClient().transfers.list(params));
+                const [trList, instant] = await Promise.all([
+                  listTransfers({ destination: stripeAccountId, limit: 25 }),
+                  getEmployeeInstantPayoutEligibilityForStripeAccount(actor.employeeId, account, {
+                    deferPendingReleases: opts.deferPendingReleases === true,
+                  }).catch(
+                    () => null,
+                  ),
+                ]);
+                for (const tr of trList.data) {
+                  transfers.push({
+                    id: tr.id,
+                    createdAt: new Date(tr.created * 1000).toISOString(),
+                    amountCents: tr.amount,
+                    currency: tr.currency,
+                    destination: typeof tr.destination === "string" ? tr.destination : null,
+                    caretipPayableId: tr.metadata?.caretip_payable_id ?? null,
+                    reversed: tr.reversed,
+                  });
+                }
+                if (instant?.balancesRetrieved) {
+                  stripeReadable = true;
+                  availableCents = instant.availableCents;
+                  pendingCents = instant.pendingCents;
+                  pendingReleases = instant.pendingReleases;
+                  pendingReleasesComplete = instant.pendingReleasesComplete;
+                  pendingReleasesDeferred = instant.pendingReleasesDeferred === true;
+                  currency = instant.currency;
+                  instantAvailableCents = instant.instantAvailableGrossCents;
+                }
+              } catch {
+                stripeReadable = false;
+              }
+            })()
+          : Promise.resolve();
+
+      const [bankPayouts] = await timeStage("stripe_sections", () => Promise.all([
+        listEmployeeStripeBankPayoutsForUser(userId, { take: 25 }),
+        stripeWork,
+      ]));
+
+      return {
+        readable: stripeReadable,
+        availableCents,
+        pendingCents,
+        pendingReleases,
+        pendingReleasesComplete,
+        ...(pendingReleasesDeferred ? { pendingReleasesDeferred: true } : {}),
+        instantAvailableCents,
+        currency,
+        transfers,
+        bankPayouts,
+      };
+    })(),
+  ]);
+  return { reconciliation, stripe };
+}
+
+/** Full bundle (unchanged response): database figures and Stripe sections, now loaded in parallel. */
+export async function loadEmployeeAnalyticsForUser(
+  userId: string,
+  opts: { period?: EmployeeAnalyticsPeriod; businessTimezone?: string },
+): Promise<EmployeeAnalyticsBundle> {
+  const { actor, businessRow } = await resolveAnalyticsActor(userId);
+  const [core, sections] = await Promise.all([
+    buildAnalyticsCore(actor, businessRow, opts),
+    buildAnalyticsStripeSections(actor, userId, { deferPendingReleases: false }),
+  ]);
+  return { ...core, ...sections };
+}
+
+/** Database-only analytics for the signed-in employee (`?sections=db`). */
+export async function loadEmployeeAnalyticsCoreForUser(
+  userId: string,
+  opts: { period?: EmployeeAnalyticsPeriod; businessTimezone?: string },
+): Promise<EmployeeAnalyticsCoreBundle> {
+  const { actor, businessRow } = await resolveAnalyticsActor(userId);
+  const core = await buildAnalyticsCore(actor, businessRow, opts);
+  return { ...core, reconciliation: null, stripe: null, stripeSections: "separate" };
+}
+
+/** Stripe-backed analytics sections for the signed-in employee (`/analytics/stripe`). */
+export async function loadEmployeeAnalyticsStripeForUser(
+  userId: string,
+  opts: { deferPendingReleases?: boolean } = {},
+): Promise<EmployeeAnalyticsStripeSections> {
+  const actor = await timeStage("db_employee", () => resolveActiveEmployeeForConnect(userId));
+  return buildAnalyticsStripeSections(actor, userId, opts);
+}
+
+/** Transfer reconciliation only, for polling while a transfer is pending (`/analytics/transfer-status`). */
+export async function loadEmployeeTransferStatusForUser(
+  userId: string,
+): Promise<Pick<EmployeeAnalyticsBundle, "reconciliation">> {
+  const actor = await timeStage("db_employee", () => resolveActiveEmployeeForConnect(userId));
+  const reconciliation = await timeStage("reconciliation", () => reconcileEmployeeDirectPayables(actor.employeeId));
+  return { reconciliation };
 }

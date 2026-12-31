@@ -7,6 +7,7 @@
  */
 import Stripe from "stripe";
 import { createHash } from "node:crypto";
+import { recordStripeResponse } from "../lib/requestTiming.js";
 import { emitNewTip } from "../socket/emitTip.js";
 import { prisma } from "../prisma.js";
 import { businessUtcRangeForTimeframe, sanitizeIanaTimezone } from "../utils/businessTime.js";
@@ -74,6 +75,8 @@ function getStripe(): Stripe {
   }
   if (!stripeSingleton) {
     stripeSingleton = new Stripe(key);
+    // Per-call duration for timed requests (no-op outside them). See lib/requestTiming.ts.
+    stripeSingleton.on("response", recordStripeResponse);
   }
   return stripeSingleton;
 }
