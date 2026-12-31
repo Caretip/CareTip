@@ -2096,7 +2096,9 @@
       "nextPage": "Nächste Seite",
       "pageLabel": "Seite {{page}}",
       "via": "Benachrichtigung · {{category}}",
-      "range": "{{from}}–{{to}} angezeigt"
+      "range": "{{from}}–{{to}} angezeigt",
+      "cancelSelection": "Auswahl beenden",
+      "selectHint": "Nachrichten antippen"
     },
     "categories": {
       "tips": "Trinkgeld",

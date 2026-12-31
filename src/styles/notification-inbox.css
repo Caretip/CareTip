@@ -86,18 +86,6 @@ html.dark .ct-inbox-page {
   gap: 0.875rem;
 }
 
-.ct-mail-head__icon {
-  display: inline-flex;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.875rem;
-  background: var(--ib-accent-bg);
-  color: hsl(var(--foreground));
-}
-
 .ct-mail-head__title {
   color: hsl(var(--foreground));
   font-size: clamp(1.375rem, 1.2rem + 0.6vw, 1.75rem);
@@ -121,12 +109,6 @@ html.dark .ct-inbox-page {
   flex: none;
   border-radius: 999px;
   background: hsl(var(--primary));
-}
-
-@media (max-width: 639px) {
-  .ct-mail-head > .ct-mail-btn {
-    width: 100%;
-  }
 }
 
 /* —— Folder tabs (underline) —— */
@@ -267,20 +249,6 @@ html.dark .ct-inbox-page {
   }
 }
 
-.ct-mail-bulk {
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-}
-
-.ct-mail-bulk__count {
-  margin-left: 0.5rem;
-  color: hsl(var(--foreground));
-  font-size: 0.8438rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .ct-mail-search {
   position: relative;
   display: flex;
@@ -360,7 +328,7 @@ html.dark .ct-inbox-page {
   font-size: 0.75rem;
 }
 
-/* —— Checkbox (44px target around an 18px box) —— */
+/* —— Checkbox (44px target around an 18px box); rows show it only in selection mode —— */
 .ct-mail-check {
   display: inline-flex;
   width: 2.5rem;
@@ -379,39 +347,49 @@ html.dark .ct-inbox-page {
   cursor: pointer;
 }
 
-/* —— Rows (template): checkbox · star · archive · category · subject · time —— */
+/* —— Rows: unread dot · sender · subject · preview · time · star ——
+   Phones stack sender + time / subject / preview. Wider screens keep one line, and
+   archive + read/unread appear on hover or keyboard focus in place of the time.
+   --ct-row-tint layers hover/selected colour over the opaque card, so the hover
+   actions can cover the time cleanly. */
 .ct-mail-rows {
   display: grid;
 }
 
 .ct-mail-row {
+  --ct-row-tint: transparent;
+  position: relative;
   display: flex;
   min-width: 0;
   align-items: center;
-  padding: 0 0.75rem 0 0.25rem;
   border-bottom: 1px solid var(--ib-line);
+  background: linear-gradient(var(--ct-row-tint), var(--ct-row-tint)), var(--ib-surface);
   transition: background-color 120ms ease;
 }
 
-@media (min-width: 1024px) {
-  .ct-mail-row {
-    padding: 0 1.5rem 0 0.75rem;
-  }
-}
-
-/* As in the template: unread rows on white and bold, read rows on a soft grey. */
-.ct-mail-row:not(.ct-mail-row--unread) {
-  background: var(--ib-read-bg);
-}
-
 .ct-mail-row:hover {
-  background: var(--ib-hover);
+  --ct-row-tint: var(--ib-hover);
 }
 
 .ct-mail-row--selected,
-.ct-mail-row--selected:hover,
-.ct-mail-row--selected:not(.ct-mail-row--unread) {
-  background: var(--ib-accent-bg);
+.ct-mail-row--selected:hover {
+  --ct-row-tint: var(--ib-accent-bg);
+}
+
+.ct-mail-row > .ct-mail-check,
+.ct-mail-row__actions {
+  display: none;
+}
+
+.ct-mail-rows--selecting .ct-mail-row > .ct-mail-check {
+  display: inline-flex;
+  width: 2.75rem;
+  align-self: stretch;
+  margin-right: -0.5rem;
+}
+
+.ct-mail-rows--selecting :is(.ct-mail-row__star, .ct-mail-row__actions) {
+  display: none !important;
 }
 
 .ct-mail-symbol {
@@ -443,60 +421,58 @@ html.dark .ct-inbox-page {
   display: grid;
   min-width: 0;
   flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "category time"
-    "subject subject";
-  align-items: baseline;
-  column-gap: 0.75rem;
-  row-gap: 0.125rem;
-  padding: 0.75rem 0.25rem 0.75rem 0.375rem;
+  align-items: center;
   font-weight: 400;
   text-align: left;
+  -webkit-touch-callout: none;
 }
 
-@media (min-width: 768px) {
-  .ct-mail-row__open {
-    grid-template-columns: 10rem minmax(0, 1fr) auto;
-    grid-template-areas: "category subject time";
-    align-items: center;
-    min-height: 3.5rem;
-    padding-block: 0.5rem;
-    line-height: 1.4;
-  }
+.ct-mail-row__dot {
+  grid-area: dot;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 999px;
+}
+
+.ct-mail-row--unread .ct-mail-row__dot {
+  background: hsl(var(--primary));
+}
+
+.ct-mail-row__line {
+  display: contents;
 }
 
 .ct-mail-row__category {
   grid-area: category;
   overflow: hidden;
-  color: hsl(var(--foreground) / 0.8);
-  font-size: 0.75rem;
-  font-weight: 400;
+  color: hsl(var(--foreground) / 0.78);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (min-width: 768px) {
-  .ct-mail-row__category {
-    font-size: 0.9063rem;
-  }
 }
 
 .ct-mail-row__subject {
   grid-area: subject;
   overflow: hidden;
-  color: hsl(var(--foreground) / 0.85);
-  font-size: 0.9375rem;
+  color: hsl(var(--foreground) / 0.8);
+  font-size: 0.875rem;
   font-weight: 400;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The subject reads as a link: underline on hover. */
-.ct-mail-row__open:hover .ct-mail-row__subject {
-  text-decoration: underline;
-  text-decoration-color: hsl(var(--foreground) / 0.35);
-  text-underline-offset: 0.2em;
+.ct-mail-row__preview {
+  grid-area: preview;
+  overflow: hidden;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ct-mail-row__time {
@@ -504,19 +480,175 @@ html.dark .ct-inbox-page {
   color: hsl(var(--muted-foreground));
   font-size: 0.75rem;
   font-weight: 400;
+  line-height: 1.3;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-@media (min-width: 768px) {
-  .ct-mail-row__time {
-    font-size: 0.875rem;
+/* Unread: the dot plus a firmer sender, subject and time; nothing louder. */
+.ct-mail-row.ct-mail-row--unread .ct-mail-row__category {
+  color: hsl(var(--foreground));
+  font-weight: 650;
+}
+
+.ct-mail-row.ct-mail-row--unread .ct-mail-row__subject {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.ct-mail-row.ct-mail-row--unread .ct-mail-row__time {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+/* Phones: three short lines, star tucked bottom-right. */
+@media (max-width: 767px) {
+  .ct-mail-row__open {
+    grid-template-columns: 0.4375rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "dot category time"
+      ". subject subject"
+      ". preview preview";
+    column-gap: 0.4375rem;
+    row-gap: 0.1875rem;
+    min-height: 4.75rem;
+    padding: 0.8125rem 1rem 0.8125rem 0.125rem;
+    user-select: none;
+  }
+
+  .ct-mail-row__star {
+    position: absolute;
+    right: 0.25rem;
+    bottom: 0.3125rem;
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .ct-mail-row__subject,
+  .ct-mail-row__preview {
+    padding-right: 2rem;
+  }
+
+  .ct-mail-rows--selecting :is(.ct-mail-row__subject, .ct-mail-row__preview) {
+    padding-right: 0;
   }
 }
 
-.ct-mail-row--unread :is(.ct-mail-row__subject, .ct-mail-row__category, .ct-mail-row__time) {
-  color: hsl(var(--foreground));
-  font-weight: 700;
+/* Tablet and desktop: one line — sender · subject — preview · time · star. */
+@media (min-width: 768px) {
+  .ct-mail-row {
+    padding-right: 0.5rem;
+  }
+
+  .ct-mail-row__open {
+    order: 1;
+    grid-template-columns: 0.875rem 10rem minmax(0, 1fr) auto;
+    grid-template-areas: "dot category line time";
+    min-height: 3.5rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.125rem;
+  }
+
+  .ct-mail-row__star {
+    order: 2;
+  }
+
+  .ct-mail-row__category {
+    padding-right: 1.25rem;
+  }
+
+  .ct-mail-row__line {
+    display: flex;
+    min-width: 0;
+    grid-area: line;
+    align-items: baseline;
+    gap: 0.3125rem;
+    padding-right: 1rem;
+  }
+
+  .ct-mail-row__subject {
+    flex: 0 1 auto;
+  }
+
+  .ct-mail-row__preview {
+    min-width: 0;
+    flex: 1 1 0;
+    font-size: 0.875rem;
+  }
+
+  /* Gmail-style separator: a plain, small hyphen in the preview colour. */
+  .ct-mail-row__preview::before {
+    content: "-";
+    margin-right: 0.3125rem;
+  }
+
+  .ct-mail-row__time {
+    font-size: 0.8125rem;
+    justify-self: end;
+  }
+
+  .ct-mail-rows--selecting .ct-mail-row__open {
+    padding-right: 0.5rem;
+  }
+
+  /* Centre the checkbox on the one-line row (phones keep it on the sender line). */
+  .ct-mail-rows--selecting .ct-mail-row > .ct-mail-check {
+    height: auto;
+  }
+
+  /* Archive + read/unread take the time's place on hover or keyboard focus. */
+  .ct-mail-row__actions {
+    position: absolute;
+    top: 50%;
+    right: 2.75rem;
+    display: flex;
+    align-items: center;
+    padding-left: 0.75rem;
+    background: inherit;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .ct-mail-rows:not(.ct-mail-rows--selecting) .ct-mail-row:focus-within .ct-mail-row__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .ct-mail-rows:not(.ct-mail-rows--selecting) .ct-mail-row:focus-within .ct-mail-row__time {
+    visibility: hidden;
+  }
+
+  .ct-mail-row__open:hover .ct-mail-row__subject {
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--foreground) / 0.35);
+    text-underline-offset: 0.2em;
+  }
+}
+
+@media (min-width: 768px) and (hover: hover) {
+  .ct-mail-rows:not(.ct-mail-rows--selecting) .ct-mail-row:hover .ct-mail-row__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .ct-mail-rows:not(.ct-mail-rows--selecting) .ct-mail-row:hover .ct-mail-row__time {
+    visibility: hidden;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ct-mail-row {
+    padding-right: 1.25rem;
+  }
+
+  .ct-mail-row__open {
+    grid-template-columns: 0.875rem 11rem minmax(0, 1fr) auto;
+    padding-left: 0.875rem;
+  }
+
+  .ct-mail-row__actions {
+    right: 3.5rem;
+  }
 }
 
 /* —— Footer: "1–12" range · pager —— */
@@ -786,5 +918,249 @@ html.dark .ct-inbox-page {
 @media (max-width: 639px) {
   .ct-mail-message__cta {
     width: 100%;
+  }
+}
+
+/* =====================================================================
+   Shared inbox chrome, 2026-12-31: one design from phone to desktop.
+   Header (title + summary, Select + Mark all read), tabs on the heading
+   edge with an overflow cue, search, and the selection bar. Phones turn
+   the header buttons into icons and show just the number when selecting.
+   ===================================================================== */
+.ct-mail-head__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ct-mail-head__summary-text {
+  min-width: 0;
+}
+
+.ct-mail .ct-mail-head .ct-mail-head__select[aria-pressed="true"] {
+  border-color: hsl(var(--foreground));
+  background: var(--ib-accent-bg);
+}
+
+/* Tabs: the line moves to the wrapper so the active underline is not clipped by the scroller. */
+.ct-mail-tabs-wrap {
+  position: relative;
+  border-bottom: 1px solid var(--ib-line);
+}
+
+.ct-mail-tabs-wrap .ct-mail-tabs {
+  overflow-y: hidden;
+  border-bottom: 0;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 1rem;
+}
+
+.ct-mail-tabs-wrap .ct-mail-tab--active::after {
+  bottom: 0;
+}
+
+/* Fade on the right only while more tabs are hidden there. */
+.ct-mail-tabs-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2.75rem;
+  background: linear-gradient(to right, transparent, var(--ib-surface) 85%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.ct-mail-tabs-wrap--more::after {
+  opacity: 1;
+}
+
+/* First tab label sits on the heading edge (1rem, 1.75rem from 1024px). */
+.ct-mail-tabs {
+  gap: 0;
+  padding: 0 0.375rem;
+}
+
+.ct-mail-tab {
+  padding: 0 0.625rem;
+}
+
+.ct-mail-tab--active::after {
+  right: 0.625rem;
+  left: 0.625rem;
+}
+
+@media (min-width: 1024px) {
+  .ct-mail-tabs {
+    padding: 0 1.125rem;
+  }
+}
+
+/* Search: full width on the heading edges; capped on very wide screens. */
+.ct-mail-toolbar {
+  flex-wrap: nowrap;
+  padding: 0.75rem 1rem;
+}
+
+@media (min-width: 1024px) {
+  .ct-mail-toolbar {
+    padding: 0.875rem 1.75rem;
+  }
+}
+
+.ct-mail-search {
+  min-width: 0;
+  max-width: 40rem;
+  flex: 1 1 auto;
+  margin-left: 0;
+}
+
+/* The clear button only appears once there is text, so an empty field can use that space. */
+.ct-mail-search__input:placeholder-shown {
+  padding-right: 1rem;
+  text-overflow: ellipsis;
+}
+
+/* Selection bar (replaces the search row in selection mode). */
+.ct-mail-selectbar {
+  display: flex;
+  min-height: 4.25rem;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.625rem 0.5rem;
+  border-bottom: 1px solid var(--ib-line);
+  background: var(--ib-accent-bg);
+}
+
+@media (min-width: 1024px) {
+  .ct-mail-selectbar {
+    min-height: 4.5rem;
+    padding: 0.75rem 1.25rem;
+  }
+}
+
+.ct-mail-selectbar__count {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  padding-left: 0.25rem;
+  color: hsl(var(--foreground));
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ct-mail-selectbar__hint {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8438rem;
+  font-weight: 500;
+}
+
+.ct-mail-selectbar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.ct-mail-selectbar .ct-mail-iconbtn {
+  width: 2.5rem;
+  height: 2.75rem;
+}
+
+.ct-mail-selectbar .ct-mail-check {
+  width: 2.5rem;
+}
+
+/* Wider screens: "2 selected" in words, actions right after it. */
+@media (min-width: 768px) {
+  .ct-mail-selectbar__num {
+    display: none;
+  }
+
+  .ct-mail-selectbar__count {
+    flex: 0 1 auto;
+    font-size: 0.9375rem;
+  }
+
+  .ct-mail-selectbar__actions {
+    margin-left: 0.75rem;
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--ib-line);
+  }
+}
+
+@media (max-width: 767px) {
+  .ct-mail-selectbar__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* Header: title + icon actions on one line, summary full width below. */
+  .ct-mail-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 1.125rem 1rem 0.875rem;
+  }
+
+  .ct-mail-head__text,
+  .ct-mail-head__text > .min-w-0 {
+    display: contents;
+  }
+
+  .ct-mail-head__title {
+    grid-column: 1;
+    grid-row: 1;
+    overflow: hidden;
+    font-size: clamp(1.25rem, 1rem + 1.25vw, 1.375rem);
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ct-mail-head__actions {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 0.375rem;
+  }
+
+  .ct-mail-head__summary {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 0;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+
+  .ct-mail .ct-mail-head :is(.ct-mail-head__markall, .ct-mail-head__select) {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+    border-radius: 0.875rem;
+  }
+
+  .ct-mail-head__btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .ct-mail-tab {
+    font-size: 0.8438rem;
   }
 }

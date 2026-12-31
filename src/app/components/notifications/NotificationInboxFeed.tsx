@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
   CheckCheck,
+  ListChecks,
   ChevronLeft,
   ChevronRight,
   Inbox,
@@ -50,6 +51,8 @@ const FOLDERS: readonly NotificationFolder[] = ["inbox", "unread", "starred", "a
 const SEARCH_DEBOUNCE_MS = 350;
 /** Notifications per page (owner: 10–15 per view). */
 const PAGE_SIZE = 12;
+/** Touch long-press that enters selection mode on phones. */
+const LONG_PRESS_MS = 450;
 
 function parseFolder(raw: string | null): NotificationFolder {
   return raw === "unread" || raw === "starred" || raw === "archived" ? raw : "inbox";
@@ -157,6 +160,14 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  /** Selection mode (header button, or long-press on touch): rows show checkboxes only while it is on. */
+  const [selecting, setSelecting] = useState(false);
+  const lastPointerTouch = useRef(false);
+  const longPressTimer = useRef<number | undefined>(undefined);
+  const longPressOrigin = useRef<{ x: number; y: number } | null>(null);
+  const longPressFired = useRef(false);
+  const tabsRef = useRef<HTMLElement>(null);
+  const [tabsOverflowEnd, setTabsOverflowEnd] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   /** Cursor that starts each visited page; index 0 = page 1. */
   const [pageCursors, setPageCursors] = useState<(string | undefined)[]>([undefined]);
@@ -176,7 +187,55 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
     setPage(0);
     setPageCursors([undefined]);
     setSelected(new Set());
+    setSelecting(false);
   }, [folder, appliedSearch]);
+
+  // Escape leaves selection mode.
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelecting(false);
+        setSelected(new Set());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting]);
+
+  useEffect(() => () => window.clearTimeout(longPressTimer.current), []);
+
+  /* Tabs: show a fade only while more tabs are hidden to the right; keep the active tab in view. */
+  const updateTabsOverflow = useCallback(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    setTabsOverflowEnd(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }, []);
+
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const active = el.querySelector<HTMLElement>('[aria-current="page"]');
+    if (active) {
+      const left = active.offsetLeft - 12;
+      const right = active.offsetLeft + active.offsetWidth + 12 - el.clientWidth;
+      if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left);
+      else if (right > el.scrollLeft) el.scrollLeft = right;
+    }
+    updateTabsOverflow();
+    // Re-measure when the strip or any tab changes size (web font arriving, counts, language).
+    const ro = new ResizeObserver(updateTabsOverflow);
+    ro.observe(el);
+    for (const tab of Array.from(el.children)) ro.observe(tab);
+    let alive = true;
+    void document.fonts?.ready.then(() => {
+      if (alive) updateTabsOverflow();
+    });
+    return () => {
+      alive = false;
+      ro.disconnect();
+    };
+  }, [folder, updateTabsOverflow]);
 
   const mergedFilters = useMemo((): NotificationListFilters | undefined => {
     const base: NotificationListFilters = { ...listFilters };
@@ -247,6 +306,7 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
   const goToPage = (index: number) => {
     if (index < 0 || index >= pageCursors.length) return;
     setSelected(new Set());
+    setSelecting(false);
     setPage(index);
     window.scrollTo({ top: 0 });
   };
@@ -259,6 +319,7 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
       return next;
     });
     setSelected(new Set());
+    setSelecting(false);
     setPage((p) => p + 1);
     window.scrollTo({ top: 0 });
   };
@@ -423,77 +484,158 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
           ? { title: t("notifications.inbox.allCaughtUp"), body: t("notifications.mail.emptyUnreadBody"), icon: MailOpen }
           : { title: t("notifications.inbox.emptyTitle"), body: t("notifications.inbox.emptyBody"), icon: Inbox };
 
+  /* —— Selection mode: same on every screen size —— */
+
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const exitSelection = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+
+  const runBulk = async (action: NotificationBulkAction) => {
+    const ids = selectedIds;
+    exitSelection();
+    await run(ids, action);
+  };
+
+  /** Long-press (touch) on a row enters selection mode with that row selected, like a mail app. */
+  const startLongPress = (e: React.PointerEvent, id: string) => {
+    lastPointerTouch.current = e.pointerType !== "mouse";
+    if (e.pointerType === "mouse") return;
+    longPressOrigin.current = { x: e.clientX, y: e.clientY };
+    window.clearTimeout(longPressTimer.current);
+    longPressTimer.current = window.setTimeout(() => {
+      longPressFired.current = true;
+      setSelecting(true);
+      setSelected((prev) => new Set(prev).add(id));
+      try {
+        navigator.vibrate?.(12);
+      } catch {
+        /* vibration is optional */
+      }
+    }, LONG_PRESS_MS);
+  };
+  const moveLongPress = (e: React.PointerEvent) => {
+    const o = longPressOrigin.current;
+    if (o && Math.hypot(e.clientX - o.x, e.clientY - o.y) > 10) cancelLongPress();
+  };
+  const cancelLongPress = () => {
+    window.clearTimeout(longPressTimer.current);
+    longPressOrigin.current = null;
+  };
+
+  const onRowClick = (id: string) => {
+    if (longPressFired.current) {
+      longPressFired.current = false; // the click that ends a long-press must not open or toggle
+      return;
+    }
+    if (selecting) toggleSelected(id);
+    else openMessage(id);
+  };
+
+  const bulkActions = (
+    <>
+      {folder === "archived" ? (
+        <IconAction icon={ArchiveRestore} label={t("notifications.mail.unarchive")} onClick={() => void runBulk("unarchive")} />
+      ) : (
+        <IconAction icon={Archive} label={t("notifications.mail.archive")} onClick={() => void runBulk("archive")} />
+      )}
+      {anyUnreadSelected ? (
+        <IconAction icon={MailOpen} label={t("notifications.mail.markRead")} onClick={() => void runBulk("read")} />
+      ) : (
+        <IconAction icon={Mail} label={t("notifications.mail.markUnread")} onClick={() => void runBulk("unread")} />
+      )}
+      <IconAction
+        icon={Star}
+        label={anyStarredSelected ? t("notifications.mail.unstar") : t("notifications.mail.star")}
+        onClick={() => void runBulk(anyStarredSelected ? "unstar" : "star")}
+      />
+      <IconAction icon={Trash2} label={t("notifications.inbox.delete")} onClick={() => setConfirmDelete(selectedIds)} danger />
+    </>
+  );
+
+  const selectAllBox = (
+    <label className="ct-mail-check ct-mail-check--all">
+      <input
+        type="checkbox"
+        checked={allSelected}
+        ref={(el) => {
+          if (el) el.indeterminate = someSelected;
+        }}
+        onChange={() => setSelected(allSelected ? new Set() : new Set(list.map((n) => n.id)))}
+        aria-label={t("notifications.mail.selectAll")}
+        disabled={list.length === 0}
+      />
+    </label>
+  );
+
   const listView = (
     <>
-      <div className="ct-mail-toolbar">
-        <label className="ct-mail-check">
-          <input
-            type="checkbox"
-            checked={allSelected}
-            ref={(el) => {
-              if (el) el.indeterminate = someSelected;
+      {selecting ? (
+        /* Selection mode: a contextual action bar replaces the search row. */
+        <div className="ct-mail-selectbar" role="toolbar" aria-label={t("notifications.mail.bulkLabel")}>
+          <IconAction icon={X} label={t("notifications.mail.cancelSelection")} onClick={exitSelection} />
+          {/* Phones show just the number (mail-app style); wider screens show "2 selected". */}
+          <span className="ct-mail-selectbar__count" aria-live="polite">
+            {selected.size > 0 ? (
+              <>
+                <span className="ct-mail-selectbar__num" aria-hidden>
+                  {selected.size}
+                </span>
+                <span className="ct-mail-selectbar__label">{t("notifications.mail.selectedCount", { count: selected.size })}</span>
+              </>
+            ) : (
+              <span className="ct-mail-selectbar__hint">{t("notifications.mail.selectHint")}</span>
+            )}
+          </span>
+          {selectAllBox}
+          {selected.size > 0 ? <div className="ct-mail-selectbar__actions">{bulkActions}</div> : null}
+        </div>
+      ) : (
+        <div className="ct-mail-toolbar">
+          <form
+            className="ct-mail-search"
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setAppliedSearch(searchInput);
             }}
-            onChange={() => setSelected(allSelected ? new Set() : new Set(list.map((n) => n.id)))}
-            aria-label={t("notifications.mail.selectAll")}
-            disabled={list.length === 0}
-          />
-        </label>
-        {selected.size > 0 ? (
-          <div className="ct-mail-bulk" role="toolbar" aria-label={t("notifications.mail.bulkLabel")}>
-            {folder === "archived" ? (
-              <IconAction icon={ArchiveRestore} label={t("notifications.mail.unarchive")} onClick={() => void run(selectedIds, "unarchive")} />
-            ) : (
-              <IconAction icon={Archive} label={t("notifications.mail.archive")} onClick={() => void run(selectedIds, "archive")} />
-            )}
-            {anyUnreadSelected ? (
-              <IconAction icon={MailOpen} label={t("notifications.mail.markRead")} onClick={() => void run(selectedIds, "read")} />
-            ) : (
-              <IconAction icon={Mail} label={t("notifications.mail.markUnread")} onClick={() => void run(selectedIds, "unread")} />
-            )}
-            <IconAction
-              icon={Star}
-              label={anyStarredSelected ? t("notifications.mail.unstar") : t("notifications.mail.star")}
-              onClick={() => void run(selectedIds, anyStarredSelected ? "unstar" : "star")}
+          >
+            <Search className="ct-mail-search__icon h-4 w-4" aria-hidden />
+            <input
+              ref={searchRef}
+              type="search"
+              className="ct-mail-search__input"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={t("notifications.inbox.searchPlaceholder")}
+              aria-label={t("notifications.inbox.searchAria")}
+              enterKeyHint="search"
             />
-            <IconAction icon={Trash2} label={t("notifications.inbox.delete")} onClick={() => setConfirmDelete(selectedIds)} danger />
-            <span className="ct-mail-bulk__count">{t("notifications.mail.selectedCount", { count: selected.size })}</span>
-          </div>
-        ) : null}
-        <form
-          className="ct-mail-search"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setAppliedSearch(searchInput);
-          }}
-        >
-          <Search className="ct-mail-search__icon h-4 w-4" aria-hidden />
-          <input
-            ref={searchRef}
-            type="search"
-            className="ct-mail-search__input"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder={t("notifications.inbox.searchPlaceholder")}
-            aria-label={t("notifications.inbox.searchAria")}
-            enterKeyHint="search"
-          />
-          {searchInput ? (
-            <button
-              type="button"
-              className="ct-mail-search__clear"
-              onClick={() => {
-                setSearchInput("");
-                setAppliedSearch("");
-                searchRef.current?.focus();
-              }}
-              aria-label={t("notifications.inbox.clearSearch")}
-            >
-              <X className="h-4 w-4" aria-hidden />
-            </button>
-          ) : null}
-        </form>
-      </div>
+            {searchInput ? (
+              <button
+                type="button"
+                className="ct-mail-search__clear"
+                onClick={() => {
+                  setSearchInput("");
+                  setAppliedSearch("");
+                  searchRef.current?.focus();
+                }}
+                aria-label={t("notifications.inbox.clearSearch")}
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            ) : null}
+          </form>
+        </div>
+      )}
 
       {isRefreshing ? (
         <div className="ct-mail-refresh" role="status" aria-live="polite">
@@ -526,55 +668,81 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
           <p className="ct-mail-empty__body">{searching ? t("notifications.inbox.searchEmptyBody") : emptyCopy.body}</p>
         </div>
       ) : (
-        <ul className="ct-mail-rows" aria-label={folderLabel(folder)}>
+        <ul className={cn("ct-mail-rows", selecting && "ct-mail-rows--selecting")} aria-label={folderLabel(folder)}>
           {list.map((n) => {
             const unread = !n.read;
             const isSelected = selected.has(n.id);
+            const starLabel = n.starred ? t("notifications.mail.unstar") : t("notifications.mail.star");
             return (
               <li key={n.id} className={cn("ct-mail-row", unread && "ct-mail-row--unread", isSelected && "ct-mail-row--selected")}>
                 <label className="ct-mail-check">
                   <input
                     type="checkbox"
                     checked={isSelected}
-                    onChange={() =>
-                      setSelected((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(n.id)) next.delete(n.id);
-                        else next.add(n.id);
-                        return next;
-                      })
-                    }
+                    onChange={() => toggleSelected(n.id)}
                     aria-label={`${t("notifications.mail.select")}: ${n.title}`}
                   />
                 </label>
                 <button
                   type="button"
-                  className={cn("ct-mail-symbol", n.starred && "ct-mail-symbol--on")}
+                  className={cn("ct-mail-symbol ct-mail-row__star", n.starred && "ct-mail-symbol--on")}
                   onClick={() => void run([n.id], n.starred ? "unstar" : "star")}
                   aria-pressed={Boolean(n.starred)}
-                  aria-label={`${n.starred ? t("notifications.mail.unstar") : t("notifications.mail.star")}: ${n.title}`}
-                  title={n.starred ? t("notifications.mail.unstar") : t("notifications.mail.star")}
+                  aria-label={`${starLabel}: ${n.title}`}
+                  title={starLabel}
                 >
                   <Star className="h-[1.125rem] w-[1.125rem]" aria-hidden />
                 </button>
+                <span className="ct-mail-row__actions">
+                  <button
+                    type="button"
+                    className="ct-mail-symbol ct-mail-symbol--archive"
+                    onClick={() => void run([n.id], n.archived ? "unarchive" : "archive")}
+                    aria-label={`${n.archived ? t("notifications.mail.unarchive") : t("notifications.mail.archive")}: ${n.title}`}
+                    title={n.archived ? t("notifications.mail.unarchive") : t("notifications.mail.archive")}
+                  >
+                    {n.archived ? (
+                      <ArchiveRestore className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                    ) : (
+                      <Archive className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="ct-mail-symbol ct-mail-symbol--read"
+                    onClick={() => void run([n.id], unread ? "read" : "unread")}
+                    aria-label={`${unread ? t("notifications.mail.markRead") : t("notifications.mail.markUnread")}: ${n.title}`}
+                    title={unread ? t("notifications.mail.markRead") : t("notifications.mail.markUnread")}
+                  >
+                    {unread ? (
+                      <MailOpen className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                    ) : (
+                      <Mail className="h-[1.125rem] w-[1.125rem]" aria-hidden />
+                    )}
+                  </button>
+                </span>
                 <button
                   type="button"
-                  className="ct-mail-symbol ct-mail-symbol--archive"
-                  onClick={() => void run([n.id], n.archived ? "unarchive" : "archive")}
-                  aria-label={`${n.archived ? t("notifications.mail.unarchive") : t("notifications.mail.archive")}: ${n.title}`}
-                  title={n.archived ? t("notifications.mail.unarchive") : t("notifications.mail.archive")}
+                  className="ct-mail-row__open"
+                  onClick={() => onRowClick(n.id)}
+                  onPointerDown={(e) => startLongPress(e, n.id)}
+                  onPointerMove={moveLongPress}
+                  onPointerUp={cancelLongPress}
+                  onPointerLeave={cancelLongPress}
+                  onPointerCancel={cancelLongPress}
+                  onContextMenu={(e) => {
+                    if (lastPointerTouch.current) e.preventDefault(); // long-press selects instead of the browser menu
+                  }}
+                  aria-pressed={selecting ? isSelected : undefined}
                 >
-                  {n.archived ? (
-                    <ArchiveRestore className="h-[1.125rem] w-[1.125rem]" aria-hidden />
-                  ) : (
-                    <Archive className="h-[1.125rem] w-[1.125rem]" aria-hidden />
-                  )}
-                </button>
-                <button type="button" className="ct-mail-row__open" onClick={() => openMessage(n.id)}>
+                  <span className="ct-mail-row__dot" aria-hidden />
                   <span className="ct-mail-row__category">{inboxNotificationCategoryLabel(getNotificationCategory(n), t)}</span>
-                  <span className="ct-mail-row__subject">
-                    {unread ? <span className="sr-only">{t("notifications.inbox.unreadBadge")}: </span> : null}
-                    {n.title}
+                  <span className="ct-mail-row__line">
+                    <span className="ct-mail-row__subject">
+                      {unread ? <span className="sr-only">{t("notifications.inbox.unreadBadge")}: </span> : null}
+                      {n.title}
+                    </span>
+                    {n.message ? <span className="ct-mail-row__preview">{n.message}</span> : null}
                   </span>
                   <time className="ct-mail-row__time" dateTime={n.createdAt}>
                     {formatListTime(n.createdAt, i18n.language)}
@@ -592,42 +760,42 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
             {t("notifications.mail.range", { from: page * PAGE_SIZE + 1, to: page * PAGE_SIZE + list.length })}
           </p>
           {showPager ? (
-        <nav className="ct-mail-pager" aria-label={t("notifications.mail.pagination")}>
-          <button
-            type="button"
-            className="ct-mail-page ct-mail-page--arrow"
-            disabled={page === 0 || loading}
-            onClick={() => goToPage(page - 1)}
-            aria-label={t("notifications.mail.prevPage")}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden />
-          </button>
-          {Array.from({ length: pageCount }, (_, i) => {
-            const isNext = i === pageCursors.length; // the page reachable via nextCursor
-            return (
+            <nav className="ct-mail-pager" aria-label={t("notifications.mail.pagination")}>
               <button
-                key={i}
                 type="button"
-                className={cn("ct-mail-page", i === page && "ct-mail-page--current")}
-                aria-current={i === page ? "page" : undefined}
-                aria-label={t("notifications.mail.pageLabel", { page: i + 1 })}
-                disabled={loading}
-                onClick={() => (isNext ? goNextPage() : goToPage(i))}
+                className="ct-mail-page ct-mail-page--arrow"
+                disabled={page === 0 || loading}
+                onClick={() => goToPage(page - 1)}
+                aria-label={t("notifications.mail.prevPage")}
               >
-                {i + 1}
+                <ChevronLeft className="h-4 w-4" aria-hidden />
               </button>
-            );
-          })}
-          <button
-            type="button"
-            className="ct-mail-page ct-mail-page--arrow"
-            disabled={!nextCursor || loading}
-            onClick={goNextPage}
-            aria-label={t("notifications.mail.nextPage")}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden />
-          </button>
-        </nav>
+              {Array.from({ length: pageCount }, (_, i) => {
+                const isNext = i === pageCursors.length; // the page reachable via nextCursor
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={cn("ct-mail-page", i === page && "ct-mail-page--current")}
+                    aria-current={i === page ? "page" : undefined}
+                    aria-label={t("notifications.mail.pageLabel", { page: i + 1 })}
+                    disabled={loading}
+                    onClick={() => (isNext ? goNextPage() : goToPage(i))}
+                  >
+                    {i + 1}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="ct-mail-page ct-mail-page--arrow"
+                disabled={!nextCursor || loading}
+                onClick={goNextPage}
+                aria-label={t("notifications.mail.nextPage")}
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden />
+              </button>
+            </nav>
           ) : null}
         </div>
       ) : null}
@@ -637,44 +805,76 @@ export function NotificationInboxFeed({ enabled, isPlatformAdmin, navRole, listF
   const messageMissing = Boolean(messageId) && !message && !isInitialLoad;
 
   return (
-    <div className="ct-mail">
+    <div className={cn("ct-mail", selecting && "ct-mail--selecting")}>
       <header className="ct-mail-head">
         <div className="ct-mail-head__text">
-          <span className="ct-mail-head__icon" aria-hidden>
-            <Inbox className="h-5 w-5" />
-          </span>
           <div className="min-w-0">
             <h1 className="ct-mail-head__title">{title}</h1>
             <p className="ct-mail-head__summary" aria-live="polite">
               {unreadCount > 0 ? <span className="ct-mail-head__dot" aria-hidden /> : null}
-              {unreadCount > 0 ? t("notifications.inbox.summaryUnread", { count: unreadCount }) : t("notifications.inbox.allCaughtUp")}
+              <span className="ct-mail-head__summary-text">
+                {unreadCount > 0 ? t("notifications.inbox.summaryUnread", { count: unreadCount }) : t("notifications.inbox.allCaughtUp")}
+              </span>
             </p>
           </div>
         </div>
-        {unreadCount > 0 ? (
-          <Button type="button" variant="outline" className="ct-mail-btn" onClick={() => void markAllRead()}>
-            <CheckCheck className="h-4 w-4" aria-hidden />
-            {t("notifications.inbox.markAllRead")}
-          </Button>
-        ) : null}
+        <div className="ct-mail-head__actions">
+          {/* Rows carry no checkboxes, so selection mode is switched on here (or by long-press on touch). */}
+          {!message && list.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="ct-mail-btn ct-mail-head__select"
+              onClick={() => setSelecting((v) => !v)}
+              aria-pressed={selecting}
+              aria-label={selecting ? t("notifications.mail.cancelSelection") : t("notifications.mail.select")}
+              title={selecting ? t("notifications.mail.cancelSelection") : t("notifications.mail.select")}
+            >
+              <ListChecks className="h-4 w-4" aria-hidden />
+              <span className="ct-mail-head__btn-label">
+                {selecting ? t("notifications.mail.cancelSelection") : t("notifications.mail.select")}
+              </span>
+            </Button>
+          ) : null}
+          {unreadCount > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="ct-mail-btn ct-mail-head__markall"
+              onClick={() => void markAllRead()}
+              aria-label={t("notifications.inbox.markAllRead")}
+              title={t("notifications.inbox.markAllRead")}
+            >
+              <CheckCheck className="h-4 w-4" aria-hidden />
+              <span className="ct-mail-head__btn-label">{t("notifications.inbox.markAllRead")}</span>
+            </Button>
+          ) : null}
+        </div>
       </header>
 
-      <nav className="ct-mail-tabs" aria-label={t("notifications.mail.foldersLabel")}>
-        {FOLDERS.map((f) => (
-          <button
-            key={f}
-            type="button"
-            className={cn("ct-mail-tab", folder === f && "ct-mail-tab--active")}
-            aria-current={folder === f ? "page" : undefined}
-            onClick={() => setFolder(f)}
-          >
-            {folderLabel(f)}
-            {(f === "inbox" || f === "unread") && unreadCount > 0 ? (
-              <span className="ct-mail-tab__count">{unreadCount > 99 ? "99+" : unreadCount}</span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
+      <div className={cn("ct-mail-tabs-wrap", tabsOverflowEnd && "ct-mail-tabs-wrap--more")}>
+        <nav
+          ref={tabsRef}
+          className="ct-mail-tabs"
+          aria-label={t("notifications.mail.foldersLabel")}
+          onScroll={updateTabsOverflow}
+        >
+          {FOLDERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={cn("ct-mail-tab", folder === f && "ct-mail-tab--active")}
+              aria-current={folder === f ? "page" : undefined}
+              onClick={() => setFolder(f)}
+            >
+              {folderLabel(f)}
+              {f === "unread" && unreadCount > 0 ? (
+                <span className="ct-mail-tab__count">{unreadCount > 99 ? "99+" : unreadCount}</span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       <section className="ct-mail-main" aria-label={folderLabel(folder)}>
         {message ? (
